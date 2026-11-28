@@ -9,9 +9,19 @@
 
 static const char *TAG = "time";
 
+static void (*s_hook)(time_t utc);
+
+void tk_set_sync_hook(void (*hook)(time_t utc))
+{
+    s_hook = hook;
+}
+
 static void on_sync(struct timeval *tv)
 {
     tk_set_source(TK_SOURCE_NTP, tv->tv_sec);
+    if (s_hook) {
+        s_hook(tv->tv_sec);
+    }
     ESP_LOGI(TAG, "SNTP sync: %lld", (long long)tv->tv_sec);
 }
 

@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "faces.h"
+#include "hwclock.h"
 #include "input.h"
 #include "nvs_flash.h"
 #include "timekeeping.h"
@@ -27,6 +28,25 @@ static void init_nvs(void)
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
+}
+
+/** After an NTP sync the RTC gets the exact time, so it is right after the next power cycle. */
+static void on_ntp_sync(time_t utc)
+{
+    esp_err_t err = hwclock_set(utc);
+    if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED) {
+        ESP_LOGW(TAG, "RTC update failed: %s", esp_err_to_name(err));
+    }
+}
+
+static void log_local_time(void)
+{
+    time_t now = time(NULL);
+    struct tm t;
+    localtime_r(&now, &t);
+    char buf[40];
+    strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S %Z", &t);
+    ESP_LOGI(TAG, "local time %s (source %s)", buf, tk_source_name(tk_source()));
 }
 
 /** Until the clock mode exists (P3.6), every recognised button gesture is just logged. */
@@ -75,6 +95,11 @@ void app_main(void)
     const board_profile_t *board = board_get_active();
 
     check_builtin_faces();
+    tk_set_sync_hook(on_ntp_sync);
+    if (board && hwclock_init(board) == ESP_OK) {
+        hwclock_restore_system_time();
+    }
+    log_local_time();
     if (board) {
         esp_err_t in_err = input_start(board, NULL, on_input, NULL);
         if (in_err != ESP_OK) {

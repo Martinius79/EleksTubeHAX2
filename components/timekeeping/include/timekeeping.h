@@ -53,6 +53,9 @@ time_t tk_last_set(void);
 /** Plausibility check: a system time before 2025 means "never set". */
 bool tk_time_plausible(time_t t);
 
+/** Called after every successful SNTP sync (e.g. to write the time to the RTC). */
+void tk_set_sync_hook(void (*hook)(time_t utc));
+
 /** Start SNTP with the given server (chips only; needs a running network interface). */
 esp_err_t tk_sntp_start(const char *server);
 

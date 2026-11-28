@@ -22,5 +22,6 @@ void app_main(void)
     run_time_tests();
     run_input_tests();
     run_clock_tests();
+    run_rtc_tests();
     exit(UNITY_END());
 }
