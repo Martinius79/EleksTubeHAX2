@@ -12,6 +12,7 @@
 #include "esp_timer.h"
 #include "faces.h"
 #include "nvs_flash.h"
+#include "timekeeping.h"
 
 static const char *TAG = "main";
 
@@ -62,6 +63,7 @@ void app_main(void)
     if (cfg_err != ESP_OK) {
         ESP_LOGE(TAG, "settings: %s - running with defaults", esp_err_to_name(cfg_err));
     }
+    tk_init();
     const board_profile_t *board = board_get_active();
 
     check_builtin_faces();

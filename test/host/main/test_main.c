@@ -19,5 +19,6 @@ void app_main(void)
     run_board_tests();
     run_panel_tests();
     run_config_tests();
+    run_time_tests();
     exit(UNITY_END());
 }

@@ -42,6 +42,7 @@ source.
 | Component | Licence | Source |
 |-----------|---------|--------|
 | ESP-IDF | Apache-2.0 | https://github.com/espressif/esp-idf |
+| IANA tz database (generated `components/timekeeping/tz_table.c`, via the `tzdata` Python package) | public domain | https://www.iana.org/time-zones |
 | miniz 1.14 `tinfl` (host tests only, `components/etf/third_party`) | Unlicense (public domain) | https://github.com/richgel999/miniz |
 
 ## Clock-face graphics
