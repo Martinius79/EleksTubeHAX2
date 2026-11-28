@@ -134,12 +134,17 @@ def _render_retro(d, size, s, p, img, color):
 
     tube, core = outline(t), outline(t * 0.35)
     px = [[(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in st] for st in skel]
-    ring_r = t * 1.3  # radius of the ring's centre line
-    half_gap = 2 * ring_r + t * 1.6  # the ring sits in the gap, a short free gap remains
+    outer_ring_r = t * 1.3  # radius of the ring's centre line
+    outer_gap = 2 * outer_ring_r + t * 1.6  # outer tubes: the ring sits in the gap
+    inner_ring_r = t * 1.1
+    inner_gap = t * 1.1  # holes are small: a short gap, the ring hangs into the hole
     cut = np.zeros((h, w), np.float32)
     rings = np.zeros((h, w), np.float32)
     ring_core = np.zeros((h, w), np.float32)
     for idx, pos, (tu, tv) in _BREAKS[d]:
+        inner = (tu, tv) not in _OUT.values()
+        ring_r = inner_ring_r if inner else outer_ring_r
+        half_gap = inner_gap if inner else outer_gap
         centre, dvec = _point_at(px[idx], pos)
         normal = np.array([-dvec[1], dvec[0]])
         target = np.array([x0 + tu * (x1 - x0), y0 + tv * (y1 - y0)])
