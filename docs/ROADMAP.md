@@ -4,7 +4,7 @@ Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick bo
 finished and note anything surprising under *Progress log*. Architecture decisions live in
 [DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
 
-**Current focus:** Phase 2 – board abstraction & display
+**Current focus:** Phase 3 – clock core (P2.5+ waits for hardware)
 **Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
 **Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
 source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
@@ -87,7 +87,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 ## Phase 3 – Clock core 🔌
 
-- [ ] **P3.1** – `components/config`: typed NVS access, schema version + migration functions,
+- [x] **P3.1** – `components/config`: typed NVS access, schema version + migration functions,
   defaults, change events via `esp_event`, delayed write (debounce like v1 `markDirty`).
   Host tests for migration.
 - [ ] **P3.2** – `components/timekeeping`: SNTP, POSIX TZ via `setenv/tzset`, embedded
@@ -239,6 +239,12 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P3.1 – `components/config`: settings table (16 items: device name, time zone, NTP,
+  12/24 h, leading zero, face, brightness, night mode, backlight), typed get/set with range and
+  length checks, cache + delayed write (3 s after the last change, one NVS commit), change
+  listeners, schema version with migration steps (a newer schema is read but never touched,
+  a missing step fails instead of losing data). Storage behind a small backend interface: NVS
+  on the chips, an in-memory backend for the 8 host tests (incl. a rename/rescale migration).
 - 2026-11-28 – P1.7 (round 8) – Neon measured against the reference set (max channel by
   distance to the tube): the reference halo is a broad, almost flat band in fully saturated
   colour (~95 at 2–5 px, 88 at 8 px, 55 at 12 px, 28 at 18 px; body e.g. (185, 0, 0), halo

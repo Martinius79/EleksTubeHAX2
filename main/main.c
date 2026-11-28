@@ -2,6 +2,7 @@
 // EleksTubeHAX2 - firmware entry point.
 
 #include "board.h"
+#include "config.h"
 #include "display.h"
 #include "display_test.h"
 #include "esp_app_desc.h"
@@ -57,6 +58,10 @@ void app_main(void)
              app->idf_ver, chip.model, chip.revision, chip.cores);
 
     init_nvs();
+    esp_err_t cfg_err = cfg_init_nvs();
+    if (cfg_err != ESP_OK) {
+        ESP_LOGE(TAG, "settings: %s - running with defaults", esp_err_to_name(cfg_err));
+    }
     const board_profile_t *board = board_get_active();
 
     check_builtin_faces();
