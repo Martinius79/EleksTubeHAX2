@@ -23,5 +23,6 @@ void app_main(void)
     run_input_tests();
     run_clock_tests();
     run_rtc_tests();
+    run_backlight_tests();
     exit(UNITY_END());
 }

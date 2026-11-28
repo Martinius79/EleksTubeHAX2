@@ -13,3 +13,4 @@ void run_time_tests(void);
 void run_input_tests(void);
 void run_clock_tests(void);
 void run_rtc_tests(void);
+void run_backlight_tests(void);

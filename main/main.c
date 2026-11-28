@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // EleksTubeHAX2 - firmware entry point.
 
+#include "backlight.h"
 #include "board.h"
 #include "config.h"
 #include "display.h"
@@ -101,6 +102,10 @@ void app_main(void)
     }
     log_local_time();
     if (board) {
+        esp_err_t bl_err = backlight_start(board);
+        if (bl_err != ESP_OK && bl_err != ESP_ERR_NOT_SUPPORTED) {
+            ESP_LOGW(TAG, "backlight: %s", esp_err_to_name(bl_err));
+        }
         esp_err_t in_err = input_start(board, NULL, on_input, NULL);
         if (in_err != ESP_OK) {
             ESP_LOGW(TAG, "buttons: %s", esp_err_to_name(in_err));

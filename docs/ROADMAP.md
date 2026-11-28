@@ -96,8 +96,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P3.3** – RTC drivers behind one interface: `ds1302` (3-wire), later `ds3231`,
   `rx8025t`, `none`. Read on boot, write after successful SNTP sync. (`components/hwclock`;
   verify on hardware.)
-- [ ] **P3.4** – `components/backlight`: `led_strip` (RMT), effects (off, constant, rainbow,
-  pulse, breath), intensity, configurable direction per profile (v1 TODO).
+- [x] **P3.4** – `components/backlight`: `led_strip` (RMT), effects (off, constant, rainbow,
+  pulse, breath), intensity, configurable direction per profile (v1 TODO). (Verify on hardware.)
 - [x] **P3.5** – `components/input`: own gesture recognition instead of `espressif/button`
   (debounce, 1-3x click, hold after n clicks, hold-repeat, all timings configurable), GPIO
   polling driver for button boards. One-button scheme for IPSTube: see P3.8.
@@ -246,6 +246,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P3.4 – `components/backlight`: effects as pure functions of time (off, constant,
+  rainbow 8 s cycle as in v1, pulse 2 s sine, breath 5 s exp-sine curve never fully dark),
+  direction reversible, 4 host tests; driver via `espressif/led_strip` 3.1.1 (RMT, WS2812 GRB,
+  40 frames/s) following the led.* settings, brightness override for night mode. First managed
+  component: dependency locks are now one file per chip target (`dependencies.lock.<target>`
+  via the DEPENDENCIES_LOCK build property) – a single lock file records its target and changed
+  with every build for another chip. Host build links libm for the effects.
 - 2026-11-28 – P3.3 – `components/hwclock` (named so because ESP-IDF already has an internal
   `rtc_init`): DS1302 3-wire driver over a small bus interface, tested against a bit-level
   simulation of the chip (command on rising edges, data out after falling edges, write

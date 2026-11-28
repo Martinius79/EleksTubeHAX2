@@ -42,6 +42,7 @@ source.
 | Component | Licence | Source |
 |-----------|---------|--------|
 | ESP-IDF | Apache-2.0 | https://github.com/espressif/esp-idf |
+| espressif/led_strip 3.1.1 (component registry) | Apache-2.0 | https://components.espressif.com/components/espressif/led_strip |
 | IANA tz database (generated `components/timekeeping/tz_table.c`, via the `tzdata` Python package) | public domain | https://www.iana.org/time-zones |
 | miniz 1.14 `tinfl` (host tests only, `components/etf/third_party`) | Unlicense (public domain) | https://github.com/richgel999/miniz |
 

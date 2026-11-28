@@ -88,3 +88,6 @@ __pycache__/
 
 # Local-only notes (see AGENTS.md)
 .local/
+
+# Host test project: no managed components to pin
+test/host/dependencies.lock*
