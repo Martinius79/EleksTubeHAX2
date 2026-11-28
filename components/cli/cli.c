@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Serial console commands (see cli.h).
+
+#include <stdio.h>
+#include <string.h>
+#include <sys/time.h>
+#include <time.h>
+
+#include "board.h"
+#include "cli.h"
+#include "config.h"
+#include "esp_console.h"
+#include "esp_heap_caps.h"
+#include "esp_system.h"
+#include "hwclock.h"
+#include "sdkconfig.h"
+#include "timekeeping.h"
+
+static int usage(const char *text)
+{
+    printf("usage: %s\n", text);
+    return 1;
+}
+
+static int report(esp_err_t err)
+{
+    if (err != ESP_OK) {
+        printf("error: %s\n", esp_err_to_name(err));
+        return 1;
+    }
+    return 0;
+}
+
+// --- board -----------------------------------------------------------------------------------
+
+static int cmd_board(int argc, char **argv)
+{
+    if (argc == 1) {
+        const board_profile_t *b = board_get_active();
+        printf("active: %s\n", b ? b->id : "(none - display off)");
+        return 0;
+    }
+    if (strcmp(argv[1], "list") == 0) {
+        for (size_t i = 0; i < board_profile_count(); i++) {
+            const board_profile_t *b = board_profile_at(i);
+            printf("  %-16s %-8s %s\n", b->id, board_chip_name(b->chip), b->name);
+        }
+        return 0;
+    }
+    if (strcmp(argv[1], "set") == 0 && argc == 3) {
+        esp_err_t err = board_save_id(argv[2]);
+        if (err == ESP_OK) {
+            printf("saved - reboot to apply\n");
+        }
+        return report(err);
+    }
+    return usage("board [list | set <id>]");
+}
+
+// --- config ----------------------------------------------------------------------------------
+
+static void print_item(const cfg_item_t *it)
+{
+    char buf[CFG_STR_MAX];
+    int32_t v;
+    if (it->type == CFG_TYPE_STR) {
+        cfg_get_str(it->key, buf, sizeof(buf));
+        printf("  %-13s = \"%s\"", it->key, buf);
+    } else {
+        cfg_get_int(it->key, &v);
+        if (it->type == CFG_TYPE_BOOL) {
+            printf("  %-13s = %s", it->key, v ? "on" : "off");
+        } else if (it->max > 0xFFFF) {
+            printf("  %-13s = 0x%06lX", it->key, (unsigned long)v);
+        } else {
+            printf("  %-13s = %ld", it->key, (long)v);
+        }
+    }
+    printf("   (%s)\n", it->help);
+}
+
+static int cmd_config(int argc, char **argv)
+{
+    if (argc == 1 || strcmp(argv[1], "list") == 0) {
+        for (size_t i = 0; i < cfg_item_count(); i++) {
+            print_item(cfg_item_at(i));
+        }
+        return 0;
+    }
+    if (strcmp(argv[1], "get") == 0 && argc == 3) {
+        const cfg_item_t *it = cfg_find(argv[2]);
+        if (!it) {
+            return report(ESP_ERR_NOT_FOUND);
+        }
+        print_item(it);
+        return 0;
+    }
+    if (strcmp(argv[1], "set") == 0 && argc >= 4) {
+        const cfg_item_t *it = cfg_find(argv[2]);
+        if (!it) {
+            return report(ESP_ERR_NOT_FOUND);
+        }
+        esp_err_t err;
+        if (it->type == CFG_TYPE_STR) {
+            err = cfg_set_str(it->key, argv[3]);
+        } else if (it->type == CFG_TYPE_BOOL) {
+            bool b;
+            err = cli_parse_bool(argv[3], &b);
+            if (err == ESP_OK) {
+                err = cfg_set_bool(it->key, b);
+            }
+        } else {
+            int32_t v;
+            err = cli_parse_int(argv[3], &v);
+            if (err == ESP_OK) {
+                err = cfg_set_int(it->key, v);
+            }
+            if (err == ESP_ERR_INVALID_ARG) {
+                printf("range %ld..%ld\n", (long)it->min, (long)it->max);
+            }
+        }
+        if (err == ESP_OK) {
+            print_item(it);
+        }
+        return report(err);
+    }
+    if (strcmp(argv[1], "reset") == 0) {
+        return report(cfg_reset(argc >= 3 ? argv[2] : NULL));
+    }
+    return usage("config [list | get <key> | set <key> <value> | reset [key]]");
+}
+
+// --- tz / time -------------------------------------------------------------------------------
+
+static int cmd_tz(int argc, char **argv)
+{
+    if (argc == 1) {
+        char zone[CFG_STR_MAX];
+        cfg_get_str("time.tz", zone, sizeof(zone));
+        printf("%s  (%s)  tzdata %s\n", zone, tz_posix(zone) ? tz_posix(zone) : "unknown",
+               tz_version());
+        return 0;
+    }
+    if (strcmp(argv[1], "list") == 0) {
+        const char *prefix = argc >= 3 ? argv[2] : "";
+        for (size_t i = 0; i < tz_count(); i++) {
+            if (strncmp(tz_name_at(i), prefix, strlen(prefix)) == 0) {
+                printf("  %s\n", tz_name_at(i));
+            }
+        }
+        return 0;
+    }
+    if (strcmp(argv[1], "set") == 0 && argc == 3) {
+        if (!tz_posix(argv[2])) {
+            printf("unknown zone - try: tz list %.*s\n", 4, argv[2]);
+            return 1;
+        }
+        return report(cfg_set_str("time.tz", argv[2]));
+    }
+    return usage("tz [list [prefix] | set <name>]");
+}
+
+static void print_time(void)
+{
+    time_t now = time(NULL);
+    struct tm lt, ut;
+    localtime_r(&now, &lt);
+    gmtime_r(&now, &ut);
+    char a[40], b[40];
+    strftime(a, sizeof(a), "%Y-%m-%d %H:%M:%S %Z", &lt);
+    strftime(b, sizeof(b), "%Y-%m-%d %H:%M:%S", &ut);
+    printf("local %s, UTC %s, source %s\n", a, b, tk_source_name(tk_source()));
+}
+
+static int cmd_time(int argc, char **argv)
+{
+    if (argc == 1) {
+        print_time();
+        return 0;
+    }
+    if (strcmp(argv[1], "set") == 0 && argc >= 3) {
+        char text[32];
+        snprintf(text, sizeof(text), "%s%s%s", argv[2], argc >= 4 ? " " : "",
+                 argc >= 4 ? argv[3] : "");
+        struct tm t;
+        if (cli_parse_datetime(text, &t) != ESP_OK) {
+            return usage("time set YYYY-MM-DD HH:MM[:SS]   (local time)");
+        }
+        time_t utc = mktime(&t); // local time -> UTC using the active zone
+        struct timeval tv = {.tv_sec = utc};
+        settimeofday(&tv, NULL);
+        tk_set_source(TK_SOURCE_MANUAL, utc);
+        esp_err_t err = hwclock_set(utc);
+        if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED) {
+            printf("RTC: %s\n", esp_err_to_name(err));
+        }
+        print_time();
+        return 0;
+    }
+    return usage("time [set YYYY-MM-DD HH:MM[:SS]]");
+}
+
+// --- system ----------------------------------------------------------------------------------
+
+static int cmd_heap(int argc, char **argv)
+{
+    printf("free %u, minimum %u, largest block %u bytes\n",
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
+           (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    return 0;
+}
+
+static int cmd_reboot(int argc, char **argv)
+{
+    cfg_flush(); // do not lose settings changed in the last seconds
+    esp_restart();
+    return 0;
+}
+
+esp_err_t cli_start(void)
+{
+    const esp_console_cmd_t cmds[] = {
+        {.command = "board", .help = "board [list | set <id>]", .func = cmd_board},
+        {.command = "config",
+         .help = "config [list | get <key> | set <key> <value> | reset [key]]",
+         .func = cmd_config},
+        {.command = "tz", .help = "tz [list [prefix] | set <name>]", .func = cmd_tz},
+        {.command = "time", .help = "time [set YYYY-MM-DD HH:MM[:SS]] (local)", .func = cmd_time},
+        {.command = "heap", .help = "memory statistics", .func = cmd_heap},
+        {.command = "reboot", .help = "save settings and restart", .func = cmd_reboot},
+    };
+    esp_console_repl_t *repl = NULL;
+    esp_console_repl_config_t repl_cfg = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
+    repl_cfg.prompt = "eth2>";
+#if CONFIG_ESP_CONSOLE_UART_DEFAULT || CONFIG_ESP_CONSOLE_UART_CUSTOM
+    esp_console_dev_uart_config_t dev = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
+    esp_err_t err = esp_console_new_repl_uart(&dev, &repl_cfg, &repl);
+#elif CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    esp_console_dev_usb_serial_jtag_config_t dev = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
+    esp_err_t err = esp_console_new_repl_usb_serial_jtag(&dev, &repl_cfg, &repl);
+#elif CONFIG_ESP_CONSOLE_USB_CDC
+    esp_console_dev_usb_cdc_config_t dev = ESP_CONSOLE_DEV_CDC_CONFIG_DEFAULT();
+    esp_err_t err = esp_console_new_repl_usb_cdc(&dev, &repl_cfg, &repl);
+#else
+    esp_err_t err = ESP_ERR_NOT_SUPPORTED;
+#endif
+    if (err != ESP_OK) {
+        return err;
+    }
+    for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) {
+        err = esp_console_cmd_register(&cmds[i]);
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
+    esp_console_register_help_command();
+    return esp_console_start_repl(repl);
+}

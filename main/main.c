@@ -3,6 +3,7 @@
 
 #include "backlight.h"
 #include "board.h"
+#include "cli.h"
 #include "clock_mode.h"
 #include "config.h"
 #include "display.h"
@@ -124,6 +125,10 @@ void app_main(void)
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "display / clock start failed: %s", esp_err_to_name(err));
         }
+    }
+    esp_err_t cli_err = cli_start();
+    if (cli_err != ESP_OK) {
+        ESP_LOGW(TAG, "console: %s", esp_err_to_name(cli_err));
     }
     ESP_LOGI(TAG, "free heap %u bytes, largest block %u bytes",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),

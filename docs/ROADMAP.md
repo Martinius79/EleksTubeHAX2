@@ -246,6 +246,12 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P4.4 (part) – `components/cli`: esp_console REPL (prompt `eth2>`) with
+  `board [list|set]`, `config [list|get|set|reset]`, `tz [list [prefix]|set]`,
+  `time [set YYYY-MM-DD HH:MM[:SS]]` (local time → system clock + RTC, source "manual"), `heap`,
+  `reboot` (flushes pending settings first). Argument parsing is pure and host-tested (bools,
+  decimal/0x numbers without octal surprises, dates incl. leap years). `wifi` commands follow
+  with P4.1. App now 315 KB on esp32.
 - 2026-11-28 – P3.6 (first clock) – `components/faceview` draws glyphs straight from `.etf`
   rows to the panels and redraws only changed digits (`clock_changed`); the area around the
   glyph rectangle is filled separately instead of clearing the whole panel first (avoids a

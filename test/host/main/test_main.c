@@ -24,5 +24,6 @@ void app_main(void)
     run_clock_tests();
     run_rtc_tests();
     run_backlight_tests();
+    run_cli_tests();
     exit(UNITY_END());
 }
