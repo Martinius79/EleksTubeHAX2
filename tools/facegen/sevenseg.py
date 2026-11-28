@@ -20,26 +20,34 @@ PARAMS = {
     "skew": 0.08,  # italic slant
     "glow": 0.6,
     "lcd": False,
-    "shape": "hex",  # "hex" (pointed ends) or "block" (filled rectangles, old LED style)
+    "margin_x": 22.0,  # space left/right of the digit at 135 px panel width
+    "margin_y": 34.0,  # space above/below the digit
+    "center_one": False,  # draw the 1 in the middle instead of on the right
 }
 
 
-def _lit_mask(size, segs, d):
+def _lit_mask(size, segs, d, center_one=False):
     names = SEVEN_DIGITS[d] if d is not None else ""
     if not names:
         return np.zeros((size[1], size[0]), np.float32)
-    return polygon_mask(size, [segs[n] for n in names])
+    polys = [segs[n] for n in names]
+    if d == 1 and center_one:
+        xs = [x for poly in polys for x, _ in poly]
+        dx = size[0] / 2 - (min(xs) + max(xs)) / 2
+        polys = [[(x + dx, y) for x, y in poly] for poly in polys]
+    return polygon_mask(size, polys)
 
 
 def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     p = {**PARAMS, **params}
     w, h = size
     s = w / 135.0
-    box = (22 * s, 34 * s, w - 22 * s, h - 34 * s)
-    segs = seven_segments(box, p["thickness"] * s, p["gap"] * s, p["skew"], p["shape"])
+    mx, my = p["margin_x"] * s, p["margin_y"] * s
+    box = (mx, my, w - mx, h - my)
+    segs = seven_segments(box, p["thickness"] * s, p["gap"] * s, p["skew"])
     color = parse_color(p["color"])
     every = polygon_mask(size, segs.values())
-    lit = _lit_mask(size, segs, d)
+    lit = _lit_mask(size, segs, d, p["center_one"])
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
     if p["lcd"]:
         shadow = blur(np.roll(lit, (round(3 * s), round(3 * s)), axis=(0, 1)), 1.5 * s)

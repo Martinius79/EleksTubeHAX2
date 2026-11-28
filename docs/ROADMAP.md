@@ -234,6 +234,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P1.7 (round 4, user feedback) – 7-segment "block" presets redone: pointed
+  segment ends meeting on the diagonal like the old LED set (the rectangle version looked like
+  stacked bricks), uniform thickness, sizes matched to the reference; new `seg7-white` (thick,
+  upright, centred 1). Neon retro: the tube now follows the outline of a bold block digit
+  (outer and inner walls, holes) with breaks ending in hollow rings; tighter glow on all neon
+  presets; classic neon without the electrode dots and clips. nixie-glow: own anchored glyph set
+  (every digit passes the top and bottom centre, e.g. 4 with a centred stem, 6/7/9 ending
+  centred) with violet weld rings on the support leads like real tubes.
 - 2026-11-27 – P1.7 (round 3, user feedback) – varisymbol, vfd, minimal and hex 7-segment kept.
   in14 rewritten without glass bulb (the LCDs have their own glass): cylindrical honeycomb
   anode, cathode stack with IN-14 order 1-6-2-7-5-0-4-9-8-3 (front to back) – cathodes in front

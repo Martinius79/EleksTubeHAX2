@@ -55,6 +55,24 @@ def digit_strokes(d: int) -> list[list[tuple[float, float]]]:
     raise ValueError(d)
 
 
+def anchored_digit_strokes(d: int) -> list[list[tuple[float, float]]]:
+    """Nixie variant of digit_strokes: every digit passes through the top centre (0.5, 0) and the
+    bottom centre (0.5, 1), where real tubes hold the cathode on its support wires."""
+    if d == 1:
+        return [[(0.24, 0.16), (0.5, 0.0), (0.5, 1.0)], [(0.26, 1.0), (0.74, 1.0)]]
+    if d == 4:
+        return [[(0.5, 1.0), (0.5, 0.0), (0.0, 0.68), (0.94, 0.68)]]
+    if d == 6:
+        bowl = arc(0.5, 0.69, R, 0.31, 0, 360)
+        tail = [(0.02, 0.69), (0.04, 0.42), (0.14, 0.20), (0.30, 0.06), (0.5, 0.0)]
+        return [bowl, tail]
+    if d == 7:
+        return [[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]]
+    if d == 9:
+        return _rot180(anchored_digit_strokes(6))
+    return digit_strokes(d)
+
+
 def _rot180(strokes):
     return [[(1 - u, 1 - v) for u, v in st] for st in strokes]
 

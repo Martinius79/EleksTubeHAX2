@@ -15,7 +15,7 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import (SS, blur, col, digit_strokes, dot_mask, downsample, parse_color, rect_mask,
+from common import (SS, anchored_digit_strokes, blur, col, dot_mask, downsample, parse_color, rect_mask,
                     stack_depth, stroke_mask, to_image, transform, wobble)
 
 NAME = "nixie"
@@ -79,10 +79,13 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         plate = rect_mask(size, (inner[0] - 2 * s, y0, inner[2] + 2 * s, y0 + 10 * s), 2 * s)
         img = img * (1 - plate[..., None]) + plate[..., None] * col((38, 30, 30))
 
+    def cathode_scale(k):
+        return 1 + prm["jump"] * (0.5 - stack_depth(k))
+
     def cathode(k):
         """Shape of cathode k: bent wire, scaled by its depth in the stack."""
-        scale = 1 + prm["jump"] * (0.5 - stack_depth(k))
-        return transform(wobble(digit_strokes(k), prm["wobble"], seed=100 + k), scale)
+        bent = wobble(anchored_digit_strokes(k), prm["wobble"], seed=100 + k)
+        return transform(bent, cathode_scale(k))
 
     lit = (stroke_mask(size, cathode(d), box, 2.8 * s) if d is not None
            else np.zeros((h, w), np.float32))
@@ -122,20 +125,24 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     img += glow_near[..., None] * col(prm["near"]) * 2.4
     img += lit[..., None] * col(prm["core"]) * 2.1
 
-    # support points top and bottom; a lead wire connects them to the nearest point of the lit
-    # cathode, the violet glow sits where the wire meets the support
+    # every cathode is held at its top and bottom centre: a short lead runs to the mica plate,
+    # the violet cathode glow sits where wire and lead are welded
     if d is not None:
-        pts = [(box[0] + u * (box[2] - box[0]), box[1] + v * (box[3] - box[1]))
-               for st in cathode(d) for u, v in st]
+        (top, bottom), = transform([[(0.5, 0.0), (0.5, 1.0)]], cathode_scale(d))
+        attach = [(box[0] + u * (box[2] - box[0]), box[1] + v * (box[3] - box[1]))
+                  for u, v in (top, bottom)]
+        plates = (tube[1] + 13 * s, tube[3] - 13 * s)
         leads = np.zeros((h, w), np.float32)
-        for y in (box[1] - 7 * s, box[3] + 7 * s):
-            tx, ty = min(pts, key=lambda q: (q[0] - w / 2) ** 2 + (q[1] - y) ** 2)
-            leads = np.maximum(leads, stroke_mask(size, [[(0, 0), (1, 1)]],
-                                                  (w / 2, y, tx, ty), 0.7 * s))
-            dot = dot_mask(size, w / 2, y, 1.6 * s)
-            img += blur(dot, 1.5 * s)[..., None] * col(prm["leads"]) * 2.5
-            img += dot[..., None] * col((230, 210, 255))
+        for (ax, ay), py in zip(attach, plates):
+            leads = np.maximum(leads, stroke_mask(size, [[(0, 0), (0, 1)]], (ax, ay, ax, py),
+                                                  0.8 * s))
         img += (leads * (0.4 + 3.0 * glow_far))[..., None] * col(prm["lead_metal"])
+        for (ax, ay), py in zip(attach, plates):
+            ry = ay + (3.5 * s if py > ay else -3.5 * s)  # weld point just outside the digit
+            ring = np.clip(dot_mask(size, ax, ry, 2.6 * s) - dot_mask(size, ax, ry, 1.2 * s), 0, 1)
+            img = img * (1 - 0.6 * ring[..., None])  # metal ring in front of the glow
+            img += blur(ring, 1.2 * s)[..., None] * col(prm["leads"]) * 1.8
+            img += ring[..., None] * col((205, 180, 255)) * 0.9
 
     # glass highlights: a vertical streak on the left, a short one on the right shoulder
     if prm["reflection"] > 0:

@@ -41,9 +41,9 @@ SIZES = [(135, 240), (80, 160)]
 FALLBACK_DIR = ROOT / "components" / "faces"
 FALLBACK_FACE = "minimal"
 
-# old LED look: filled block segments, thick, narrow gaps, no glow
-_BLOCK = {"shape": "block", "thickness": 24.0, "gap": 1.0, "skew": 0.0, "glow": 0.0,
-          "ghost": 0.2, "color": "#ff1a12", "background": "#000000"}
+# old LED look: big, thick, upright segments with pointed ends, narrow gaps, flat colour
+_BLOCK = {"thickness": 17.0, "gap": 1.2, "skew": 0.0, "glow": 0.0, "ghost": 0.2,
+          "color": "#ff1a12", "background": "#000000", "margin_x": 22.0, "margin_y": 40.0}
 
 # preset -> (style, parameter overrides, display name)
 PRESETS: dict[str, tuple[str, dict, str]] = {
@@ -58,6 +58,9 @@ PRESETS: dict[str, tuple[str, dict, str]] = {
                    "Nixie Mesh Close-up"),
     "seg7-red": ("sevenseg", {}, "7-Segment Red"),
     "seg7-green": ("sevenseg", {"color": "#30ff50"}, "7-Segment Green"),
+    "seg7-white": ("sevenseg", {"thickness": 17.0, "gap": 2.0, "skew": 0.0, "glow": 0.0,
+                                "ghost": 0.0, "color": "#ffffff", "margin_x": 22.0,
+                                "margin_y": 44.0, "center_one": True}, "7-Segment White"),
     "seg7-lcd": ("sevenseg", {"lcd": True, "color": "#1c201c", "background": "#b4bca8",
                               "ghost": 0.05, "skew": 0.05}, "7-Segment LCD"),
     "seg7-block-red": ("sevenseg", _BLOCK, "7-Segment Block Red"),
