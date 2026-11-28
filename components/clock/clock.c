@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Clock logic without hardware (see clock.h).
+
+#include "clock.h"
+
+void clock_digits(const struct tm *t, bool h24, bool leading_zero, uint8_t digits[BOARD_NUM_DIGITS])
+{
+    int hour = t->tm_hour;
+    if (!h24) {
+        hour %= 12;
+        if (hour == 0) {
+            hour = 12;
+        }
+    }
+    digits[0] = (uint8_t)(t->tm_sec % 10);
+    digits[1] = (uint8_t)(t->tm_sec / 10);
+    digits[2] = (uint8_t)(t->tm_min % 10);
+    digits[3] = (uint8_t)(t->tm_min / 10);
+    digits[4] = (uint8_t)(hour % 10);
+    digits[5] = (uint8_t)(hour / 10);
+    if (!leading_zero && digits[5] == 0) {
+        digits[5] = CLOCK_BLANK;
+    }
+}
+
+bool clock_is_pm(const struct tm *t)
+{
+    return t->tm_hour >= 12;
+}
+
+int clock_minute_of_day(const struct tm *t)
+{
+    return t->tm_hour * 60 + t->tm_min;
+}
+
+bool clock_in_window(int minute, int start, int end)
+{
+    if (start == end) {
+        return false;
+    }
+    if (start < end) {
+        return minute >= start && minute < end;
+    }
+    return minute >= start || minute < end; // wraps over midnight
+}
+
+bool clock_night_update(clock_night_t *st, const clock_night_cfg_t *cfg, int minute,
+                        clock_levels_t *out)
+{
+    bool night = cfg->enabled && clock_in_window(minute, cfg->start, cfg->end);
+    bool changed = !st->initialised || night != st->night;
+    if (changed) {
+        st->initialised = true;
+        st->night = night;
+        st->override_disp = false;
+        st->override_light = false;
+    }
+    clock_levels_t base = night ? cfg->night : cfg->day;
+    out->display = st->override_disp ? st->manual.display : base.display;
+    out->backlight = st->override_light ? st->manual.backlight : base.backlight;
+    return changed;
+}
+
+void clock_night_set_display(clock_night_t *st, uint8_t level)
+{
+    st->override_disp = true;
+    st->manual.display = level;
+}
+
+void clock_night_set_backlight(clock_night_t *st, uint8_t level)
+{
+    st->override_light = true;
+    st->manual.backlight = level;
+}

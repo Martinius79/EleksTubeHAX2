@@ -20,7 +20,9 @@ clean=""
 
 if [[ "$src" != "$dst" ]]; then
     mkdir -p "$dst"
-    rsync -a --delete \
+    # compare by content and do not copy timestamps: a file that differs gets a fresh mtime, so
+    # the build always recompiles it (copying old mtimes could leave stale objects behind)
+    rsync -rlpD --checksum --delete \
         --exclude /build/ --exclude /.venv/ --exclude /managed_components/ --exclude /out/ \
         --exclude __pycache__/ "$src/" "$dst/"
 fi

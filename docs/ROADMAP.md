@@ -245,6 +245,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P3.6/P3.7 (logic) – `components/clock`: time → six digits (12/24 h, optional
+  leading zero of the hour, v1 digit index), PM flag, night window incl. wrap over midnight
+  (start == end = never), night state where a manual display or backlight change lasts until
+  the next day/night change (no hourly reset, backlight adjustable – v1 TODOs). 5 host tests.
+  The clock mode itself (drawing faces, mode manager) needs the hardware bring-up first.
+  `tools/wsl_test.sh` now mirrors by checksum without copying timestamps: restoring a file with
+  its old mtime had left stale objects after a mutation check.
 - 2026-11-28 – P3.5 – `components/input`: gesture recognition as a pure state machine
   (debounce 25 ms, click gap 320 ms, hold 700 ms, repeat 150 ms, max 3 clicks – the n-th click
   is reported without waiting), 10 host tests incl. contact bounce, spikes and timer
