@@ -239,6 +239,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P1.7 (round 8) – Neon measured against the reference set (max channel by
+  distance to the tube): the reference halo is a broad, almost flat band in fully saturated
+  colour (~95 at 2–5 px, 88 at 8 px, 55 at 12 px, 28 at 18 px; body e.g. (185, 0, 0), halo
+  (97, 0, 0)), core = tube colour lightened towards white. New shared neon light model (pure
+  colour, dilated plateau halo + long tail); measured profile now close (e.g. 4: ref 107/81/39 vs
+  ours 111/74/28 at 5/8/12 px). Retro rings: square-ended cuts so the tube really ends where the
+  ring starts, rings hang off the end on the outside, hole breaks moved to the middle of long
+  walls. Small holes (8) still lose much of a wall to the gap.
 - 2026-11-28 – P1.7 (round 7) – nixie-glow lighting rebuilt from measurements of the reference
   (mean colour by distance to the wire): a sharp yellow-white wire (254, 238, 178), orange-red
   at 1 px (214, 73, 31), deep red that falls off slowly (~150 at 5 px, ~118 at 10 px) and turns

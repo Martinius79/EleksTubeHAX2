@@ -14,10 +14,11 @@ from __future__ import annotations
 import colorsys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
-from common import (anchored_digit_strokes, blur, col, dot_mask, parse_color, rounded_path,
-                    stroke_mask, to_image, tonemap, transform, wobble)
+from common import (anchored_digit_strokes, blur, col, dot_mask, parse_color, polygon_mask,
+                    rounded_path,
+                    stroke_mask, to_image, transform, wobble)
 
 NAME = "neon"
 PARAMS = {
@@ -52,18 +53,19 @@ _RETRO = {
 # Breaks: one per continuous tube (the outer outline and every hole outline). Each entry is
 # (skeleton stroke, position along it 0..1, target point in unit coordinates): the break sits on
 # the wall closer to the target - a point outside the digit for the outer tube, the centre of a
-# hole for an inner tube. The tube ends there and one end finishes in a small hollow ring.
+# hole for an inner tube. Breaks sit in the middle of long straight walls (rings need room).
+# The tube ends there and one end finishes in a small hollow ring.
 _OUT = {"l": (-1.0, 0.5), "r": (2.0, 0.5), "t": (0.5, -1.0), "b": (0.5, 2.0)}
 _BREAKS = {
     0: [(0, 0.40, _OUT["r"]), (0, 0.88, (0.5, 0.5))],
     1: [(0, 0.62, _OUT["l"])],
     2: [(0, 0.30, _OUT["t"])],
     3: [(0, 0.62, _OUT["r"])],
-    4: [(0, 0.10, _OUT["r"]), (0, 0.55, (0.52, 0.48))],
+    4: [(0, 0.10, _OUT["r"]), (0, 0.90, (0.45, 0.55))],
     5: [(0, 0.70, _OUT["r"])],
     6: [(0, 0.30, _OUT["l"]), (0, 0.72, (0.5, 0.70))],
     7: [(0, 0.55, _OUT["r"])],
-    8: [(0, 0.62, _OUT["l"]), (0, 0.14, (0.5, 0.30)), (0, 0.44, (0.5, 0.70))],
+    8: [(0, 0.81, _OUT["l"]), (0, 0.06, (0.5, 0.30)), (0, 0.56, (0.5, 0.70))],
     9: [(0, 0.75, _OUT["r"]), (0, 0.30, (0.5, 0.30))],
 }
 _TILT = (-3.0, 2.5, -1.5, 3.0, -2.5, 1.5, -3.5, 2.0, -1.0, 2.5)  # degrees per digit (retro)
@@ -71,7 +73,7 @@ _TILT = (-3.0, 2.5, -1.5, 3.0, -2.5, 1.5, -3.5, 2.0, -1.0, 2.5)  # degrees per d
 
 def _color(d, p):
     if p["rainbow"]:
-        r, g, b = colorsys.hsv_to_rgb((d / 10 + 0.95) % 1.0, 0.85, 1.0)
+        r, g, b = colorsys.hsv_to_rgb((d / 10 + 0.95) % 1.0, 1.0, 1.0)
         return int(r * 255), int(g * 255), int(b * 255)
     return parse_color(p["color"])
 
@@ -98,6 +100,24 @@ def _point_at(stroke, t):
     return p, dvec
 
 
+def _neon_light(img, tube, core, s, color, glow_strength):
+    """Light of a neon tube, after measurements of the reference set: a sharp tube body in pure
+    (fully saturated) colour, a broad, almost flat halo of the same pure colour (about 37 % of the
+    tube brightness for the first ~5 px, falling off by ~18 px) and a core lightened towards white.
+    """
+    c = col(color)
+    plateau = Image.fromarray(np.clip(tube * 255, 0, 255).astype(np.uint8))
+    plateau = plateau.filter(ImageFilter.MaxFilter(2 * max(1, round(5 * s)) + 1))
+    halo = blur(np.asarray(plateau, dtype=np.float32) / 255.0, 3.5 * s)
+    tail = blur(tube, 14 * s)
+    tail = tail / max(float(tail.max()), 1e-6)
+    img = img + (halo * 0.36 + tail * 0.34)[..., None] * c * glow_strength
+    img = img * (1 - tube[..., None]) + tube[..., None] * c * 0.78
+    core_c = 1 - (1 - c) * 0.38  # tube colour lightened towards white, hue kept
+    img = img * (1 - core[..., None]) + core[..., None] * core_c
+    return img
+
+
 def _render_retro(d, size, s, p, img, color):
     w, h = size
     box = (22 * s, 34 * s, w - 22 * s, h - 34 * s)
@@ -116,7 +136,6 @@ def _render_retro(d, size, s, p, img, color):
     px = [[(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in st] for st in skel]
     ring_r = t * 1.3  # radius of the ring's centre line
     half_gap = 2 * ring_r + t * 1.6  # the ring sits in the gap, a short free gap remains
-    px_box = (0, 0, 1, 1)  # strokes below are given in pixel coordinates
     cut = np.zeros((h, w), np.float32)
     rings = np.zeros((h, w), np.float32)
     ring_core = np.zeros((h, w), np.float32)
@@ -126,11 +145,16 @@ def _render_retro(d, size, s, p, img, color):
         target = np.array([x0 + tu * (x1 - x0), y0 + tv * (y1 - y0)])
         on_wall = min((centre + normal * letter / 2, centre - normal * letter / 2),
                       key=lambda q: np.hypot(*(q - target)))
-        # cut only this wall: a short band along the tube direction, other tubes stay intact
+        # cut only this wall: a short rectangle along the tube (square ends, so the tube really
+        # ends at `a`); other tubes stay intact
         a, b = on_wall - dvec * half_gap, on_wall + dvec * half_gap
-        cut = np.maximum(cut, stroke_mask(size, [[tuple(a), tuple(b)]], px_box, t * 2.4))
-        # the ring's centre line passes exactly through the tube end at `a`
-        c = a + dvec * ring_r
+        n_out = (on_wall - centre) / max(np.hypot(*(on_wall - centre)), 1e-6)
+        wn = n_out * t * 1.3
+        cut = np.maximum(cut, polygon_mask(size, [[tuple(a - wn), tuple(b - wn),
+                                                   tuple(b + wn), tuple(a + wn)]]))
+        # the ring hangs off the tube end on the outside: its centre line passes through `a`
+        u = dvec * 0.55 + n_out * 0.85
+        c = a + u / np.hypot(*u) * ring_r
         rings = np.maximum(rings, np.clip(dot_mask(size, *c, ring_r + t / 2) -
                                           dot_mask(size, *c, ring_r - t / 2), 0, 1))
         ring_core = np.maximum(ring_core, np.clip(dot_mask(size, *c, ring_r + t * 0.18) -
@@ -138,12 +162,8 @@ def _render_retro(d, size, s, p, img, color):
     tube = np.maximum(tube * (1 - cut), rings)
     core = np.maximum(core * (1 - cut), ring_core)
 
-    # crisp glass tube: saturated body, thin white-hot core, a tight halo and a wider soft glow
-    img += blur(tube, 12 * s)[..., None] * col(color) * 0.8 * p["glow"]
-    img += blur(tube, 2.5 * s)[..., None] * col(color) * 1.2 * p["glow"]
-    img += tube[..., None] * col(color) * 1.6
-    img += core[..., None] * col((255, 250, 252)) * 1.1
-    return to_image(tonemap(img, 1.5))
+    img = _neon_light(img, tube, core, s, color, p["glow"])
+    return to_image(np.clip(img, 0, 1))
 
 
 def render(d: int | None, size=(135, 240), **params) -> Image.Image:
@@ -168,14 +188,11 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     rnd = np.random.default_rng(400 + d).random((h, w), dtype=np.float32)
     lit = tube * np.clip(0.85 + 0.30 * blur(rnd, 9 * s), 0.75, 1.05)
     core = stroke_mask(size, strokes, box, stroke * 0.32)
-    img += blur(lit, 12 * s)[..., None] * col(color) * 0.8 * p["glow"]
-    img += blur(lit, 2.5 * s)[..., None] * col(color) * 1.2 * p["glow"]
-    img += lit[..., None] * col(color) * 1.6
-    img += core[..., None] * col((255, 250, 252)) * 1.1
+    img = _neon_light(img, lit, core, s, color, p["glow"])
 
     # glossy highlight: a thin bright line along the upper-left side of the tube
     if p["gloss"] > 0:
         off = max(1, round(stroke * 0.22))
         hi = np.roll(core, (-off, -off), axis=(0, 1)) * tube
         img += (blur(hi, 0.4 * s) * p["gloss"])[..., None] * col((255, 255, 255))
-    return to_image(tonemap(img, 1.5))
+    return to_image(np.clip(img, 0, 1))
