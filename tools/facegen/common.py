@@ -107,19 +107,26 @@ def _rot180(strokes):
 
 def soviet_digit_strokes(d: int) -> list[list[tuple[float, float]]]:
     """Digit shapes in the manner of Soviet nixie tubes (IN-14 family): flat-topped 3, and the
-    tube's economy of reusing cathode shapes - 5 is an upside-down 2, 9 an upside-down 6."""
+    tube's economy of reusing cathode shapes - 2 is an upside-down 5, 9 an upside-down 6."""
     if d == 0:
         return [arc(0.5, 0.5, 0.5, 0.5, 0, 360)]
     if d == 1:
         return [[(0.30, 0.14), (0.58, 0.0), (0.58, 1.0)]]
     if d == 2:
-        return _swung_two(0.48, 0.26)
+        return _rot180(soviet_digit_strokes(5))
     if d == 3:
         return [[(0.04, 0.0), (0.96, 0.0), (0.42, 0.40)] + arc(0.5, 0.70, 0.5, 0.30, 252, 515)]
     if d == 4:
         return [[(0.76, 1.0), (0.76, 0.0), (0.0, 0.70), (1.0, 0.70)]]
     if d == 5:
-        return _rot180(soviet_digit_strokes(2))
+        # one flowing S (after video stills of real IN-14 tubes): short top bar, a stem that
+        # bends right from its left end, a soft diagonal into the bowl, bowl ending low left
+        stroke = [(0.90, 0.0), (0.18, 0.0)]
+        stroke += bezier((0.18, 0.0), (0.12, 0.13), (0.10, 0.27), (0.24, 0.36))[1:]
+        stroke += bezier((0.24, 0.36), (0.42, 0.46), (0.72, 0.44), (0.88, 0.60))[1:]
+        stroke += bezier((0.88, 0.60), (1.03, 0.76), (0.90, 1.0), (0.52, 1.0))[1:]
+        stroke += bezier((0.52, 1.0), (0.30, 1.0), (0.12, 0.95), (0.05, 0.85))[1:]
+        return [stroke]
     if d == 6:
         return [arc(0.5, 0.70, 0.48, 0.30, 0, 360), [(0.08, 0.62), (0.70, 0.0)]]
     if d == 7:

@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 from common import blur, col, glow, parse_color, stroke_mask, to_image, tonemap
-from segments import FOURTEEN_DIGITS, FOURTEEN_SEGMENTS, fourteen_strokes
+from segments import CURSOR, FOURTEEN_DIGITS, FOURTEEN_SEGMENTS, fourteen_strokes
 
 NAME = "varisymbol"
 PARAMS = {
@@ -24,6 +24,8 @@ PARAMS = {
     "fill_radius": 45.0,  # how far it spreads (px at 135 wide)
     "exposure": 1.4,  # overall brightness / contrast of the light
     "bar_boost": 0.0,  # extra brightness of the bars themselves
+    "center_gap": 0.07,  # free space in the middle (fraction of the digit width)
+    "cursor": True,  # the small chevron below the digit
 }
 
 
@@ -35,11 +37,16 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     color = parse_color(p["color"])
 
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
-    lines = stroke_mask(size, fourteen_strokes(FOURTEEN_SEGMENTS), box, 0.9 * s)
+    aspect = (box[3] - box[1]) / (box[2] - box[0])
+    gap = p["center_gap"]
+    lines = stroke_mask(size, fourteen_strokes(FOURTEEN_SEGMENTS, gap, aspect), box, 0.9 * s)
+    if p["cursor"]:
+        lines = np.maximum(lines, stroke_mask(size, CURSOR, box, 1.1 * s))
     if d is None:
         lit = np.zeros((h, w), np.float32)
     else:
-        lit = stroke_mask(size, fourteen_strokes(FOURTEEN_DIGITS[d]), box, p["stroke"] * s)
+        lit = stroke_mask(size, fourteen_strokes(FOURTEEN_DIGITS[d], gap, aspect), box,
+                          p["stroke"] * s)
     fill = blur(lit, p["fill_radius"] * s)  # light reflected inside the cell
     fill_c = parse_color(p["fill_color"]) if p["fill_color"] is not None else color
     img += fill[..., None] * col(fill_c) * p["fill"] * p["glow"]

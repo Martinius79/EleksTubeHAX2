@@ -16,20 +16,20 @@ import colorsys
 import numpy as np
 from PIL import Image
 
-from common import (blur, col, digit_strokes, dot_mask, glow, parse_color, rounded_path,
+from common import (anchored_digit_strokes, blur, col, dot_mask, parse_color, rounded_path,
                     stroke_mask, to_image, tonemap, transform, wobble)
 
 NAME = "neon"
 PARAMS = {
     "color": (255, 40, 170),
-    "background": (26, 22, 28),
+    "background": (12, 10, 14),
     "stroke": 5.5,  # tube diameter at 135 px panel width
     "glow": 1.0,
-    "wall": 0.10,  # wall texture strength
+    "wall": 0.06,  # wall texture strength
     "shapes": "classic",  # "classic" or "retro"
     "rainbow": False,  # every digit in its own colour (overrides color)
-    "wobble": 0.008,  # hand-bent irregularity
-    "gloss": 0.55,  # highlight on the glass (classic)
+    "wobble": 0.004,  # hand-bent irregularity
+    "gloss": 0.35,  # highlight on the glass (classic)
     "letter": 0.26,  # retro: width of the block letter whose outline the tube follows (box width)
 }
 
@@ -41,7 +41,7 @@ _RETRO = {
     2: [[(0.20, 0.16), (0.24, 0.10), (0.80, 0.10), (0.80, 0.50), (0.20, 0.50), (0.20, 0.90),
          (0.82, 0.90)]],
     3: [[(0.18, 0.10), (0.80, 0.10), (0.80, 0.90), (0.18, 0.90)], [(0.40, 0.50), (0.80, 0.50)]],
-    4: [[(0.62, 0.10), (0.18, 0.62), (0.86, 0.62)], [(0.66, 0.36), (0.66, 0.92)]],
+    4: [[(0.70, 0.94), (0.70, 0.06), (0.08, 0.66), (0.92, 0.66)]],
     5: [[(0.82, 0.10), (0.20, 0.10), (0.20, 0.48), (0.80, 0.48), (0.80, 0.90), (0.18, 0.90)]],
     6: [[(0.78, 0.10), (0.20, 0.10), (0.20, 0.90), (0.80, 0.90), (0.80, 0.50), (0.20, 0.50)]],
     7: [[(0.18, 0.10), (0.82, 0.10), (0.48, 0.92)]],
@@ -49,10 +49,23 @@ _RETRO = {
         [(0.20, 0.50), (0.80, 0.50)]],
     9: [[(0.80, 0.50), (0.20, 0.50), (0.20, 0.10), (0.80, 0.10), (0.80, 0.90), (0.22, 0.90)]],
 }
-# One break per digit in the outer outline: (skeleton stroke, position along it 0..1). The tube
-# ends there; one end finishes in a small hollow ring (one ring per continuous tube).
-_BREAKS = {0: (0, 0.40), 1: (0, 0.62), 2: (0, 0.30), 3: (0, 0.62), 4: (0, 0.30),
-           5: (0, 0.70), 6: (0, 0.30), 7: (0, 0.55), 8: (0, 0.62), 9: (0, 0.40)}
+# Breaks: one per continuous tube (the outer outline and every hole outline). Each entry is
+# (skeleton stroke, position along it 0..1, target point in unit coordinates): the break sits on
+# the wall closer to the target - a point outside the digit for the outer tube, the centre of a
+# hole for an inner tube. The tube ends there and one end finishes in a small hollow ring.
+_OUT = {"l": (-1.0, 0.5), "r": (2.0, 0.5), "t": (0.5, -1.0), "b": (0.5, 2.0)}
+_BREAKS = {
+    0: [(0, 0.40, _OUT["r"]), (0, 0.88, (0.5, 0.5))],
+    1: [(0, 0.62, _OUT["l"])],
+    2: [(0, 0.30, _OUT["t"])],
+    3: [(0, 0.62, _OUT["r"])],
+    4: [(0, 0.10, _OUT["r"]), (0, 0.55, (0.52, 0.48))],
+    5: [(0, 0.70, _OUT["r"])],
+    6: [(0, 0.30, _OUT["l"]), (0, 0.72, (0.5, 0.70))],
+    7: [(0, 0.55, _OUT["r"])],
+    8: [(0, 0.62, _OUT["l"]), (0, 0.14, (0.5, 0.30)), (0, 0.44, (0.5, 0.70))],
+    9: [(0, 0.75, _OUT["r"]), (0, 0.30, (0.5, 0.30))],
+}
 _TILT = (-3.0, 2.5, -1.5, 3.0, -2.5, 1.5, -3.5, 2.0, -1.0, 2.5)  # degrees per digit (retro)
 
 
@@ -101,30 +114,33 @@ def _render_retro(d, size, s, p, img, color):
 
     tube, core = outline(t), outline(t * 0.35)
     px = [[(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in st] for st in skel]
-    idx, pos = _BREAKS[d]
-    centre, dvec = _point_at(px[idx], pos)
-    normal = np.array([-dvec[1], dvec[0]])
-    mid = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
-    # the break sits on the outer wall: the side farther from the digit's centre
-    on_wall = max((centre + normal * letter / 2, centre - normal * letter / 2),
-                  key=lambda q: np.hypot(*(q - mid)))
     ring_r = t * 2.2
     half_gap = ring_r * 2.6
-    cut = dot_mask(size, *on_wall, half_gap)
-    # ring at the end on the -dvec side, touching the tube end and lying inside the gap
-    end = on_wall - dvec * half_gap
-    c = end + dvec * ring_r
-    ring = np.clip(dot_mask(size, *c, ring_r + t / 2) - dot_mask(size, *c, ring_r - t / 2), 0, 1)
-    tube = np.maximum(tube * (1 - cut), ring)
-    core = np.maximum(core * (1 - cut),
-                      np.clip(dot_mask(size, *c, ring_r + t * 0.18) -
-                              dot_mask(size, *c, ring_r - t * 0.18), 0, 1))
+    cut = np.zeros((h, w), np.float32)
+    rings = np.zeros((h, w), np.float32)
+    ring_core = np.zeros((h, w), np.float32)
+    for idx, pos, (tu, tv) in _BREAKS[d]:
+        centre, dvec = _point_at(px[idx], pos)
+        normal = np.array([-dvec[1], dvec[0]])
+        target = np.array([x0 + tu * (x1 - x0), y0 + tv * (y1 - y0)])
+        on_wall = min((centre + normal * letter / 2, centre - normal * letter / 2),
+                      key=lambda q: np.hypot(*(q - target)))
+        cut = np.maximum(cut, dot_mask(size, *on_wall, half_gap))
+        # the ring continues the tube end on the -dvec side, lying inside the gap
+        c = on_wall - dvec * (half_gap - ring_r)
+        rings = np.maximum(rings, np.clip(dot_mask(size, *c, ring_r + t / 2) -
+                                          dot_mask(size, *c, ring_r - t / 2), 0, 1))
+        ring_core = np.maximum(ring_core, np.clip(dot_mask(size, *c, ring_r + t * 0.18) -
+                                                  dot_mask(size, *c, ring_r - t * 0.18), 0, 1))
+    tube = np.maximum(tube * (1 - cut), rings)
+    core = np.maximum(core * (1 - cut), ring_core)
 
-    img += blur(tube, 14 * s)[..., None] * col(color) * 1.3 * p["glow"]  # radiation on the wall
-    img += blur(tube, 4 * s)[..., None] * col(color) * 1.6 * p["glow"]
-    img += glow(tube, s * 0.5, color, 0.6 * p["glow"], core=color)
-    img += core[..., None] * col((255, 248, 252)) * 0.9
-    return to_image(tonemap(img, 1.6))
+    # crisp glass tube: saturated body, thin white-hot core, a tight halo and a wider soft glow
+    img += blur(tube, 12 * s)[..., None] * col(color) * 0.8 * p["glow"]
+    img += blur(tube, 2.5 * s)[..., None] * col(color) * 1.2 * p["glow"]
+    img += tube[..., None] * col(color) * 1.6
+    img += core[..., None] * col((255, 250, 252)) * 1.1
+    return to_image(tonemap(img, 1.5))
 
 
 def render(d: int | None, size=(135, 240), **params) -> Image.Image:
@@ -139,7 +155,7 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         return _render_retro(d, size, s, p, img, color)
 
     box = (22 * s, 36 * s, w - 22 * s, h - 36 * s)
-    strokes = wobble(digit_strokes(d), p["wobble"], seed=300 + d)
+    strokes = wobble(anchored_digit_strokes(d), p["wobble"], seed=300 + d)
     stroke = p["stroke"] * s
     tube = stroke_mask(size, strokes, box, stroke)
     shadow = blur(np.roll(tube, (round(5 * s), round(3 * s)), axis=(0, 1)), 2.5 * s)
@@ -147,14 +163,16 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
 
     # gas brightness is never perfectly even along a hand-made tube
     rnd = np.random.default_rng(400 + d).random((h, w), dtype=np.float32)
-    lit = tube * np.clip(0.82 + 0.36 * blur(rnd, 9 * s), 0.7, 1.05)
-    img += blur(lit, 22 * s)[..., None] * col(color) * 1.0 * p["glow"]  # light on the wall
-    img += glow(lit, s * 0.8, color, 0.8 * p["glow"], core=(255, 215, 240))
+    lit = tube * np.clip(0.85 + 0.30 * blur(rnd, 9 * s), 0.75, 1.05)
+    core = stroke_mask(size, strokes, box, stroke * 0.32)
+    img += blur(lit, 12 * s)[..., None] * col(color) * 0.8 * p["glow"]
+    img += blur(lit, 2.5 * s)[..., None] * col(color) * 1.2 * p["glow"]
+    img += lit[..., None] * col(color) * 1.6
+    img += core[..., None] * col((255, 250, 252)) * 1.1
 
     # glossy highlight: a thin bright line along the upper-left side of the tube
     if p["gloss"] > 0:
-        inner = stroke_mask(size, strokes, box, stroke * 0.28)
         off = max(1, round(stroke * 0.22))
-        hi = np.roll(inner, (-off, -off), axis=(0, 1)) * tube
+        hi = np.roll(core, (-off, -off), axis=(0, 1)) * tube
         img += (blur(hi, 0.4 * s) * p["gloss"])[..., None] * col((255, 255, 255))
-    return to_image(tonemap(img))
+    return to_image(tonemap(img, 1.5))

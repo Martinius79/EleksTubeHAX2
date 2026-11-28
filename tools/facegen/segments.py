@@ -79,6 +79,26 @@ FOURTEEN_DIGITS = {
 }
 
 
-def fourteen_strokes(names) -> list[list[tuple[float, float]]]:
-    """Strokes in unit coordinates (as used by common.stroke_mask) for the given segments."""
-    return [[_P[a], _P[b]] for a, b in (FOURTEEN_SEGMENTS[n] for n in sorted(names))]
+def fourteen_strokes(names, center_gap: float = 0.0,
+                     aspect: float = 1.0) -> list[list[tuple[float, float]]]:
+    """Strokes in unit coordinates (as used by common.stroke_mask) for the given segments.
+
+    center_gap: free space around the centre (in units of the box width) - the segments of the
+    real display never touch in the middle. aspect: box height / width, so the gap is round.
+    """
+    strokes = []
+    for a, b in (FOURTEEN_SEGMENTS[n] for n in sorted(names)):
+        pa, pb = list(_P[a]), list(_P[b])
+        for p, q in ((pa, pb), (pb, pa)):
+            if center_gap > 0 and tuple(p) == _P["C"]:
+                dx, dy = q[0] - p[0], (q[1] - p[1]) * aspect
+                length = (dx * dx + dy * dy) ** 0.5
+                p[0] += dx / length * center_gap
+                p[1] += dy / length * center_gap / aspect
+        strokes.append([tuple(pa), tuple(pb)])
+    return strokes
+
+
+# Small cursor mark (element 17 of the Telefunken ZM 1350 data sheet) below the digit, in
+# units of the digit box: a flat chevron.
+CURSOR = [[(0.32, 1.17), (0.5, 1.12), (0.68, 1.17)]]

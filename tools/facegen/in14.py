@@ -35,7 +35,7 @@ PARAMS = {
     "jump": 0.07,  # size difference front/back of the cathode stack
     "wobble": 0.006,  # hand-bent wire irregularity
     "silhouette": 0.75,  # darkness of cathodes in front of the lit one
-    "soviet_5": True,  # 5 drawn as an upside-down 2 like the real tube
+    "soviet_5": True,  # S-shaped 5 of the real tube (its 2 is the same cathode upside down)
 }
 
 

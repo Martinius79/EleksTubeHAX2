@@ -20,8 +20,8 @@ from common import (SS, anchored_digit_strokes, blur, col, dot_mask, downsample,
 
 NAME = "nixie"
 PARAMS = {
-    "gas": (135, 8, 2),  # neon gas fill of the tube
-    "mesh": (205, 42, 20),  # anode mesh lit by the discharge
+    "gas": (150, 9, 2),  # neon gas fill of the tube
+    "mesh": (225, 52, 36),  # anode mesh lit by the discharge
     "cathodes": (150, 70, 105),  # unlit cathodes behind the lit one
     "ambient": (180, 12, 0),  # wide glow
     "far": (250, 35, 5),  # mid glow
@@ -34,6 +34,10 @@ PARAMS = {
     "wobble": 0.007,  # hand-bent wire irregularity (unit box)
     "jump": 0.05,  # size difference front/back of the cathode stack
     "lead_metal": (150, 120, 110),  # lead wires from the support points to the cathode
+    "wire": 3.3,  # lit cathode wire width at 135 px panel width
+    "gas_level": 0.40,  # base brightness of the gas fill and mesh
+    "vignette": 0.45,  # darker towards the tube walls
+    "exposure": 1.55,  # overall brightness / contrast
 }
 
 
@@ -87,21 +91,25 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         bent = wobble(anchored_digit_strokes(k), prm["wobble"], seed=100 + k)
         return transform(bent, cathode_scale(k))
 
-    lit = (stroke_mask(size, cathode(d), box, 2.8 * s) if d is not None
+    lit = (stroke_mask(size, cathode(d), box, prm["wire"] * s) if d is not None
            else np.zeros((h, w), np.float32))
-    glow_near = blur(lit, 2.0 * s)
+    glow_near = blur(lit, 1.6 * s)
     glow_far = blur(lit, 9.0 * s)
     ambient = blur(lit, 28.0 * s)
     flood = blur(lit, 60.0 * s)
 
     # neon gas fill: the whole tube interior is washed in red light
     interior = rect_mask(size, inner, 6 * s)
-    img += (interior * (0.30 + 9.0 * flood))[..., None] * col(prm["gas"])
+    # vignette: the gas light falls off towards the tube walls
+    yy2, xx2 = np.mgrid[0:h, 0:w].astype(np.float32)
+    rr = np.hypot((xx2 - w / 2) / (w / 2), (yy2 - h / 2) / (h / 2))
+    vig = np.clip(1 - prm["vignette"] * rr ** 2, 0.2, 1)
+    img += (interior * vig * (prm["gas_level"] + 9.0 * flood))[..., None] * col(prm["gas"])
 
     # anode mesh, lit by the digit
     mesh = hex_mesh(size, 4.2 * s, 0.7 * s, inner)
     mesh_light = 0.35 + 8.0 * flood + 3.0 * ambient + 3.0 * glow_far
-    img += (mesh * np.clip(mesh_light, 0, 2.2))[..., None] * col(prm["mesh"])
+    img += (mesh * vig * np.clip(mesh_light, 0, 2.2))[..., None] * col(prm["mesh"])
 
     # unlit cathodes stacked behind, slightly offset, dim and lit by the active digit
     for k in range(10):
@@ -121,9 +129,9 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
 
     # warm orange discharge glow around the lit wire
     img += ambient[..., None] * col(prm["ambient"]) * 1.0
-    img += glow_far[..., None] * col(prm["far"]) * 1.8
-    img += glow_near[..., None] * col(prm["near"]) * 2.4
-    img += lit[..., None] * col(prm["core"]) * 2.1
+    img += glow_far[..., None] * col(prm["far"]) * 2.4
+    img += glow_near[..., None] * col(prm["near"]) * 2.7
+    img += lit[..., None] * col(prm["core"]) * 2.7
 
     # every cathode is held at its top and bottom centre: a short lead runs to the mica plate,
     # the violet cathode glow sits where wire and lead are welded
@@ -152,5 +160,5 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
                                               tube[1] + 60 * s), 0.8 * s), 0.8 * s)
         img += (streak * prm["reflection"])[..., None] * col((240, 235, 245))
 
-    img = 1 - np.exp(-img * 1.4)                      # soft tone mapping, no hard clipping
+    img = 1 - np.exp(-img * prm["exposure"])  # soft tone mapping, no hard clipping
     return to_image(img)
