@@ -32,6 +32,7 @@ PARAMS = {
     "wobble": 0.004,  # hand-bent irregularity
     "gloss": 0.35,  # highlight on the glass (classic)
     "letter": 0.26,  # retro: width of the block letter whose outline the tube follows (box width)
+    "breaks": True,  # retro: tubes end in gaps with small rings (False = closed outlines)
 }
 
 # Retro skeletons: centre lines of bold block digits in unit coordinates (rounded by
@@ -141,7 +142,7 @@ def _render_retro(d, size, s, p, img, color):
     cut = np.zeros((h, w), np.float32)
     rings = np.zeros((h, w), np.float32)
     ring_core = np.zeros((h, w), np.float32)
-    for idx, pos, (tu, tv) in _BREAKS[d]:
+    for idx, pos, (tu, tv) in (_BREAKS[d] if p["breaks"] else []):
         inner = (tu, tv) not in _OUT.values()
         ring_r = inner_ring_r if inner else outer_ring_r
         half_gap = inner_gap if inner else outer_gap

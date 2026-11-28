@@ -79,6 +79,8 @@ PRESETS: dict[str, tuple[str, dict, str]] = {
     "neon-blue": ("neon", {"color": "#3a8cff"}, "Neon Blue"),
     "neon-retro": ("neon", {"shapes": "retro", "rainbow": True, "background": "#000000",
                             "wall": 0.0}, "Neon Retro Rainbow"),
+    "neon-outline": ("neon", {"shapes": "retro", "rainbow": True, "background": "#000000",
+                              "wall": 0.0, "breaks": False}, "Neon Outline Rainbow"),
 }
 COMMON_META = {"author": "EleksTubeHAX2 facegen", "license": "CC0-1.0",
                "generator": "tools/facegen/facegen.py"}
