@@ -49,13 +49,10 @@ _RETRO = {
         [(0.20, 0.50), (0.80, 0.50)]],
     9: [[(0.80, 0.50), (0.20, 0.50), (0.20, 0.10), (0.80, 0.10), (0.80, 0.90), (0.22, 0.90)]],
 }
-# Breaks in the retro outline: (skeleton stroke, position along it 0..1, side +1/-1).
-_BREAKS = {
-    0: [(0, 0.62, 1)], 1: [(0, 0.55, 1), (0, 0.80, -1)], 2: [(0, 0.40, -1)],
-    3: [(0, 0.30, 1), (0, 0.78, -1)], 4: [(0, 0.15, -1)], 5: [(0, 0.85, 1)],
-    6: [(0, 0.12, 1), (0, 0.65, -1)], 7: [(0, 0.70, 1)], 8: [(0, 0.40, 1), (0, 0.82, -1)],
-    9: [(0, 0.12, -1), (0, 0.75, 1)],
-}
+# One break per digit in the outer outline: (skeleton stroke, position along it 0..1). The tube
+# ends there; one end finishes in a small hollow ring (one ring per continuous tube).
+_BREAKS = {0: (0, 0.40), 1: (0, 0.62), 2: (0, 0.30), 3: (0, 0.62), 4: (0, 0.30),
+           5: (0, 0.70), 6: (0, 0.30), 7: (0, 0.55), 8: (0, 0.62), 9: (0, 0.40)}
 _TILT = (-3.0, 2.5, -1.5, 3.0, -2.5, 1.5, -3.5, 2.0, -1.0, 2.5)  # degrees per digit (retro)
 
 
@@ -104,26 +101,30 @@ def _render_retro(d, size, s, p, img, color):
 
     tube, core = outline(t), outline(t * 0.35)
     px = [[(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in st] for st in skel]
-    rings = np.zeros((h, w), np.float32)
-    cut = np.zeros((h, w), np.float32)
-    ring_r = t * 1.5
-    for idx, pos, side in _BREAKS[d]:
-        centre, dvec = _point_at(px[idx], pos)
-        normal = np.array([-dvec[1], dvec[0]]) * side
-        on_wall = centre + normal * letter / 2
-        gap = ring_r * 2.2
-        cut = np.maximum(cut, dot_mask(size, *on_wall, gap))
-        for sign in (-1, 1):
-            c = on_wall + dvec * sign * (gap + ring_r * 0.6)
-            ring = dot_mask(size, *c, ring_r + t / 2) - dot_mask(size, *c, ring_r - t / 2)
-            rings = np.maximum(rings, np.clip(ring, 0, 1))
-    tube = np.maximum(tube * (1 - cut), rings)
-    core = np.maximum(core * (1 - cut), rings * 0.5)
+    idx, pos = _BREAKS[d]
+    centre, dvec = _point_at(px[idx], pos)
+    normal = np.array([-dvec[1], dvec[0]])
+    mid = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
+    # the break sits on the outer wall: the side farther from the digit's centre
+    on_wall = max((centre + normal * letter / 2, centre - normal * letter / 2),
+                  key=lambda q: np.hypot(*(q - mid)))
+    ring_r = t * 2.2
+    half_gap = ring_r * 2.6
+    cut = dot_mask(size, *on_wall, half_gap)
+    # ring at the end on the -dvec side, touching the tube end and lying inside the gap
+    end = on_wall - dvec * half_gap
+    c = end + dvec * ring_r
+    ring = np.clip(dot_mask(size, *c, ring_r + t / 2) - dot_mask(size, *c, ring_r - t / 2), 0, 1)
+    tube = np.maximum(tube * (1 - cut), ring)
+    core = np.maximum(core * (1 - cut),
+                      np.clip(dot_mask(size, *c, ring_r + t * 0.18) -
+                              dot_mask(size, *c, ring_r - t * 0.18), 0, 1))
 
-    img += blur(tube, 18 * s)[..., None] * col(color) * 0.9 * p["glow"]  # light on the wall
-    img += glow(tube, s * 0.55, color, 0.55 * p["glow"], core=color)
-    img += core[..., None] * col((255, 245, 250)) * 0.7
-    return to_image(tonemap(img))
+    img += blur(tube, 14 * s)[..., None] * col(color) * 1.3 * p["glow"]  # radiation on the wall
+    img += blur(tube, 4 * s)[..., None] * col(color) * 1.6 * p["glow"]
+    img += glow(tube, s * 0.5, color, 0.6 * p["glow"], core=color)
+    img += core[..., None] * col((255, 248, 252)) * 0.9
+    return to_image(tonemap(img, 1.6))
 
 
 def render(d: int | None, size=(135, 240), **params) -> Image.Image:

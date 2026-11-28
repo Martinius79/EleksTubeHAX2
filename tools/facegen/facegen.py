@@ -71,10 +71,14 @@ PRESETS: dict[str, tuple[str, dict, str]] = {
                       "7-Segment Block Black-White"),
     "vfd": ("vfd", {}, "VFD Turquoise"),
     "varisymbol": ("varisymbol", {}, "Varisymbol"),
+    "varisymbol-glow": ("varisymbol", {"color": "#ff7a10", "core": "#fff4d0", "stroke": 7.0,
+                                       "fill": 3.2, "fill_color": "#c8300a", "fill_radius": 28.0,
+                                       "glow": 1.1, "exposure": 1.7, "bar_boost": 1.5,
+                                       "background": "#020101"}, "Varisymbol Glow"),
     "neon-pink": ("neon", {}, "Neon Pink"),
     "neon-blue": ("neon", {"color": "#3a8cff"}, "Neon Blue"),
-    "neon-retro": ("neon", {"shapes": "retro", "rainbow": True, "background": "#0c0a0e",
-                            "wall": 0.04, "gloss": 0.3}, "Neon Retro Rainbow"),
+    "neon-retro": ("neon", {"shapes": "retro", "rainbow": True, "background": "#000000",
+                            "wall": 0.0, "glow": 1.2}, "Neon Retro Rainbow"),
 }
 COMMON_META = {"author": "EleksTubeHAX2 facegen", "license": "CC0-1.0",
                "generator": "tools/facegen/facegen.py"}

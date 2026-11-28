@@ -234,6 +234,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P1.7 (round 5) – `varisymbol-glow` after the reference set: the contrast comes
+  from a deep-red cell light close to the bars (new params fill, fill_color, fill_radius,
+  exposure, bar_boost) with dark corners. nixie-glow glyphs redrawn after the classic tube look
+  (flattened 0 with straight sides, swung 2, angular 3, open 4 with slanted bar, slanted 5,
+  straight tails on 6/9 instead of jagged curves, free space to the plates). Soviet 2 with a
+  swung descent so the upside-down 2 serves as 5. Retro neon: exactly one hollow ring per tube,
+  at the tube end on the outer wall; stronger, more saturated light. Open: a "realistic mesh"
+  set that matches the photo-based reference.
 - 2026-11-28 – P1.7 (round 4, user feedback) – 7-segment "block" presets redone: pointed
   segment ends meeting on the diagonal like the old LED set (the rectangle version looked like
   stacked bricks), uniform thickness, sizes matched to the reference; new `seg7-white` (thick,

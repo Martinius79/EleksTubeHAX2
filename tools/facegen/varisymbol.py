@@ -19,6 +19,11 @@ PARAMS = {
     "stroke": 6.0,  # lit segment width at 135 px panel width
     "glow": 1.0,  # glow strength
     "core": (255, 196, 120),  # hottest part of the bars
+    "fill": 2.2,  # light reflected inside the cell
+    "fill_color": None,  # colour of that light (None = discharge colour)
+    "fill_radius": 45.0,  # how far it spreads (px at 135 wide)
+    "exposure": 1.4,  # overall brightness / contrast of the light
+    "bar_boost": 0.0,  # extra brightness of the bars themselves
 }
 
 
@@ -35,9 +40,11 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         lit = np.zeros((h, w), np.float32)
     else:
         lit = stroke_mask(size, fourteen_strokes(FOURTEEN_DIGITS[d]), box, p["stroke"] * s)
-    fill = blur(lit, 45 * s)  # light reflected inside the cell
-    img += fill[..., None] * col(color) * 2.2 * p["glow"]
+    fill = blur(lit, p["fill_radius"] * s)  # light reflected inside the cell
+    fill_c = parse_color(p["fill_color"]) if p["fill_color"] is not None else color
+    img += fill[..., None] * col(fill_c) * p["fill"] * p["glow"]
     near_light = blur(lit, 10 * s)
     img += (lines * (0.22 + 2.5 * near_light))[..., None] * col(parse_color(p["unlit"]))
     img += glow(lit, s, color, p["glow"], core=parse_color(p["core"]))
-    return to_image(tonemap(img))
+    img += lit[..., None] * col(parse_color(p["core"])) * p["bar_boost"]
+    return to_image(tonemap(img, p["exposure"]))

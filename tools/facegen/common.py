@@ -55,17 +55,45 @@ def digit_strokes(d: int) -> list[list[tuple[float, float]]]:
     raise ValueError(d)
 
 
+def bezier(p0, p1, p2, p3, n: int = 32):
+    """Cubic Bezier curve as n+1 points."""
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        a, b, c, e = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t ** 2, t ** 3
+        pts.append((a * p0[0] + b * p1[0] + c * p2[0] + e * p3[0],
+                    a * p0[1] + b * p1[1] + c * p2[1] + e * p3[1]))
+    return pts
+
+
+def _swung_two(head_r: float = 0.47, head_h: float = 0.27):
+    """A 2 with a round head, a swung (S-shaped) descent and a flat base."""
+    head = arc(0.5, head_h, head_r, head_h, 195, 375)
+    x0, y0 = head[-1]
+    swing = bezier((x0, y0), (x0 - 0.02, y0 + 0.25), (0.22, 0.66), (0.03, 1.0))
+    return [head + swing[1:] + [(0.97, 1.0)]]
+
+
 def anchored_digit_strokes(d: int) -> list[list[tuple[float, float]]]:
-    """Nixie variant of digit_strokes: every digit passes through the top centre (0.5, 0) and the
-    bottom centre (0.5, 1), where real tubes hold the cathode on its support wires."""
+    """Nixie digit shapes in the classic tube style: every digit passes the top centre (0.5, 0)
+    and the bottom centre (0.5, 1), where real tubes hold the cathode on its support wires.
+    Flattened 0 with straight sides, short 1, swung 2, angular 3, open 4 with a slightly
+    slanted bar, 5 with a slanted stem, straight tails on 6 and 9."""
+    if d == 0:
+        return [arc(0.5, 0.30, 0.5, 0.30, 180, 360) + arc(0.5, 0.70, 0.5, 0.30, 0, 180)
+                + [(0.0, 0.30)]]
     if d == 1:
-        return [[(0.24, 0.16), (0.5, 0.0), (0.5, 1.0)], [(0.26, 1.0), (0.74, 1.0)]]
+        return [[(0.30, 0.13), (0.5, 0.0), (0.5, 1.0)], [(0.34, 1.0), (0.66, 1.0)]]
+    if d == 2:
+        return _swung_two()
+    if d == 3:
+        return [[(0.05, 0.0), (0.95, 0.0), (0.42, 0.40)] + arc(0.5, 0.69, 0.5, 0.31, 250, 515)]
     if d == 4:
-        return [[(0.5, 1.0), (0.5, 0.0), (0.0, 0.68), (0.94, 0.68)]]
+        return [[(0.5, 0.0), (0.02, 0.66), (0.96, 0.62)], [(0.5, 0.30), (0.5, 1.0)]]
+    if d == 5:
+        return [[(0.86, 0.0), (0.24, 0.0), (0.12, 0.46)] + arc(0.5, 0.69, 0.5, 0.31, 222, 515)]
     if d == 6:
-        bowl = arc(0.5, 0.69, R, 0.31, 0, 360)
-        tail = [(0.02, 0.69), (0.04, 0.42), (0.14, 0.20), (0.30, 0.06), (0.5, 0.0)]
-        return [bowl, tail]
+        return [arc(0.5, 0.69, 0.5, 0.31, 0, 360), [(0.04, 0.60), (0.5, 0.0)]]
     if d == 7:
         return [[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]]
     if d == 9:
@@ -85,7 +113,7 @@ def soviet_digit_strokes(d: int) -> list[list[tuple[float, float]]]:
     if d == 1:
         return [[(0.30, 0.14), (0.58, 0.0), (0.58, 1.0)]]
     if d == 2:
-        return [arc(0.5, 0.26, 0.48, 0.26, 190, 360 + 35) + [(0.02, 1.0), (1.0, 1.0)]]
+        return _swung_two(0.48, 0.26)
     if d == 3:
         return [[(0.04, 0.0), (0.96, 0.0), (0.42, 0.40)] + arc(0.5, 0.70, 0.5, 0.30, 252, 515)]
     if d == 4:

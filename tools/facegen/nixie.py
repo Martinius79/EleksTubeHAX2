@@ -62,7 +62,7 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     s = w / 135.0                                     # scale relative to the reference size
     tube = (4 * s, 6 * s, w - 4 * s, h - 6 * s)
     inner = (12 * s, 20 * s, w - 12 * s, h - 20 * s)
-    box = (19 * s, 32 * s, w - 19 * s, h - 32 * s)    # digit box
+    box = (21 * s, 42 * s, w - 21 * s, h - 42 * s)    # digit box (free space to the plates)
 
     img = np.zeros((h, w, 3), np.float32)
 
