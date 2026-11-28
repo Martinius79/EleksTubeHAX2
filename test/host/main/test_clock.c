@@ -116,6 +116,17 @@ static void test_manual_change_lasts_until_the_period_changes(void)
     TEST_ASSERT_EQUAL(40, lv.display);
 }
 
+static void test_changed_mask(void)
+{
+    uint8_t a[6] = {9, 5, 9, 5, 3, 2}, b[6] = {0, 0, 0, 0, 4, 2}; // 23:59:59 -> 24:00:00
+    TEST_ASSERT_EQUAL_HEX8(0x1F, clock_changed(a, b, false));     // all but hours tens
+    TEST_ASSERT_EQUAL_HEX8(0x00, clock_changed(a, a, false));
+    TEST_ASSERT_EQUAL_HEX8(0x3F, clock_changed(a, a, true));
+    memcpy(b, a, sizeof(b));
+    b[0] = 0; // only the seconds ones changed
+    TEST_ASSERT_EQUAL_HEX8(0x01, clock_changed(a, b, false));
+}
+
 void run_clock_tests(void)
 {
     RUN_TEST(test_digits_24h);
@@ -123,4 +134,5 @@ void run_clock_tests(void)
     RUN_TEST(test_window_with_and_without_midnight_wrap);
     RUN_TEST(test_night_levels_follow_the_window);
     RUN_TEST(test_manual_change_lasts_until_the_period_changes);
+    RUN_TEST(test_changed_mask);
 }

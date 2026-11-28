@@ -246,6 +246,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P3.6 (first clock) – `components/faceview` draws glyphs straight from `.etf`
+  rows to the panels and redraws only changed digits (`clock_changed`); the area around the
+  glyph rectangle is filled separately instead of clearing the whole panel first (avoids a
+  black flash on every digit change). `main/clock_mode.c` shows the time once per second,
+  updates night levels every minute (backlight now, display with P2.8). Provisional buttons
+  until the menu: click = next backlight effect, double = 12/24 h, triple = leading zero,
+  hold = backlight on/off. Boot order: display test (P2.5) → clock. Not yet run on hardware.
 - 2026-11-28 – P3.4 – `components/backlight`: effects as pure functions of time (off, constant,
   rainbow 8 s cycle as in v1, pulse 2 s sine, breath 5 s exp-sine curve never fully dark),
   direction reversible, 4 host tests; driver via `espressif/led_strip` 3.1.1 (RMT, WS2812 GRB,

@@ -3,6 +3,7 @@
 
 #include "backlight.h"
 #include "board.h"
+#include "clock_mode.h"
 #include "config.h"
 #include "display.h"
 #include "display_test.h"
@@ -12,6 +13,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "faces.h"
+#include "faceview.h"
 #include "hwclock.h"
 #include "input.h"
 #include "nvs_flash.h"
@@ -50,11 +52,12 @@ static void log_local_time(void)
     ESP_LOGI(TAG, "local time %s (source %s)", buf, tk_source_name(tk_source()));
 }
 
-/** Until the clock mode exists (P3.6), every recognised button gesture is just logged. */
+/** Every recognised gesture is logged (to tune the timings) and passed to the clock mode. */
 static void on_input(const input_event_t *ev, void *arg)
 {
     char text[32];
     ESP_LOGI(TAG, "button: %s", input_event_str(ev, text, sizeof(text)));
+    clock_mode_input(ev);
 }
 
 /** Verify and fully decode the embedded fallback faces; logs timing as a first benchmark. */
@@ -112,9 +115,14 @@ void app_main(void)
         }
         esp_err_t err = display_init(board);
         if (err == ESP_OK) {
-            display_test_run(); // P2.5 bring-up, replaced by the clock mode in P3.6
-        } else {
-            ESP_LOGE(TAG, "display init failed: %s", esp_err_to_name(err));
+            err = faceview_init(display_width(), display_height());
+        }
+        if (err == ESP_OK) {
+            display_test_run(); // P2.5 bring-up check, then the clock takes over
+            err = clock_mode_start();
+        }
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "display / clock start failed: %s", esp_err_to_name(err));
         }
     }
     ESP_LOGI(TAG, "free heap %u bytes, largest block %u bytes",

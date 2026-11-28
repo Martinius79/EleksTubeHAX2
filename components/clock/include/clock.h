@@ -23,6 +23,13 @@ extern "C" {
 void clock_digits(const struct tm *t, bool h24, bool leading_zero,
                   uint8_t digits[BOARD_NUM_DIGITS]);
 
+/**
+ * Bit mask of digits whose value changed (bit n = digit n); all digits if `force`.
+ * Lets the renderer redraw only what changed - usually one digit per second.
+ */
+uint8_t clock_changed(const uint8_t prev[BOARD_NUM_DIGITS], const uint8_t now[BOARD_NUM_DIGITS],
+                      bool force);
+
 /** True for afternoon/evening hours (12:00-23:59) - for an AM/PM indicator. */
 bool clock_is_pm(const struct tm *t);
 

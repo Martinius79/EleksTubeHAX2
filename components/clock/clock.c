@@ -23,6 +23,18 @@ void clock_digits(const struct tm *t, bool h24, bool leading_zero, uint8_t digit
     }
 }
 
+uint8_t clock_changed(const uint8_t prev[BOARD_NUM_DIGITS], const uint8_t now[BOARD_NUM_DIGITS],
+                      bool force)
+{
+    uint8_t mask = 0;
+    for (int i = 0; i < BOARD_NUM_DIGITS; i++) {
+        if (force || prev[i] != now[i]) {
+            mask |= (uint8_t)(1u << i);
+        }
+    }
+    return mask;
+}
+
 bool clock_is_pm(const struct tm *t)
 {
     return t->tm_hour >= 12;
