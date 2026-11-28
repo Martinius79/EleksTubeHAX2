@@ -97,13 +97,18 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   `rx8025t`, `none`. Read on boot, write after successful SNTP sync.
 - [ ] **P3.4** – `components/backlight`: `led_strip` (RMT), effects (off, constant, rainbow,
   pulse, breath), intensity, configurable direction per profile (v1 TODO).
-- [ ] **P3.5** – `components/input`: `espressif/button` wrapper → unified events
-  (left/right/mode/power, short/long/double). One-button scheme for IPSTube.
+- [x] **P3.5** – `components/input`: own gesture recognition instead of `espressif/button`
+  (debounce, 1-3x click, hold after n clicks, hold-repeat, all timings configurable), GPIO
+  polling driver for button boards. One-button scheme for IPSTube: see P3.8.
 - [ ] **P3.6** – `components/modes` + mode manager (state machine) and the **clock mode**
   (12/24 h, blank leading zero, face selection).
 - [ ] **P3.7** – Night mode: times and levels (TFT + backlight) in NVS; manual changes during
   the night persist until the next day period (v1 TODOs: no hourly reset, backlight adjustable).
 - [ ] **P3.8** – On-device menu (basic, text based) for the settings above.
+  One-button navigation proposal (IPSTube, to try on hardware): click = next / +1,
+  double click = previous / -1, triple click = back / leave menu, hold = enter menu / confirm,
+  hold-repeat = fast +1, click+hold = fast -1. Boards with 4 buttons map left/right/mode/power
+  directly and can use the same gestures as shortcuts.
   *Done when* the IPSTube runs as a standalone clock without WiFi config (RTC time).
 
 ## Phase 4 – Network, setup, REST & web UI 🔌
@@ -240,6 +245,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P3.5 – `components/input`: gesture recognition as a pure state machine
+  (debounce 25 ms, click gap 320 ms, hold 700 ms, repeat 150 ms, max 3 clicks – the n-th click
+  is reported without waiting), 10 host tests incl. contact bounce, spikes and timer
+  wrap-around; mutation check (debounce 0) is caught. Trade-off: a single click is reported
+  ~320 ms after release because a second click might follow. GPIO driver polls every 10 ms;
+  `app_main` logs gestures until the clock mode exists, so the timings can be tried on the
+  IPSTube.
 - 2026-11-28 – P3.2 – Time zones: `tools/tz/gen_tz_table.py` reads the POSIX TZ footer of every
   TZif file in the `tzdata` package (pinned 2026.6 = IANA 2026f) – 597 names incl. link aliases
   (Europe/Kiev, US/Eastern, Asia/Calcutta), ~24 KB source, ~16 KB flash; Python test checks the

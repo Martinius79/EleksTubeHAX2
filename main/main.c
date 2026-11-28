@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "faces.h"
+#include "input.h"
 #include "nvs_flash.h"
 #include "timekeeping.h"
 
@@ -26,6 +27,13 @@ static void init_nvs(void)
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
+}
+
+/** Until the clock mode exists (P3.6), every recognised button gesture is just logged. */
+static void on_input(const input_event_t *ev, void *arg)
+{
+    char text[32];
+    ESP_LOGI(TAG, "button: %s", input_event_str(ev, text, sizeof(text)));
 }
 
 /** Verify and fully decode the embedded fallback faces; logs timing as a first benchmark. */
@@ -68,6 +76,10 @@ void app_main(void)
 
     check_builtin_faces();
     if (board) {
+        esp_err_t in_err = input_start(board, NULL, on_input, NULL);
+        if (in_err != ESP_OK) {
+            ESP_LOGW(TAG, "buttons: %s", esp_err_to_name(in_err));
+        }
         esp_err_t err = display_init(board);
         if (err == ESP_OK) {
             display_test_run(); // P2.5 bring-up, replaced by the clock mode in P3.6

@@ -20,5 +20,6 @@ void app_main(void)
     run_panel_tests();
     run_config_tests();
     run_time_tests();
+    run_input_tests();
     exit(UNITY_END());
 }
