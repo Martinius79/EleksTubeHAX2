@@ -20,13 +20,9 @@ from common import (SS, anchored_digit_strokes, blur, col, dot_mask, downsample,
 
 NAME = "nixie"
 PARAMS = {
-    "gas": (150, 9, 2),  # neon gas fill of the tube
-    "mesh": (225, 52, 36),  # anode mesh lit by the discharge
-    "cathodes": (150, 70, 105),  # unlit cathodes behind the lit one
-    "ambient": (180, 12, 0),  # wide glow
-    "far": (250, 35, 5),  # mid glow
-    "near": (255, 85, 15),  # glow close to the wire
-    "core": (255, 228, 182),  # the wire itself (hot)
+    "mesh": (255, 70, 40),  # tint of the anode wires catching the light
+    "cathodes": (160, 44, 58),  # unlit cathodes behind the lit one (violet-red metal)
+    "core": (254, 238, 178),  # the wire itself (hot, measured)
     "leads": (170, 120, 255),  # violet glow points at the cathode lead-ins
     "rods": (120, 96, 88),  # support rods
     "reflection": 0.22,  # highlights on the glass
@@ -35,10 +31,25 @@ PARAMS = {
     "jump": 0.05,  # size difference front/back of the cathode stack
     "lead_metal": (150, 120, 110),  # lead wires from the support points to the cathode
     "wire": 3.3,  # lit cathode wire width at 135 px panel width
-    "gas_level": 0.40,  # base brightness of the gas fill and mesh
-    "vignette": 0.45,  # darker towards the tube walls
-    "exposure": 1.55,  # overall brightness / contrast
+    "gas_level": 0.40,  # base glow of the gas where the wire light does not reach
+    "vignette": 0.35,  # darker towards the tube walls
 }
+
+
+# Gas light colour by light-field value, measured from a reference photo (distance to the wire
+# grows from right to left): orange-red next to the wire, deep red, then violet-tinted far away.
+_RAMP = ((0.00, (6, 1, 2)), (0.12, (46, 6, 8)), (0.25, (78, 10, 14)), (0.40, (102, 13, 14)),
+         (0.55, (122, 14, 6)), (0.70, (150, 21, 6)), (0.82, (176, 28, 8)), (0.92, (192, 40, 13)),
+         (1.00, (216, 74, 31)))
+
+
+def _ramp(field: np.ndarray) -> np.ndarray:
+    xs = np.array([f for f, _ in _RAMP], np.float32)
+    out = np.zeros(field.shape + (3,), np.float32)
+    for c in range(3):
+        out[..., c] = np.interp(field, xs, np.array([rgb[c] for _, rgb in _RAMP],
+                                                    np.float32)) / 255.0
+    return out
 
 
 def hex_mesh(size, cell, line, region):
@@ -93,45 +104,47 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
 
     lit = (stroke_mask(size, cathode(d), box, prm["wire"] * s) if d is not None
            else np.zeros((h, w), np.float32))
-    glow_near = blur(lit, 1.6 * s)
-    glow_far = blur(lit, 9.0 * s)
-    ambient = blur(lit, 28.0 * s)
-    flood = blur(lit, 60.0 * s)
+    glow_far = blur(lit, 9.0 * s)  # used for the lead wires below
 
-    # neon gas fill: the whole tube interior is washed in red light
+    # Light field measured from a reference tube photo: 1 next to the wire, ~0.67 at 5 px,
+    # ~0.48 at 10 px, ~0.32 at 16 px, ~0.18 at 25 px (135 px wide panel).
+    def norm(a):
+        m = float(a.max())
+        return a / m if m > 0 else a
+
+    field = np.clip(0.30 * norm(blur(lit, 2.0 * s)) + 0.45 * norm(blur(lit, 8.0 * s)) +
+                    0.75 * norm(blur(lit, 24.0 * s)), 0, 1)
     interior = rect_mask(size, inner, 6 * s)
-    # vignette: the gas light falls off towards the tube walls
     yy2, xx2 = np.mgrid[0:h, 0:w].astype(np.float32)
     rr = np.hypot((xx2 - w / 2) / (w / 2), (yy2 - h / 2) / (h / 2))
     vig = np.clip(1 - prm["vignette"] * rr ** 2, 0.2, 1)
-    img += (interior * vig * (prm["gas_level"] + 9.0 * flood))[..., None] * col(prm["gas"])
+    field = np.maximum(field * vig, prm["gas_level"] * 0.1 * vig) * interior
+    light = _ramp(field)  # colour of the gas light: orange-red near the wire -> red -> violet
+    img = img * (1 - interior[..., None]) + light
 
-    # anode mesh, lit by the digit
-    mesh = hex_mesh(size, 4.2 * s, 0.7 * s, inner)
-    mesh_light = 0.35 + 8.0 * flood + 3.0 * ambient + 3.0 * glow_far
-    img += (mesh * vig * np.clip(mesh_light, 0, 2.2))[..., None] * col(prm["mesh"])
+    # anode mesh: its wires catch the light and read as lighter, pinkish lines
+    mesh = hex_mesh(size, 4.2 * s, 0.7 * s, inner) * interior
+    img += (mesh * (0.25 + 0.9 * field))[..., None] * (light * 0.55 + col(prm["mesh"]) *
+                                                     (0.12 + 0.35 * field[..., None]))
 
-    # unlit cathodes stacked behind, slightly offset, dim and lit by the active digit
+    # unlit cathodes stacked behind: thin metal lines lit by the same field
     for k in range(10):
         if k == d:
             continue
         m = stroke_mask(size, cathode(k), box, 0.8 * s)
         if prm["depth"] > 0:
             m = blur(m, prm["depth"] * s)  # behind the lit cathode: slightly out of focus
-        img += (m * (0.28 + 6.0 * flood + 2.5 * ambient))[..., None] * col(prm["cathodes"])
+        img += (m * (0.12 + 1.4 * field))[..., None] * col(prm["cathodes"]) * 0.8
 
     # support rods between the mica plates, lit by the discharge
     rods = np.zeros((h, w), np.float32)
     for x in (inner[0] + 3 * s, inner[2] - 3 * s):
         rods = np.maximum(rods, rect_mask(size, (x - 0.8 * s, tube[1] + 12 * s, x + 0.8 * s,
                                                  tube[3] - 12 * s), 0.5 * s))
-    img += (rods * (0.25 + 5.0 * flood + 1.5 * ambient))[..., None] * col(prm["rods"])
+    img += (rods * (0.2 + 1.5 * field))[..., None] * col(prm["rods"])
 
-    # warm orange discharge glow around the lit wire
-    img += ambient[..., None] * col(prm["ambient"]) * 1.0
-    img += glow_far[..., None] * col(prm["far"]) * 2.4
-    img += glow_near[..., None] * col(prm["near"]) * 2.7
-    img += lit[..., None] * col(prm["core"]) * 2.7
+    # the wire itself: a sharp yellow-white core (the reference has no soft orange halo)
+    img = img * (1 - lit[..., None]) + lit[..., None] * col(prm["core"])
 
     # every cathode is held at its top and bottom centre: a short lead runs to the mica plate,
     # the violet cathode glow sits where wire and lead are welded
@@ -160,5 +173,4 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
                                               tube[1] + 60 * s), 0.8 * s), 0.8 * s)
         img += (streak * prm["reflection"])[..., None] * col((240, 235, 245))
 
-    img = 1 - np.exp(-img * prm["exposure"])  # soft tone mapping, no hard clipping
-    return to_image(img)
+    return to_image(np.clip(img, 0, 1))

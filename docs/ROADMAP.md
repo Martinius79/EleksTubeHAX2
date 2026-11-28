@@ -239,6 +239,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-28 – P1.7 (round 7) – nixie-glow lighting rebuilt from measurements of the reference
+  (mean colour by distance to the wire): a sharp yellow-white wire (254, 238, 178), orange-red
+  at 1 px (214, 73, 31), deep red that falls off slowly (~150 at 5 px, ~118 at 10 px) and turns
+  violet-red further out (blue ≈ green). Implemented as a light field (three blurs, calibrated to
+  the measured falloff) mapped through a measured colour ramp; mesh, cathodes and rods are lit
+  by that field, no soft orange halo around the wire. Measured result now within ~10 % of the
+  reference in red. IN-14: 2 = the S-shaped 5 flipped top-to-bottom (not rotated), 1 a single
+  straight wire. Retro neon: breaks cut only the one wall (narrow band instead of a large disc
+  that removed neighbouring tubes), rings attached exactly at the tube end.
 - 2026-11-28 – P1.7 (round 6) – Varisymbol after the ZM 1350 data sheet: segments never meet in
   the centre (`center_gap`), cursor chevron (element 17) below the digit (`cursor`). IN-14: the
   5 is now one flowing S after video stills of real tubes, the 2 is that cathode upside down.

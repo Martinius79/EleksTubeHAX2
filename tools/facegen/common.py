@@ -107,13 +107,15 @@ def _rot180(strokes):
 
 def soviet_digit_strokes(d: int) -> list[list[tuple[float, float]]]:
     """Digit shapes in the manner of Soviet nixie tubes (IN-14 family): flat-topped 3, and the
-    tube's economy of reusing cathode shapes - 2 is an upside-down 5, 9 an upside-down 6."""
+    tube's family resemblance between shapes - the 2 mirrors the S-shaped 5 top-to-bottom, the 9
+    is an upside-down 6, the 1 a single straight wire."""
     if d == 0:
         return [arc(0.5, 0.5, 0.5, 0.5, 0, 360)]
     if d == 1:
-        return [[(0.30, 0.14), (0.58, 0.0), (0.58, 1.0)]]
+        return [[(0.5, 0.0), (0.5, 1.0)]]  # a single straight wire, no flag
     if d == 2:
-        return _rot180(soviet_digit_strokes(5))
+        # the 5 flipped top-to-bottom: head arc, the same swung S, base bar
+        return [[(u, 1 - v) for u, v in st] for st in soviet_digit_strokes(5)]
     if d == 3:
         return [[(0.04, 0.0), (0.96, 0.0), (0.42, 0.40)] + arc(0.5, 0.70, 0.5, 0.30, 252, 515)]
     if d == 4:

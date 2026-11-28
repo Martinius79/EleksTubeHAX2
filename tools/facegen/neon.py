@@ -114,8 +114,9 @@ def _render_retro(d, size, s, p, img, color):
 
     tube, core = outline(t), outline(t * 0.35)
     px = [[(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in st] for st in skel]
-    ring_r = t * 2.2
-    half_gap = ring_r * 2.6
+    ring_r = t * 1.3  # radius of the ring's centre line
+    half_gap = 2 * ring_r + t * 1.6  # the ring sits in the gap, a short free gap remains
+    px_box = (0, 0, 1, 1)  # strokes below are given in pixel coordinates
     cut = np.zeros((h, w), np.float32)
     rings = np.zeros((h, w), np.float32)
     ring_core = np.zeros((h, w), np.float32)
@@ -125,9 +126,11 @@ def _render_retro(d, size, s, p, img, color):
         target = np.array([x0 + tu * (x1 - x0), y0 + tv * (y1 - y0)])
         on_wall = min((centre + normal * letter / 2, centre - normal * letter / 2),
                       key=lambda q: np.hypot(*(q - target)))
-        cut = np.maximum(cut, dot_mask(size, *on_wall, half_gap))
-        # the ring continues the tube end on the -dvec side, lying inside the gap
-        c = on_wall - dvec * (half_gap - ring_r)
+        # cut only this wall: a short band along the tube direction, other tubes stay intact
+        a, b = on_wall - dvec * half_gap, on_wall + dvec * half_gap
+        cut = np.maximum(cut, stroke_mask(size, [[tuple(a), tuple(b)]], px_box, t * 2.4))
+        # the ring's centre line passes exactly through the tube end at `a`
+        c = a + dvec * ring_r
         rings = np.maximum(rings, np.clip(dot_mask(size, *c, ring_r + t / 2) -
                                           dot_mask(size, *c, ring_r - t / 2), 0, 1))
         ring_core = np.maximum(ring_core, np.clip(dot_mask(size, *c, ring_r + t * 0.18) -
