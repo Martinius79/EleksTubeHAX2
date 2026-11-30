@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "clock.h"
 #include "display.h"
@@ -76,11 +77,18 @@ static esp_err_t open_fallback(void)
     return ESP_OK;
 }
 
+static esp_err_t face_path(const char *name, char path[PATH_MAX_])
+{
+    char file[FACES_NAME_MAX + 20];
+    ESP_RETURN_ON_ERROR(faces_file_name(name, s.width, s.height, file, sizeof(file)), TAG, "name");
+    snprintf(path, PATH_MAX_, "%s/%s", s.dir ? s.dir : "", file);
+    return ESP_OK;
+}
+
 static esp_err_t open_file(const char *name)
 {
-    char file[FACES_NAME_MAX + 20], path[PATH_MAX_];
-    ESP_RETURN_ON_ERROR(faces_file_name(name, s.width, s.height, file, sizeof(file)), TAG, "name");
-    snprintf(path, sizeof(path), "%s/%s", s.dir ? s.dir : "", file);
+    char path[PATH_MAX_];
+    ESP_RETURN_ON_ERROR(face_path(name, path), TAG, "path");
     FILE *f = fopen(path, "rb");
     if (!f) {
         return ESP_ERR_NOT_FOUND;
@@ -135,6 +143,76 @@ esp_err_t faceview_load(const char *name)
         }
     }
     ESP_LOGI(TAG, "face '%s' %ux%u", s.name, s.width, s.height);
+    unlock();
+    return err;
+}
+
+/** Structure, panel size and glyph checksums of a face file. */
+static esp_err_t check_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    ESP_RETURN_ON_FALSE(f, ESP_ERR_NOT_FOUND, TAG, "open");
+    etf_source_t src;
+    etf_face_t face;
+    esp_err_t err = etf_source_from_file(&src, f);
+    if (err == ESP_OK) {
+        err = etf_open(&face, &src);
+    }
+    if (err == ESP_OK) {
+        if (face.canvas_w != s.width || face.canvas_h != s.height) {
+            err = ESP_ERR_INVALID_SIZE;
+        }
+        for (uint16_t i = 0; err == ESP_OK && i < face.glyph_count; i++) {
+            err = etf_verify_glyph(&face, &face.glyphs[i]);
+        }
+        etf_close(&face);
+    }
+    fclose(f);
+    return err;
+}
+
+/** Lock held: the active face must not keep its file open while that file changes. */
+static bool release_if_active(const char *name)
+{
+    bool active = s.file && strcmp(s.name, name) == 0;
+    if (active) {
+        open_fallback();
+    }
+    return active;
+}
+
+esp_err_t faceview_install(const char *tmp_path, const char *name)
+{
+    ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    char path[PATH_MAX_];
+    esp_err_t err =
+        strcmp(name, FACES_BUILTIN_NAME) == 0 ? ESP_ERR_INVALID_ARG : face_path(name, path);
+    if (err == ESP_OK) {
+        err = check_file(tmp_path);
+    }
+    if (err == ESP_OK) {
+        lock();
+        bool active = release_if_active(name);
+        err = rename(tmp_path, path) == 0 ? ESP_OK : ESP_FAIL;
+        if (active) {
+            faceview_load(name);
+        }
+        unlock();
+    }
+    if (err != ESP_OK) {
+        unlink(tmp_path);
+    }
+    return err;
+}
+
+esp_err_t faceview_remove(const char *name)
+{
+    ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    char path[PATH_MAX_];
+    ESP_RETURN_ON_ERROR(face_path(name, path), TAG, "path");
+    lock();
+    release_if_active(name);
+    esp_err_t err = unlink(path) == 0 ? ESP_OK : ESP_ERR_NOT_FOUND;
     unlock();
     return err;
 }

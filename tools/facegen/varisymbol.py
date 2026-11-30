@@ -13,6 +13,7 @@ from segments import CURSOR, FOURTEEN_DIGITS, FOURTEEN_SEGMENTS, fourteen_stroke
 
 NAME = "varisymbol"
 PARAMS = {
+    "dither": True,  # dark gradients without visible bands on RGB565
     "color": (255, 118, 18),  # discharge colour
     "unlit": (120, 104, 98),  # thin lines of the unlit segments
     "background": (7, 4, 3),

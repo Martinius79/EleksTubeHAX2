@@ -60,8 +60,24 @@ static void test_parse_datetime(void)
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, cli_parse_datetime("2026-11-28 14:05:09x", &t));
 }
 
+static void test_parse_hex(void)
+{
+    uint8_t b[4];
+    size_t n = 0;
+    TEST_ASSERT_EQUAL(ESP_OK, cli_parse_hex("00fFa5", b, sizeof(b), &n));
+    TEST_ASSERT_EQUAL(3, n);
+    const uint8_t want[] = {0x00, 0xFF, 0xA5};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, b, 3);
+    TEST_ASSERT_EQUAL(ESP_OK, cli_parse_hex("01020304", b, sizeof(b), &n));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, cli_parse_hex("0102030405", b, sizeof(b), &n)); // long
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, cli_parse_hex("012", b, sizeof(b), &n));        // odd
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, cli_parse_hex("0g", b, sizeof(b), &n));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, cli_parse_hex("", b, sizeof(b), &n));
+}
+
 void run_cli_tests(void)
 {
+    RUN_TEST(test_parse_hex);
     RUN_TEST(test_parse_bool);
     RUN_TEST(test_parse_int);
     RUN_TEST(test_parse_datetime);

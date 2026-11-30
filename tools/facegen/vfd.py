@@ -12,6 +12,7 @@ from segments import SEVEN_DIGITS, seven_segments
 
 NAME = "vfd"
 PARAMS = {
+    "dither": True,  # dark gradients without visible bands on RGB565
     "color": (80, 255, 205),
     "unlit": (20, 48, 50),
     "background": (5, 10, 12),

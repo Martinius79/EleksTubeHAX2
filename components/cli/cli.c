@@ -2,9 +2,11 @@
 // Serial console commands (see cli.h).
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "board.h"
 #include "cli.h"
@@ -13,8 +15,11 @@
 #include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "faceview.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "hwclock.h"
 #include "sdkconfig.h"
+#include "storage.h"
 #include "timekeeping.h"
 
 static int usage(const char *text)
@@ -219,6 +224,74 @@ static void match_face(const char *name, void *ctx)
     f->found = f->found || strcmp(name, f->name) == 0;
 }
 
+#define PUT_LINE_BYTES 256 // data bytes per line, hex encoded
+#define PUT_TMP_FILE   STORAGE_BASE "/upload.tmp"
+
+/** Read one line from the console without echo. Returns the length, -1 if it is too long. */
+static int read_raw_line(char *buf, size_t size)
+{
+    size_t n = 0;
+    for (;;) {
+        char c;
+        if (read(fileno(stdin), &c, 1) != 1) {
+            vTaskDelay(1);
+            continue;
+        }
+        if (c == '\n' || c == '\r') {
+            if (n == 0) {
+                continue;
+            }
+            buf[n] = '\0';
+            return (int)n;
+        }
+        if (n + 1 >= size) {
+            return -1;
+        }
+        buf[n++] = c;
+    }
+}
+
+/**
+ * Receive a face (tools/face_upload.py): the host sends lines of hex data, each is answered with
+ * "PUT <bytes so far>". Any other line aborts the upload.
+ */
+static esp_err_t receive_face(const char *name, long size)
+{
+    char *line = malloc(PUT_LINE_BYTES * 2 + 2);
+    uint8_t *data = malloc(PUT_LINE_BYTES);
+    FILE *f = fopen(PUT_TMP_FILE, "wb");
+    esp_err_t err = !line || !data ? ESP_ERR_NO_MEM : !f ? ESP_FAIL : ESP_OK;
+    long got = 0;
+    if (err == ESP_OK) {
+        printf("PUT 0\n");
+    }
+    while (err == ESP_OK && got < size) {
+        size_t n = 0;
+        if (read_raw_line(line, PUT_LINE_BYTES * 2 + 2) < 0) {
+            err = ESP_ERR_INVALID_SIZE;
+        } else {
+            err = cli_parse_hex(line, data, PUT_LINE_BYTES, &n);
+        }
+        if (err == ESP_OK && (got + (long)n > size || fwrite(data, 1, n, f) != n)) {
+            err = ESP_FAIL; // too much data or storage full
+        }
+        got += (long)n;
+        if (err == ESP_OK) {
+            printf("PUT %ld\n", got);
+        }
+    }
+    if (f && fclose(f) != 0 && err == ESP_OK) {
+        err = ESP_FAIL;
+    }
+    free(line);
+    free(data);
+    if (err != ESP_OK) {
+        unlink(PUT_TMP_FILE);
+        return err;
+    }
+    return faceview_install(PUT_TMP_FILE, name);
+}
+
 static int cmd_face(int argc, char **argv)
 {
     if (argc == 1) {
@@ -241,13 +314,27 @@ static int cmd_face(int argc, char **argv)
         }
         return report(cfg_set_str("clock.face", argv[2])); // the clock task loads it
     }
+    if (strcmp(argv[1], "put") == 0 && argc == 4) {
+        int32_t size;
+        if (cli_parse_int(argv[3], &size) != ESP_OK || size <= 0) {
+            return report(ESP_ERR_INVALID_ARG);
+        }
+        esp_err_t err = receive_face(argv[2], size);
+        if (err == ESP_OK) {
+            printf("stored\n");
+        }
+        return report(err);
+    }
+    if (strcmp(argv[1], "rm") == 0 && argc == 3) {
+        return report(faceview_remove(argv[2]));
+    }
     if (strcmp(argv[1], "bench") == 0) {
         return report(faceview_benchmark());
     }
     if (strcmp(argv[1], "test") == 0) {
         return report(faceview_test());
     }
-    return usage("face [list | set <name> | bench | test]");
+    return usage("face [list | set <name> | bench | test | put <name> <size> | rm <name>]");
 }
 
 // --- system ----------------------------------------------------------------------------------
@@ -277,7 +364,9 @@ esp_err_t cli_start(void)
          .func = cmd_config},
         {.command = "tz", .help = "tz [list [prefix] | set <name>]", .func = cmd_tz},
         {.command = "time", .help = "time [set YYYY-MM-DD HH:MM[:SS]] (local)", .func = cmd_time},
-        {.command = "face", .help = "face [list | set <name> | bench | test]", .func = cmd_face},
+        {.command = "face",
+         .help = "face [list | set <name> | bench | test | put <name> <size> | rm <name>]",
+         .func = cmd_face},
         {.command = "heap", .help = "memory statistics", .func = cmd_heap},
         {.command = "reboot", .help = "save settings and restart", .func = cmd_reboot},
     };

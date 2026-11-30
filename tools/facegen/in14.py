@@ -22,6 +22,7 @@ from common import (SS, blur, col, digit_strokes, downsample, parse_color, rect_
 
 NAME = "in14"
 PARAMS = {
+    "dither": True,  # dark gradients without visible bands on RGB565
     "glow": (255, 72, 8),  # discharge colour
     "hot": (255, 128, 36),  # brightest parts of the glowing cathode
     "metal": (92, 82, 78),  # cathodes behind the lit one, end plates

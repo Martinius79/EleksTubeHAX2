@@ -30,7 +30,7 @@ import nixie
 import sevenseg
 import varisymbol
 import vfd
-from common import parse_color
+from common import dither565, parse_color
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "etf"))
@@ -122,11 +122,16 @@ def render_style(name: str, out: Path, size: tuple[int, int], montage: bool = Fa
     """Write 0.png ... 9.png and blank.png for a preset or style."""
     style, params = resolve(name, overrides)
     out.mkdir(parents=True, exist_ok=True)
-    render = STYLES[style].render
-    frames = [render(d, size, **params) for d in range(10)]
+    dither = {**STYLES[style].PARAMS, **params}.get("dither", False)
+
+    def render(d):
+        im = STYLES[style].render(d, size, **params)
+        return dither565(im) if dither else im
+
+    frames = [render(d) for d in range(10)]
     for d, im in enumerate(frames):
         im.save(out / f"{d}.png")
-    render(None, size, **params).save(out / "blank.png")
+    render(None).save(out / "blank.png")
     if montage:
         w, h = size
         m = Image.new("RGB", (w * 5, h * 2))

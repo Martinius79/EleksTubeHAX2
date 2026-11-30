@@ -14,9 +14,9 @@ from __future__ import annotations
 import colorsys
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
-from common import (anchored_digit_strokes, blur, col, dot_mask, parse_color, polygon_mask,
+from common import (anchored_digit_strokes, blur, blur_float, col, dot_mask, parse_color, polygon_mask,
                     rounded_path,
                     stroke_mask, to_image, transform, wobble)
 
@@ -32,6 +32,9 @@ PARAMS = {
     "wobble": 0.004,  # hand-bent irregularity
     "gloss": 0.35,  # highlight on the glass (classic)
     "letter": 0.26,  # retro: width of the block letter whose outline the tube follows (box width)
+    "halo": 0.50,  # brightness of the halo next to the tube (tube = 0.78)
+    "halo_width": 1.4,  # reach of the halo
+    "dither": True,
     "breaks": True,  # retro: tubes end in gaps with small rings (False = closed outlines)
 }
 
@@ -101,18 +104,18 @@ def _point_at(stroke, t):
     return p, dvec
 
 
-def _neon_light(img, tube, core, s, color, glow_strength):
-    """Light of a neon tube, after measurements of the reference set: a sharp tube body in pure
-    (fully saturated) colour, a broad, almost flat halo of the same pure colour (about 37 % of the
-    tube brightness for the first ~5 px, falling off by ~18 px) and a core lightened towards white.
-    """
+def _neon_light(img, tube, core, s, color, p):
+    """Light of a neon tube: a sharp tube body in pure (fully saturated) colour, a halo of the same
+    colour that is brightest at the tube and fades out completely, and a core lightened towards
+    white. The displays show the darkest steps clearly brighter than a monitor, so the halo must
+    approach black smoothly (no plateau, no Gaussian edge)."""
     c = col(color)
-    plateau = Image.fromarray(np.clip(tube * 255, 0, 255).astype(np.uint8))
-    plateau = plateau.filter(ImageFilter.MaxFilter(2 * max(1, round(5 * s)) + 1))
-    halo = blur(np.asarray(plateau, dtype=np.float32) / 255.0, 3.5 * s)
-    tail = blur(tube, 14 * s)
-    tail = tail / max(float(tail.max()), 1e-6)
-    img = img + (halo * 0.36 + tail * 0.34)[..., None] * c * glow_strength
+    halo = np.zeros_like(tube)
+    for sigma, weight in ((2.0, 0.45), (4.5, 0.33), (9.0, 0.22)):  # close to exponential
+        g = blur_float(tube, sigma * p["halo_width"] * s)
+        halo += weight * g / max(float(g.max()), 1e-6)
+    halo = halo * halo / (halo + 0.10) * 1.10  # quadratic towards black
+    img = img + (halo * p["halo"])[..., None] * c * p["glow"]
     img = img * (1 - tube[..., None]) + tube[..., None] * c * 0.78
     core_c = 1 - (1 - c) * 0.38  # tube colour lightened towards white, hue kept
     img = img * (1 - core[..., None]) + core[..., None] * core_c
@@ -168,7 +171,7 @@ def _render_retro(d, size, s, p, img, color):
     tube = np.maximum(tube * (1 - cut), rings)
     core = np.maximum(core * (1 - cut), ring_core)
 
-    img = _neon_light(img, tube, core, s, color, p["glow"])
+    img = _neon_light(img, tube, core, s, color, p)
     return to_image(np.clip(img, 0, 1))
 
 
@@ -194,7 +197,7 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     rnd = np.random.default_rng(400 + d).random((h, w), dtype=np.float32)
     lit = tube * np.clip(0.85 + 0.30 * blur(rnd, 9 * s), 0.75, 1.05)
     core = stroke_mask(size, strokes, box, stroke * 0.32)
-    img = _neon_light(img, lit, core, s, color, p["glow"])
+    img = _neon_light(img, lit, core, s, color, p)
 
     # glossy highlight: a thin bright line along the upper-left side of the tube
     if p["gloss"] > 0:

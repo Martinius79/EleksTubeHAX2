@@ -26,6 +26,15 @@ esp_err_t faceview_load(const char *name);
 /** Call `cb` for every available face of this panel size (embedded one first). */
 void faceview_list(void (*cb)(const char *name, void *ctx), void *ctx);
 
+/**
+ * Check the uploaded file `tmp_path` (same file system as the faces) and make it the face `name`,
+ * replacing an existing one. A rejected file is deleted.
+ */
+esp_err_t faceview_install(const char *tmp_path, const char *name);
+
+/** Delete a face; if it is the active one the fallback is shown. */
+esp_err_t faceview_remove(const char *name);
+
 /** Draw one glyph (Unicode code, e.g. '7' or ETF_CODE_BLANK) on the selected digits. */
 esp_err_t faceview_draw(uint8_t digits, uint32_t code);
 

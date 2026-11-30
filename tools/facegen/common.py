@@ -179,6 +179,39 @@ def blur(a, radius):
     return np.asarray(im.filter(ImageFilter.GaussianBlur(radius)), dtype=np.float32) / 255.0
 
 
+def blur_float(a, sigma):
+    """Gaussian blur without the 8-bit steps of blur() - for wide, faint glows."""
+    r = max(1, int(np.ceil(sigma * 4)))
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k = (k / k.sum()).astype(np.float32)
+    out = np.asarray(a, dtype=np.float32)
+    for axis in (0, 1):
+        pad = [(r, r) if i == axis else (0, 0) for i in (0, 1)]
+        out = np.apply_along_axis(np.convolve, axis, np.pad(out, pad, mode="edge"), k, "valid")
+    return out.astype(np.float32)
+
+
+def _bayer(n: int) -> np.ndarray:
+    m = np.zeros((1, 1))
+    while m.shape[0] < n:
+        m = np.block([[4 * m, 4 * m + 2], [4 * m + 3, 4 * m + 1]])
+    return (m + 0.5) / m.size
+
+
+def dither565(im: Image.Image) -> Image.Image:
+    """Ordered dithering to the colours of RGB565 (still an 8-bit image). Dark gradients turn into
+    fine dot patterns instead of visible bands; 0 and 255 stay exact."""
+    a = np.asarray(im.convert("RGB"), dtype=np.float64) / 255.0
+    h, w = a.shape[:2]
+    t = np.tile(_bayer(8), (h // 8 + 1, w // 8 + 1))[:h, :w]
+    out = np.empty(a.shape, np.uint8)
+    for c, levels in enumerate((31, 63, 31)):
+        # epsilon: a value that is exactly a level must not be rounded down
+        q = np.minimum(np.floor(a[..., c] * levels + t + 1e-9), levels).astype(np.uint32)
+        out[..., c] = (q << 3) | (q >> 2) if levels == 31 else (q << 2) | (q >> 4)
+    return Image.fromarray(out, "RGB")
+
+
 def rect_mask(size, rect, radius):
     w, h = size
     im = Image.new("L", (w * SS, h * SS), 0)

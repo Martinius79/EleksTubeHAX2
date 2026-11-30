@@ -87,3 +87,26 @@ esp_err_t cli_parse_datetime(const char *s, struct tm *out)
                        .tm_isdst = -1};
     return ESP_OK;
 }
+
+static int hex_digit(char c)
+{
+    return c >= '0' && c <= '9'   ? c - '0'
+           : c >= 'a' && c <= 'f' ? c - 'a' + 10
+           : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                  : -1;
+}
+
+esp_err_t cli_parse_hex(const char *s, uint8_t *out, size_t max, size_t *len)
+{
+    size_t n = 0;
+    for (; s[0]; s += 2) {
+        int hi = hex_digit(s[0]);
+        int lo = hi < 0 ? -1 : hex_digit(s[1]);
+        if (lo < 0 || n == max) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        out[n++] = (uint8_t)(hi << 4 | lo);
+    }
+    *len = n;
+    return n ? ESP_OK : ESP_ERR_INVALID_ARG;
+}

@@ -5,5 +5,5 @@ if(IDF_TARGET STREQUAL "linux")
 else()
     idf_component_register(SRCS "cli_parse.c" "cli.c"
                            INCLUDE_DIRS "include"
-                           PRIV_REQUIRES board config console esp_system faceview heap hwclock timekeeping)
+                           PRIV_REQUIRES board config console esp_system faceview freertos heap hwclock storage timekeeping)
 endif()

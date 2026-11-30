@@ -46,6 +46,7 @@ source.
 | joltwallet/littlefs 1.23.3 (component registry) | MIT | https://github.com/joltwallet/esp_littlefs |
 | littlefs (bundled in joltwallet/littlefs) | BSD-3-Clause | https://github.com/littlefs-project/littlefs |
 | littlefs-python (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/jrast/littlefs-python |
+| pyserial (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/pyserial/pyserial |
 | IANA tz database (generated `components/timekeeping/tz_table.c`, via the `tzdata` Python package) | public domain | https://www.iana.org/time-zones |
 | miniz 1.14 `tinfl` (host tests only, `components/etf/third_party`) | Unlicense (public domain) | https://github.com/richgel999/miniz |
 

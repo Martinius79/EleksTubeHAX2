@@ -20,6 +20,7 @@ from common import (SS, anchored_digit_strokes, blur, col, dot_mask, downsample,
 
 NAME = "nixie"
 PARAMS = {
+    "dither": True,  # dark gradients without visible bands on RGB565
     "mesh": (255, 70, 40),  # tint of the anode wires catching the light
     "cathodes": (160, 44, 58),  # unlit cathodes behind the lit one (violet-red metal)
     "core": (254, 238, 178),  # the wire itself (hot, measured)
