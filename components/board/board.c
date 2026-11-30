@@ -17,10 +17,11 @@ static const board_profile_t s_profiles[] = {
         .id = "ipstube_gen1",
         .name = "IPSTube H401/H402 (Gen1, ESP32)",
         .chip = BOARD_CHIP_ESP32,
-        // v1 runs these panels without CGRAM offset and with RGB order (TFT_eSPI couples
-        // CGRAM_OFFSET to BGR); SPI mode 3 as in TFT_eSPI for ST7789. Verify in P2.5.
+        // Verified on hardware: BGR order, visible area at (52, 40) in the controller RAM.
+        // (v1's TFT_eSPI sets CGRAM_OFFSET, and with it BGR, for every 135x240 panel - the
+        // commented-out define in GLOBAL_DEFINES.h has no effect.) SPI mode 3 as in TFT_eSPI.
         .panel = {.type = BOARD_PANEL_ST7789, .width = 135, .height = 240,
-                  .x_offset = 0, .y_offset = 0, .bgr = false, .invert = true, .spi_mode = 3},
+                  .x_offset = 52, .y_offset = 40, .bgr = true, .invert = true, .spi_mode = 3},
         .spi = {.mosi = 32, .sclk = 33, .dc = 25, .rst = 26, .freq_hz = 40000000},
         .cs = {.backend = BOARD_CS_GPIO, .active_low = true,
                .pins = {15, 2, 27, 14, 12, 13},

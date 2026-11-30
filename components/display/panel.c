@@ -10,10 +10,10 @@ typedef struct {
     uint8_t delay_ms;
 } panel_cmd_t;
 
-// ST7789 init from EleksTubeHAX v1 (modified TFT_eSPI, ST7789_Init.h), preceded by the software
-// reset TFT_eSPI sends. MADCTL and INVON/INVOFF are inserted from the board profile.
+// ST7789 init from EleksTubeHAX v1 (modified TFT_eSPI, ST7789_Init.h). The panels are reset via
+// the RST line before this; TFT_eSPI only sends SWRESET when there is no RST line. MADCTL and
+// INVON/INVOFF are inserted from the board profile.
 static const panel_cmd_t ST7789_INIT[] = {
-    {PANEL_CMD_SWRESET, 0, {0}, 150},
     {PANEL_CMD_SLPOUT, 0, {0}, 120},
     {PANEL_CMD_NORON, 0, {0}, 0},
     {0xB6, 2, {0x0A, 0x82}, 0},        // display function control

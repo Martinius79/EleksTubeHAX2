@@ -74,13 +74,13 @@ static void test_st7789_init_sequence_gen1(void)
     board_panel_t p = gen1_panel();
     TEST_ASSERT_EQUAL(ESP_OK, panel_init_sequence(&io, &p));
 
-    TEST_ASSERT_EQUAL_HEX8(PANEL_CMD_SWRESET, m.log[0].cmd);
-    TEST_ASSERT_EQUAL_HEX8(PANEL_CMD_SLPOUT, m.log[1].cmd);
+    TEST_ASSERT_EQUAL_HEX8(PANEL_CMD_SLPOUT, m.log[0].cmd); // reset via RST line, no SWRESET
+    TEST_ASSERT_NULL(find_cmd(&m, PANEL_CMD_SWRESET));
     TEST_ASSERT_EQUAL_HEX8(PANEL_CMD_DISPON, m.log[m.count - 1].cmd);
     const logged_t *madctl = find_cmd(&m, PANEL_CMD_MADCTL);
     TEST_ASSERT_NOT_NULL(madctl);
     TEST_ASSERT_EQUAL(1, madctl->len);
-    TEST_ASSERT_EQUAL_HEX8(0x00, madctl->data[0]); // Gen1: RGB order
+    TEST_ASSERT_EQUAL_HEX8(PANEL_MADCTL_BGR, madctl->data[0]); // Gen1: BGR order
     const logged_t *colmod = find_cmd(&m, PANEL_CMD_COLMOD);
     TEST_ASSERT_EQUAL_HEX8(0x55, colmod->data[0]); // 16 bit/pixel
     const logged_t *ramctrl = find_cmd(&m, 0xB0);
@@ -89,19 +89,19 @@ static void test_st7789_init_sequence_gen1(void)
     TEST_ASSERT_NULL(find_cmd(&m, PANEL_CMD_INVOFF));
     TEST_ASSERT_EQUAL(14, find_cmd(&m, 0xE0)->len);
     TEST_ASSERT_EQUAL(14, find_cmd(&m, 0xE1)->len);
-    // reset 150 + sleep out 120 + colmod 10 + inversion 120 + display on 120
-    TEST_ASSERT_EQUAL_UINT32(520, m.delay_total);
+    // sleep out 120 + colmod 10 + inversion 120 + display on 120
+    TEST_ASSERT_EQUAL_UINT32(370, m.delay_total);
 }
 
-static void test_st7789_bgr_no_inversion(void)
+static void test_st7789_rgb_no_inversion(void)
 {
     mock_t m;
     panel_io_t io = mock_io(&m);
     board_panel_t p = gen1_panel();
-    p.bgr = true;
+    p.bgr = false;
     p.invert = false;
     TEST_ASSERT_EQUAL(ESP_OK, panel_init_sequence(&io, &p));
-    TEST_ASSERT_EQUAL_HEX8(PANEL_MADCTL_BGR, find_cmd(&m, PANEL_CMD_MADCTL)->data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, find_cmd(&m, PANEL_CMD_MADCTL)->data[0]);
     TEST_ASSERT_NOT_NULL(find_cmd(&m, PANEL_CMD_INVOFF));
     TEST_ASSERT_NULL(find_cmd(&m, PANEL_CMD_INVON));
 }
@@ -127,6 +127,7 @@ static void test_window_full_panel_without_offset(void)
     mock_t m;
     panel_io_t io = mock_io(&m);
     board_panel_t p = gen1_panel();
+    p.x_offset = p.y_offset = 0;
     TEST_ASSERT_EQUAL(ESP_OK, panel_set_window(&io, &p, 0, 0, 135, 240));
     TEST_ASSERT_EQUAL(2, m.count);
     const uint8_t col[4] = {0x00, 0x00, 0x00, 134};
@@ -142,8 +143,8 @@ static void test_window_with_cgram_offset(void)
     mock_t m;
     panel_io_t io = mock_io(&m);
     board_panel_t p = gen1_panel();
-    p.x_offset = 52; // EleksTube / IPSTube S3 panels (v1 CGRAM_OFFSET)
-    p.y_offset = 40;
+    TEST_ASSERT_EQUAL(52, p.x_offset); // verified on an IPSTube Gen1
+    TEST_ASSERT_EQUAL(40, p.y_offset);
     TEST_ASSERT_EQUAL(ESP_OK, panel_set_window(&io, &p, 10, 200, 20, 40));
     const uint8_t col[4] = {0x00, 62, 0x00, 81};    // 52+10 .. 52+10+19
     const uint8_t row[4] = {0x00, 240, 0x01, 0x17}; // 40+200=240 .. 279 = 0x117
@@ -166,7 +167,7 @@ static void test_window_rejects_out_of_bounds(void)
 void run_panel_tests(void)
 {
     RUN_TEST(test_st7789_init_sequence_gen1);
-    RUN_TEST(test_st7789_bgr_no_inversion);
+    RUN_TEST(test_st7789_rgb_no_inversion);
     RUN_TEST(test_unsupported_panel_and_io_errors);
     RUN_TEST(test_window_full_panel_without_offset);
     RUN_TEST(test_window_with_cgram_offset);

@@ -10,6 +10,7 @@
 #include "board.h"
 #include "esp_err.h"
 
+#define PANEL_CMD_NOP     0x00
 #define PANEL_CMD_SWRESET 0x01
 #define PANEL_CMD_SLPOUT  0x11
 #define PANEL_CMD_NORON   0x13

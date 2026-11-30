@@ -91,7 +91,7 @@ esp_err_t display_init(const board_profile_t *board)
 
     ESP_RETURN_ON_ERROR(cs_init(board), TAG, "chip select");
 
-    uint64_t out_mask = 0;
+    uint64_t out_mask = 1ULL << board->spi.dc;
     if (board->spi.rst != BOARD_PIN_NONE) {
         out_mask |= 1ULL << board->spi.rst;
     }
@@ -129,6 +129,12 @@ esp_err_t display_init(const board_profile_t *board)
         esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI_HOST_ID, &io_cfg, &s.io), TAG,
         "panel io");
     s.pio = (panel_io_t){.tx_cmd = io_tx_cmd, .delay_ms = io_delay, .ctx = NULL};
+
+    // The SPI driver applies the clock idle level of mode 3 only with the first transaction. With
+    // our manual CS already active the panels would see that level change as an extra clock edge
+    // and shift every following bit. So send a NOP with no panel selected first (v1 does the
+    // same: "Put SPI bus in known state").
+    ESP_RETURN_ON_ERROR(io_tx_cmd(NULL, PANEL_CMD_NOP, NULL, 0), TAG, "bus idle level");
 
     // All panels share reset and receive the init sequence at the same time.
     panel_reset(board->spi.rst);

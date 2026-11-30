@@ -76,7 +76,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   (`CONFIG_BOARD_DEFAULT_ID`); API `board_save_id()`. Console command `board set <id>` → P4.4.
 - [x] **P2.4** – `components/display`: `esp_lcd` SPI panel IO, ST7789 driver, init of all six
   panels, CS backend interface with `gpio` implementation (`hc595`, `i2c_expander` later).
-- [ ] **P2.5** 🔌 – Draw a test pattern on each digit, then a decoded `.etf` glyph per digit.
+- [x] **P2.5** 🔌 – Draw a test pattern on each digit, then a decoded `.etf` glyph per digit.
 - [ ] **P2.6** 🔌 – Benchmark: decode + transfer time per digit and encoding, free heap,
   largest free block. Record in progress log.
 - [ ] **P2.7** 🔌 – Rendering spike: LVGL (6 displays, partial buffers) vs. own compositor.
@@ -238,7 +238,7 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 | WS2812 backlight | 5, 6 LEDs |
 | Button (only one) | 0 (BOOT) |
 | RTC DS1302 SCLK / IO / CE | 22 / 19 / 21 |
-| Panel | ST7789 135×240 |
+| Panel | ST7789 135×240, BGR, RAM offset (52, 40), inverted, SPI mode 3 (verified 2026-11-30) |
 | Flash | 8 MB Winbond external – **DIO 40 MHz** (v1 finding, only this board; re-test in P5.9) |
 | Quirks | No panel re-init after power-off (v1 `TFT_SKIP_REINIT`); GPIO2/12 are strapping pins |
 
@@ -246,6 +246,24 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-30 – P2.5 done (IPSTube Gen1) – After the BGR/offset fix: colours, position, digit order
+  and the running clock confirmed by the user; no flicker or stutter, also with three digits
+  changing at once. Serial console works (`time`, `tz`, `heap`, `config`); `tz set` applies live
+  and newlib parses quoted numeric zone names (`<-05>5`). DST transitions are still only tested
+  with glibc. RTC about 16 s ahead of the PC clock (reference for a drift check). P2.6 open:
+  only the fallback face (DEFLATE_PAL8) has been measured, not the other encodings.
+- 2026-11-30 – P2.5 (first hardware run, IPSTube Gen1, ESP32-D0WDR2-V3 rev 3.1) – Black panels
+  at first: the IDF SPI driver applies the mode-3 clock idle level with the first transaction
+  while our manual CS was already active, so every init bit was shifted. Fixed with a NOP before
+  any panel is selected (v1 does the same). No SWRESET: TFT_eSPI only sends it without an RST
+  line – the earlier "byte by byte" claim for P2.4 was wrong. Photos then showed red/blue
+  swapped and the image shifted by exactly (52, 40): the P2.1 note "Gen1 without offset, RGB"
+  was wrong, TFT_eSPI sets CGRAM_OFFSET (and BGR) for every 135×240 panel. CS mapping and digit
+  order are correct. Also confirmed: DS1302 read at boot, CET on newlib, button gestures, LED
+  effect switching. Measured: ~5.1 ms decode per 135×240 fallback glyph, ~22 ms per digit
+  incl. transfer, 23 ms for one glyph on all six panels, 274 KB free heap (largest block
+  128 KB). Flashing: manual download mode (hold BOOT while plugging in), esptool with
+  `--before no-reset --after no-reset`, everything in one call.
 - 2026-11-28 – P4.4 (part) – `components/cli`: esp_console REPL (prompt `eth2>`) with
   `board [list|set]`, `config [list|get|set|reset]`, `tz [list [prefix]|set]`,
   `time [set YYYY-MM-DD HH:MM[:SS]]` (local time → system clock + RTC, source "manual"), `heap`,
