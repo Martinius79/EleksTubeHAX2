@@ -160,9 +160,11 @@ def stroke_mask(size, strokes, box, width):
     lw = max(1, round(width * SS))
     for s in strokes:
         pts = to_px(s, box)
-        dr.line(pts, fill=255, width=lw, joint="curve")
+        dr.line(pts, fill=255, width=lw)
+        # Round joins drawn here: Pillow's joint="curve" leaves thin wedges open between the short
+        # segments of a curve (visible as holes in outlines built from two masks).
         r = lw / 2
-        for x, y in (pts[0], pts[-1]):
+        for x, y in pts:
             dr.ellipse((x - r, y - r, x + r, y + r), fill=255)
     return downsample(im, size)
 

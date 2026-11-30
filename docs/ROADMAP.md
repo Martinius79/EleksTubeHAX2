@@ -266,7 +266,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   hard-edged coloured bands. Causes: RGB565 steps (each channel drops to 0 at another place), 8-bit
   blur in the generator, and the panel showing dark steps brighter than a monitor. Glow styles are
   now dithered to RGB565 and the neon halo fades out completely; check dark gradients on a real
-  panel, not only on a monitor. Result on the clock still to be judged by the user.
+  panel, not only on a monitor. The user chose the narrow halo (`halo` 0.4, `halo_width` 1.0).
+  Macro photos also showed small holes in the tubes of 2 and 4: Pillow's `joint="curve"` leaves
+  wedges open on thick curves. `stroke_mask` now draws the round joins itself (all styles, the
+  embedded `minimal` was regenerated); `test/tools/test_stroke.py` guards it.
 - 2026-11-30 – P4.8 (parts) – LittleFS `storage` partition (joltwallet/littlefs, never formatted
   automatically), `clock.face` with fallback to the embedded face, `tools/storage_image.py`,
   `face list/set/bench/test/put/rm` on the console; `tools/face_upload.py` stores a face on the

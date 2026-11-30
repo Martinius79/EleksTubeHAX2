@@ -32,8 +32,8 @@ PARAMS = {
     "wobble": 0.004,  # hand-bent irregularity
     "gloss": 0.35,  # highlight on the glass (classic)
     "letter": 0.26,  # retro: width of the block letter whose outline the tube follows (box width)
-    "halo": 0.50,  # brightness of the halo next to the tube (tube = 0.78)
-    "halo_width": 1.4,  # reach of the halo
+    "halo": 0.40,  # brightness of the halo next to the tube (tube = 0.78)
+    "halo_width": 1.0,  # reach of the halo
     "dither": True,
     "breaks": True,  # retro: tubes end in gaps with small rings (False = closed outlines)
 }
