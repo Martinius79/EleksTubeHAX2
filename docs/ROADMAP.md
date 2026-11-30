@@ -77,12 +77,12 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P2.4** – `components/display`: `esp_lcd` SPI panel IO, ST7789 driver, init of all six
   panels, CS backend interface with `gpio` implementation (`hc595`, `i2c_expander` later).
 - [x] **P2.5** 🔌 – Draw a test pattern on each digit, then a decoded `.etf` glyph per digit.
-- [ ] **P2.6** 🔌 – Benchmark: decode + transfer time per digit and encoding, free heap,
+- [x] **P2.6** 🔌 – Benchmark: decode + transfer time per digit and encoding, free heap,
   largest free block. Record in progress log.
 - [ ] **P2.7** 🔌 – Rendering spike: LVGL (6 displays, partial buffers) vs. own compositor.
   Criteria: RAM on ESP32 without PSRAM, flash size, frame time, effort for text/menu.
   Write result as decision D-010.
-- [ ] **P2.8** 🔌 – Display brightness: LEDC PWM on the enable pin (Q1 transistor), panel
+- [x] **P2.8** 🔌 – Display brightness: LEDC PWM on the enable pin (Q1 transistor), panel
   on/off. Software alpha dimming as fallback for boards without hardware dimming.
 
 ## Phase 3 – Clock core 🔌
@@ -246,6 +246,32 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-11-30 – P2.8 done (IPSTube Gen1) – PWM dimming confirmed by the user: even on all six panels,
+  level 0 looks off, panels stay dark until the first time is drawn. Software dimming works, but
+  loses colour gradients at low levels (RGB565); it stays a fallback (`disp.hwdim off`). Night levels
+  now apply to the displays (not yet watched over a real night), `disp.bright` acts within a second.
+- 2026-11-30 – P2.6 done (IPSTube Gen1, CPU 160 MHz = IDF default, flash DIO 40 MHz, SPI 40 MHz, faces
+  on LittleFS). Per digit, mean decode / mean draw (draw = decode + transfer + fill), then six
+  different digits: seg7-white 4.0 / 20 ms, 122 ms; minimal (embedded) 5.5 / 22 ms, 133 ms;
+  neon-outline 13 / 30 ms, 178 ms; vfd 18 / 33 ms, 193 ms; in14 21 / 37 ms, 216 ms;
+  nixie-glow 25 / 44 ms, 258 ms. Same glyph on all six panels costs the same as on one.
+  Encodings, decode of one neon glyph (127x203) from storage: RAW565 24.8 ms (51.6 KB), RLE565
+  26.3 ms (39.7 KB), RLE_PAL8 20.4 ms (22.6 KB), DEFLATE565 9.4 ms (8.6 KB), DEFLATE_PAL8 11.0 ms
+  (7.1 KB). Reading from LittleFS (about 2 MB/s) dominates, so the smallest encoding is also the
+  fastest or close to it; choosing the smallest per glyph stays right. Free heap 266 KB (minimum
+  240 KB during an upload), largest block 128 KB, constant over face changes. Follow-ups for
+  P3.7/transitions: CPU at 240 MHz, decode while the DMA sends (now sequential), larger storage reads
+  (`etf_source_from_file` seeks before every small read).
+- 2026-11-30 – P1.7 follow-up – Photos of `neon-outline` on the panels: the halo looked stamped, with
+  hard-edged coloured bands. Causes: RGB565 steps (each channel drops to 0 at another place), 8-bit
+  blur in the generator, and the panel showing dark steps brighter than a monitor. Glow styles are
+  now dithered to RGB565 and the neon halo fades out completely; check dark gradients on a real
+  panel, not only on a monitor. Result on the clock still to be judged by the user.
+- 2026-11-30 – P4.8 (parts) – LittleFS `storage` partition (joltwallet/littlefs, never formatted
+  automatically), `clock.face` with fallback to the embedded face, `tools/storage_image.py`,
+  `face list/set/bench/test/put/rm` on the console; `tools/face_upload.py` stores a face on the
+  running clock (83 KB in 17.5 s). The start-up test pattern became `face test`. Open: quota,
+  formatting an empty partition, initial image in the release.
 - 2026-11-30 – P2.5 done (IPSTube Gen1) – After the BGR/offset fix: colours, position, digit order
   and the running clock confirmed by the user; no flicker or stutter, also with three digits
   changing at once. Serial console works (`time`, `tz`, `heap`, `config`); `tz set` applies live
