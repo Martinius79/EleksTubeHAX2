@@ -270,6 +270,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   Macro photos also showed small holes in the tubes of 2 and 4: Pillow's `joint="curve"` leaves
   wedges open on thick curves. `stroke_mask` now draws the round joins itself (all styles, the
   embedded `minimal` was regenerated); `test/tools/test_stroke.py` guards it.
+  The drawn glass, plates and rods of `nixie` and the end plates of `in14` read as a border on the
+  panels (the clocks have real glass); they are now optional (`frame`, `plates`, off by default).
 - 2026-11-30 – P4.8 (parts) – LittleFS `storage` partition (joltwallet/littlefs, never formatted
   automatically), `clock.face` with fallback to the embedded face, `tools/storage_image.py`,
   `face list/set/bench/test/put/rm` on the console; `tools/face_upload.py` stores a face on the

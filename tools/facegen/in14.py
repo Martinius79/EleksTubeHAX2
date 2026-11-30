@@ -5,7 +5,7 @@ No glass bulb (the clock's LCDs have their own glass): a cylindrical honeycomb a
 the cathode stack behind it with every digit at its own depth - cathodes in front of the lit one
 show as dark silhouettes against the glow, those behind it are dimly lit and slightly out of
 focus, and the lit digit is a little larger or smaller depending on its depth. Broad red-orange
-glow without white core, metal end plates top and bottom.
+glow without white core, optional metal end plates top and bottom.
 
 Drawn from geometry only (Soviet-style digit shapes from common.soviet_digit_strokes)."""
 
@@ -31,6 +31,7 @@ PARAMS = {
     "mesh_pitch": 9.0,  # honeycomb cell radius at 135 px width
     "curvature": 0.55,  # cylinder bulge of the mesh (0 = flat)
     "background": (0, 0, 0),
+    "plates": False,  # metal end plates at the top and bottom edge
     "zoom": 1.0,  # digit size (1.25 = close-up)
     "stroke": 3.4,  # lit cathode width
     "jump": 0.07,  # size difference front/back of the cathode stack
@@ -123,6 +124,7 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     # cylinder shading and metal end plates
     xn = (np.arange(w, dtype=np.float32) - w / 2) / (w / 2)
     img *= (0.72 + 0.28 * np.cos(np.clip(xn, -1, 1) * math.pi / 2))[None, :, None]
-    plates = rect_mask(size, (0, 0, w, 10 * s), 0) + rect_mask(size, (0, h - 10 * s, w, h), 0)
-    img = img * (1 - plates[..., None]) + (plates * (0.25 + light))[..., None] * metal_c * 0.6
+    if p["plates"]:
+        plates = rect_mask(size, (0, 0, w, 10 * s), 0) + rect_mask(size, (0, h - 10 * s, w, h), 0)
+        img = img * (1 - plates[..., None]) + (plates * (0.25 + light))[..., None] * metal_c * 0.6
     return to_image(tonemap(img, 1.3))
