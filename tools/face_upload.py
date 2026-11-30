@@ -67,9 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         port.open()
     except serial.SerialException as e:
-        print(f"error: {e}
-Is the port right and no other program (console) using it?",
-              file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
+        print("Is the port right and not in use by another program (console)?", file=sys.stderr)
         return 1
     try:
         for path in a.files:
