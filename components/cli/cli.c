@@ -12,6 +12,7 @@
 #include "esp_console.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
+#include "faceview.h"
 #include "hwclock.h"
 #include "sdkconfig.h"
 #include "timekeeping.h"
@@ -200,6 +201,55 @@ static int cmd_time(int argc, char **argv)
     return usage("time [set YYYY-MM-DD HH:MM[:SS]]");
 }
 
+// --- face ------------------------------------------------------------------------------------
+
+typedef struct {
+    const char *name;
+    bool found;
+} face_search_t;
+
+static void print_face(const char *name, void *ctx)
+{
+    printf("  %s\n", name);
+}
+
+static void match_face(const char *name, void *ctx)
+{
+    face_search_t *f = ctx;
+    f->found = f->found || strcmp(name, f->name) == 0;
+}
+
+static int cmd_face(int argc, char **argv)
+{
+    if (argc == 1) {
+        char active[CFG_STR_MAX], wanted[CFG_STR_MAX] = "";
+        faceview_face_name(active, sizeof(active));
+        cfg_get_str("clock.face", wanted, sizeof(wanted));
+        printf("active: %s (setting: %s)\n", active, wanted);
+        return 0;
+    }
+    if (strcmp(argv[1], "list") == 0) {
+        faceview_list(print_face, NULL);
+        return 0;
+    }
+    if (strcmp(argv[1], "set") == 0 && argc == 3) {
+        face_search_t f = {.name = argv[2]};
+        faceview_list(match_face, &f);
+        if (!f.found) {
+            printf("unknown face - try: face list\n");
+            return 1;
+        }
+        return report(cfg_set_str("clock.face", argv[2])); // the clock task loads it
+    }
+    if (strcmp(argv[1], "bench") == 0) {
+        return report(faceview_benchmark());
+    }
+    if (strcmp(argv[1], "test") == 0) {
+        return report(faceview_test());
+    }
+    return usage("face [list | set <name> | bench | test]");
+}
+
 // --- system ----------------------------------------------------------------------------------
 
 static int cmd_heap(int argc, char **argv)
@@ -227,12 +277,14 @@ esp_err_t cli_start(void)
          .func = cmd_config},
         {.command = "tz", .help = "tz [list [prefix] | set <name>]", .func = cmd_tz},
         {.command = "time", .help = "time [set YYYY-MM-DD HH:MM[:SS]] (local)", .func = cmd_time},
+        {.command = "face", .help = "face [list | set <name> | bench | test]", .func = cmd_face},
         {.command = "heap", .help = "memory statistics", .func = cmd_heap},
         {.command = "reboot", .help = "save settings and restart", .func = cmd_reboot},
     };
     esp_console_repl_t *repl = NULL;
     esp_console_repl_config_t repl_cfg = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
     repl_cfg.prompt = "eth2>";
+    repl_cfg.task_stack_size = 6144; // file access and decoding in "face"
 #if CONFIG_ESP_CONSOLE_UART_DEFAULT || CONFIG_ESP_CONSOLE_UART_CUSTOM
     esp_console_dev_uart_config_t dev = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
     esp_err_t err = esp_console_new_repl_uart(&dev, &repl_cfg, &repl);

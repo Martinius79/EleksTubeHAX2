@@ -15,6 +15,7 @@ const cfg_item_t cfg_items[] = {
     {"clock.lead0",  CFG_TYPE_BOOL, 0,         0,   1,         NULL,            0,  "Show leading zero of the hour"},
     {"clock.face",   CFG_TYPE_STR,  0,         0,   0,         "minimal",       31, "Active clock face"},
     {"disp.bright",  CFG_TYPE_INT,  255,       0,   255,       NULL,            0,  "Display brightness"},
+    {"disp.hwdim",   CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Dim by PWM if the board can (off: scale the pixels)"},
     {"night.on",     CFG_TYPE_BOOL, 0,         0,   1,         NULL,            0,  "Night mode enabled"},
     {"night.start",  CFG_TYPE_INT,  22 * 60,   0,   24 * 60 - 1, NULL,          0,  "Night start, minutes after midnight"},
     {"night.end",    CFG_TYPE_INT,  7 * 60,    0,   24 * 60 - 1, NULL,          0,  "Night end, minutes after midnight"},

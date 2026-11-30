@@ -18,6 +18,7 @@ void app_main(void)
     run_faces_tests();
     run_board_tests();
     run_panel_tests();
+    run_dim_tests();
     run_config_tests();
     run_time_tests();
     run_input_tests();

@@ -7,7 +7,6 @@
 #include "clock_mode.h"
 #include "config.h"
 #include "display.h"
-#include "display_test.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_heap_caps.h"
@@ -18,6 +17,7 @@
 #include "hwclock.h"
 #include "input.h"
 #include "nvs_flash.h"
+#include "storage.h"
 #include "timekeeping.h"
 
 static const char *TAG = "main";
@@ -100,6 +100,10 @@ void app_main(void)
     const board_profile_t *board = board_get_active();
 
     check_builtin_faces();
+    esp_err_t st_err = storage_mount();
+    if (st_err != ESP_OK) {
+        ESP_LOGW(TAG, "storage: %s - only the embedded face is available", esp_err_to_name(st_err));
+    }
     tk_set_sync_hook(on_ntp_sync);
     if (board && hwclock_init(board) == ESP_OK) {
         hwclock_restore_system_time();
@@ -116,10 +120,9 @@ void app_main(void)
         }
         esp_err_t err = display_init(board);
         if (err == ESP_OK) {
-            err = faceview_init(display_width(), display_height());
+            err = faceview_init(display_width(), display_height(), STORAGE_FACES);
         }
         if (err == ESP_OK) {
-            display_test_run(); // P2.5 bring-up check, then the clock takes over
             err = clock_mode_start();
         }
         if (err != ESP_OK) {

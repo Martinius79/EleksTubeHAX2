@@ -7,7 +7,9 @@
 #include <string.h>
 
 #include "cs.h"
+#include "dim.h"
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -23,6 +25,11 @@ static const char *TAG = "display";
 #define FILL_ROWS   16 // rows per fill transfer
 #define NO_DIGITS   0
 
+// LEDC resources of the enable pin. 8 bit: 20 kHz * 256 fits every LEDC source clock.
+#define DIM_TIMER    LEDC_TIMER_0
+#define DIM_CHANNEL  LEDC_CHANNEL_0
+#define DIM_PWM_BITS LEDC_TIMER_8_BIT
+
 static struct {
     const board_profile_t *board;
     esp_lcd_panel_io_handle_t io;
@@ -30,6 +37,9 @@ static struct {
     panel_io_t pio;
     bool area_open;
     bool first_write; // next area write carries RAMWR
+    bool on, bright_set, allow_hw;
+    uint8_t level;
+    dim_lut_t lut; // software dimming, level 255 = off
 } s;
 
 static bool on_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata,
@@ -70,14 +80,77 @@ static void panel_reset(int8_t rst)
     vTaskDelay(pdMS_TO_TICKS(150));
 }
 
+static esp_err_t dim_pin_init(const board_dim_t *dim)
+{
+    if (dim->pin == BOARD_PIN_NONE) {
+        return ESP_OK;
+    }
+    if (dim->mode != BOARD_DIM_PWM) {
+        gpio_set_level(dim->pin, dim->active_low); // off
+        gpio_config_t io = {.pin_bit_mask = 1ULL << dim->pin, .mode = GPIO_MODE_OUTPUT};
+        return gpio_config(&io);
+    }
+    ledc_timer_config_t timer = {
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .duty_resolution = DIM_PWM_BITS,
+        .timer_num = DIM_TIMER,
+        .freq_hz = dim->pwm_freq_hz,
+        .clk_cfg = LEDC_AUTO_CLK,
+    };
+    ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "pwm timer");
+    ledc_channel_config_t ch = {
+        .gpio_num = dim->pin,
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .channel = DIM_CHANNEL,
+        .timer_sel = DIM_TIMER,
+        .duty = 0, // off
+        .flags.output_invert = dim->active_low,
+    };
+    return ledc_channel_config(&ch);
+}
+
+static esp_err_t apply_dimming(bool *redraw)
+{
+    const board_dim_t *dim = &s.board->dim;
+    dim_plan_t plan = dim_plan(dim->mode, s.on, s.level, s.allow_hw);
+    if (redraw) {
+        *redraw = plan.pixels != s.lut.level;
+    }
+    if (plan.pixels != s.lut.level) {
+        dim_lut_build(&s.lut, plan.pixels);
+    }
+    if (dim->pin == BOARD_PIN_NONE) {
+        return ESP_OK;
+    }
+    if (dim->mode != BOARD_DIM_PWM) {
+        return gpio_set_level(dim->pin, (plan.pin > 0) != dim->active_low);
+    }
+    ESP_RETURN_ON_ERROR(
+        ledc_set_duty(LEDC_LOW_SPEED_MODE, DIM_CHANNEL, dim_duty(plan.pin, DIM_PWM_BITS)), TAG,
+        "duty");
+    return ledc_update_duty(LEDC_LOW_SPEED_MODE, DIM_CHANNEL);
+}
+
+esp_err_t display_set_brightness(uint8_t level, bool allow_hw, bool *redraw)
+{
+    if (redraw) {
+        *redraw = false;
+    }
+    ESP_RETURN_ON_FALSE(s.board, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    if (s.bright_set && level == s.level && allow_hw == s.allow_hw) {
+        return ESP_OK;
+    }
+    s.bright_set = true;
+    s.level = level;
+    s.allow_hw = allow_hw;
+    return apply_dimming(redraw);
+}
+
 esp_err_t display_power(bool on)
 {
-    const board_dim_t *dim = s.board ? &s.board->dim : NULL;
-    if (!dim || dim->pin == BOARD_PIN_NONE) {
-        return s.board ? ESP_OK : ESP_ERR_INVALID_STATE;
-    }
-    // Full on / off for now; PWM dimming follows in P2.8.
-    return gpio_set_level(dim->pin, on != dim->active_low);
+    ESP_RETURN_ON_FALSE(s.board, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    s.on = on;
+    return s.bright_set ? apply_dimming(NULL) : ESP_OK;
 }
 
 esp_err_t display_init(const board_profile_t *board)
@@ -95,14 +168,12 @@ esp_err_t display_init(const board_profile_t *board)
     if (board->spi.rst != BOARD_PIN_NONE) {
         out_mask |= 1ULL << board->spi.rst;
     }
-    if (board->dim.pin != BOARD_PIN_NONE) {
-        out_mask |= 1ULL << board->dim.pin;
-    }
-    if (out_mask) {
-        gpio_config_t io = {.pin_bit_mask = out_mask, .mode = GPIO_MODE_OUTPUT};
-        ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "gpio");
-    }
-    ESP_RETURN_ON_ERROR(display_power(true), TAG, "power");
+    gpio_config_t io = {.pin_bit_mask = out_mask, .mode = GPIO_MODE_OUTPUT};
+    ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "gpio");
+    // dark until the panels are initialised and the first brightness is set
+    s.on = true;
+    dim_lut_build(&s.lut, 255);
+    ESP_RETURN_ON_ERROR(dim_pin_init(&board->dim), TAG, "dimming");
 
     const size_t frame_bytes = (size_t)board->panel.width * board->panel.height * 2;
     spi_bus_config_t bus = {
@@ -175,13 +246,23 @@ esp_err_t display_area_begin(uint8_t digits, uint16_t x, uint16_t y, uint16_t w,
     return ESP_OK;
 }
 
-esp_err_t display_area_write(const uint8_t *data, size_t len)
+/** Write pixels that already have their final colours. */
+static esp_err_t area_write_raw(const uint8_t *data, size_t len)
 {
     ESP_RETURN_ON_FALSE(s.area_open, ESP_ERR_INVALID_STATE, TAG, "no area");
     ESP_RETURN_ON_FALSE(data && len && !(len & 1), ESP_ERR_INVALID_ARG, TAG, "data");
     int cmd = s.first_write ? PANEL_CMD_RAMWR : -1; // later chunks continue the RAM write
     s.first_write = false;
     return tx_pixels(cmd, data, len);
+}
+
+esp_err_t display_area_write(uint8_t *data, size_t len)
+{
+    ESP_RETURN_ON_FALSE(data, ESP_ERR_INVALID_ARG, TAG, "data");
+    if (s.lut.level != 255) {
+        dim_pixels(&s.lut, data, len);
+    }
+    return area_write_raw(data, len);
 }
 
 esp_err_t display_area_end(void)
@@ -199,6 +280,7 @@ esp_err_t display_fill(uint8_t digits, uint16_t x, uint16_t y, uint16_t w, uint1
     size_t chunk = (size_t)w * rows * 2;
     uint8_t *buf = heap_caps_malloc(chunk, MALLOC_CAP_DMA);
     ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "fill buffer");
+    color = dim_color(&s.lut, color);
     for (size_t i = 0; i < chunk; i += 2) {
         buf[i] = color >> 8;
         buf[i + 1] = color & 0xFF;
@@ -206,7 +288,7 @@ esp_err_t display_fill(uint8_t digits, uint16_t x, uint16_t y, uint16_t w, uint1
     esp_err_t err = display_area_begin(digits, x, y, w, h);
     for (uint16_t done = 0; err == ESP_OK && done < h; done += rows) {
         size_t n = (h - done < rows ? h - done : rows) * (size_t)w * 2;
-        err = display_area_write(buf, n);
+        err = area_write_raw(buf, n);
     }
     if (s.area_open) {
         esp_err_t end = display_area_end();

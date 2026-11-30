@@ -3,6 +3,9 @@
 
 #include "faceview.h"
 
+#include <dirent.h>
+#include <inttypes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,50 +14,166 @@
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "etf.h"
 #include "faces.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 
 static const char *TAG = "faceview";
 
 #define BATCH_ROWS 16
+#define PATH_MAX_  96
 
 static struct {
+    SemaphoreHandle_t lock; // recursive
+    uint16_t width, height;
+    const char *dir;
     etf_source_t src;
     etf_face_t face;
+    FILE *file; // NULL: embedded face
     bool open;
-    char name[32];
+    char name[FACES_NAME_MAX + 1];
     uint8_t shown[BOARD_NUM_DIGITS];
     bool force;
 } s;
 
-esp_err_t faceview_init(uint16_t width, uint16_t height)
+static void lock(void)
 {
-    const faces_builtin_t *fb = faces_fallback(width, height);
-    ESP_RETURN_ON_FALSE(fb, ESP_ERR_NOT_FOUND, TAG, "no face for %ux%u", width, height);
+    xSemaphoreTakeRecursive(s.lock, portMAX_DELAY);
+}
+
+static void unlock(void)
+{
+    xSemaphoreGiveRecursive(s.lock);
+}
+
+// --- face selection --------------------------------------------------------------------------
+
+static void close_face(void)
+{
     if (s.open) {
         etf_close(&s.face);
         s.open = false;
     }
+    if (s.file) {
+        fclose(s.file);
+        s.file = NULL;
+    }
+}
+
+static esp_err_t open_fallback(void)
+{
+    const faces_builtin_t *fb = faces_fallback(s.width, s.height);
+    ESP_RETURN_ON_FALSE(fb, ESP_ERR_NOT_FOUND, TAG, "no face for %ux%u", s.width, s.height);
+    close_face();
     etf_source_from_memory(&s.src, fb->data, (uint32_t)fb->size);
     ESP_RETURN_ON_ERROR(etf_open(&s.face, &s.src), TAG, "open face");
     s.open = true;
-    if (etf_meta_get(&s.face, "name", s.name, sizeof(s.name)) != ESP_OK) {
-        strcpy(s.name, "?");
-    }
     s.force = true;
-    ESP_LOGI(TAG, "face '%s' %ux%u", s.name, width, height);
+    strlcpy(s.name, FACES_BUILTIN_NAME, sizeof(s.name));
     return ESP_OK;
 }
 
-const char *faceview_face_name(void)
+static esp_err_t open_file(const char *name)
 {
-    return s.open ? s.name : "";
+    char file[FACES_NAME_MAX + 20], path[PATH_MAX_];
+    ESP_RETURN_ON_ERROR(faces_file_name(name, s.width, s.height, file, sizeof(file)), TAG, "name");
+    snprintf(path, sizeof(path), "%s/%s", s.dir ? s.dir : "", file);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    close_face();
+    s.file = f;
+    esp_err_t err = etf_source_from_file(&s.src, f);
+    if (err == ESP_OK) {
+        err = etf_open(&s.face, &s.src);
+        s.open = err == ESP_OK;
+    }
+    if (err == ESP_OK && (s.face.canvas_w != s.width || s.face.canvas_h != s.height)) {
+        err = ESP_ERR_INVALID_SIZE;
+    }
+    if (err != ESP_OK) {
+        close_face();
+        return err;
+    }
+    s.force = true;
+    strlcpy(s.name, name, sizeof(s.name));
+    return ESP_OK;
+}
+
+esp_err_t faceview_init(uint16_t width, uint16_t height, const char *dir)
+{
+    if (!s.lock) {
+        s.lock = xSemaphoreCreateRecursiveMutex();
+        ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_NO_MEM, TAG, "mutex");
+    }
+    lock();
+    s.width = width;
+    s.height = height;
+    s.dir = dir;
+    esp_err_t err = open_fallback();
+    unlock();
+    return err;
+}
+
+esp_err_t faceview_load(const char *name)
+{
+    ESP_RETURN_ON_FALSE(s.lock && name, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    lock();
+    esp_err_t err;
+    if (strcmp(name, FACES_BUILTIN_NAME) == 0) {
+        err = open_fallback();
+    } else {
+        err = open_file(name);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "face '%s': %s - using '%s'", name, esp_err_to_name(err),
+                     FACES_BUILTIN_NAME);
+            open_fallback();
+        }
+    }
+    ESP_LOGI(TAG, "face '%s' %ux%u", s.name, s.width, s.height);
+    unlock();
+    return err;
+}
+
+void faceview_list(void (*cb)(const char *name, void *ctx), void *ctx)
+{
+    cb(FACES_BUILTIN_NAME, ctx);
+    DIR *d = s.dir ? opendir(s.dir) : NULL;
+    if (!d) {
+        return;
+    }
+    struct dirent *e;
+    char name[FACES_NAME_MAX + 1];
+    while ((e = readdir(d)) != NULL) {
+        if (faces_parse_file_name(e->d_name, s.width, s.height, name) &&
+            strcmp(name, FACES_BUILTIN_NAME) != 0) {
+            cb(name, ctx);
+        }
+    }
+    closedir(d);
+}
+
+void faceview_face_name(char *out, size_t size)
+{
+    if (!s.lock) {
+        strlcpy(out, "", size);
+        return;
+    }
+    lock();
+    strlcpy(out, s.open ? s.name : "", size);
+    unlock();
 }
 
 void faceview_invalidate(void)
 {
     s.force = true;
 }
+
+// --- drawing ---------------------------------------------------------------------------------
 
 /** Fill the canvas area around the glyph rectangle (no full-screen clear: no flicker). */
 static esp_err_t fill_around(uint8_t digits, const etf_glyph_t *g)
@@ -76,26 +195,27 @@ static esp_err_t fill_around(uint8_t digits, const etf_glyph_t *g)
     return err;
 }
 
-esp_err_t faceview_draw(uint8_t digits, uint32_t code)
+static const etf_glyph_t *find_glyph(uint32_t code)
 {
-    ESP_RETURN_ON_FALSE(s.open, ESP_ERR_INVALID_STATE, TAG, "no face");
     const etf_glyph_t *g = etf_find(&s.face, code);
-    if (!g) {
-        g = etf_find(&s.face, ETF_CODE_BLANK);
-    }
-    if (!g) { // face without blank glyph: plain black
-        return display_fill(digits, 0, 0, s.face.canvas_w, s.face.canvas_h, 0x0000);
-    }
+    return g ? g : etf_find(&s.face, ETF_CODE_BLANK);
+}
+
+/** Decode a glyph and send it to `digits` (0: decode only, for measurements). */
+static esp_err_t render(const etf_glyph_t *g, uint8_t digits)
+{
     size_t work_size = etf_dec_work_size(g);
     void *work = malloc(work_size);
     uint8_t *rows = heap_caps_malloc((size_t)g->w * 2 * BATCH_ROWS, MALLOC_CAP_DMA);
     esp_err_t err = (work && rows) ? ESP_OK : ESP_ERR_NO_MEM;
+    bool area = false;
     etf_dec_t dec;
     if (err == ESP_OK) {
         err = etf_dec_begin(&dec, &s.face, g, work, work_size);
     }
-    if (err == ESP_OK) {
+    if (err == ESP_OK && digits) {
         err = display_area_begin(digits, g->x, g->y, g->w, g->h);
+        area = err == ESP_OK;
     }
     for (uint16_t y = 0; err == ESP_OK && y < g->h;) {
         uint16_t n = 0;
@@ -103,37 +223,138 @@ esp_err_t faceview_draw(uint8_t digits, uint32_t code)
             err = etf_dec_row(&dec, rows + (size_t)n * g->w * 2);
             n++;
         }
-        if (err == ESP_OK) {
+        if (err == ESP_OK && digits) {
             err = display_area_write(rows, (size_t)n * g->w * 2);
         }
         y += n;
     }
-    if (err != ESP_ERR_NO_MEM) {
-        display_area_end();
+    if (area) {
+        esp_err_t end = display_area_end();
+        err = err == ESP_OK ? end : err;
     }
     heap_caps_free(rows);
     free(work);
-    if (err == ESP_OK) {
-        err = fill_around(digits, g);
+    return err;
+}
+
+esp_err_t faceview_draw(uint8_t digits, uint32_t code)
+{
+    ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    lock();
+    esp_err_t err = ESP_ERR_INVALID_STATE;
+    if (s.open) {
+        const etf_glyph_t *g = find_glyph(code);
+        if (g) {
+            err = render(g, digits);
+            if (err == ESP_OK) {
+                err = fill_around(digits, g);
+            }
+        } else { // face without blank glyph: plain black
+            err = display_fill(digits, 0, 0, s.face.canvas_w, s.face.canvas_h, 0x0000);
+        }
     }
+    unlock();
     return err;
 }
 
 esp_err_t faceview_show(const uint8_t values[BOARD_NUM_DIGITS])
 {
+    ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    lock();
     uint8_t mask = clock_changed(s.shown, values, s.force);
-    for (int d = 0; d < BOARD_NUM_DIGITS; d++) {
+    s.force = false; // before drawing: an invalidate during the drawing must not get lost
+    esp_err_t err = ESP_OK;
+    for (int d = 0; d < BOARD_NUM_DIGITS && err == ESP_OK; d++) {
         if (!(mask & (1u << d))) {
             continue;
         }
         uint32_t code = values[d] == CLOCK_BLANK ? ETF_CODE_BLANK : '0' + values[d];
-        esp_err_t err = faceview_draw((uint8_t)(1u << d), code);
-        if (err != ESP_OK) {
-            s.force = true; // retry everything next time
-            return err;
-        }
+        err = faceview_draw((uint8_t)(1u << d), code);
         s.shown[d] = values[d];
     }
-    s.force = false;
-    return ESP_OK;
+    if (err != ESP_OK) {
+        s.force = true; // retry everything next time
+        if (s.file && err != ESP_ERR_NO_MEM && err != ESP_ERR_TIMEOUT) {
+            ESP_LOGE(TAG, "face '%s' is damaged (%s) - using '%s'", s.name, esp_err_to_name(err),
+                     FACES_BUILTIN_NAME);
+            open_fallback();
+        }
+    }
+    unlock();
+    return err;
+}
+
+// --- diagnostics -----------------------------------------------------------------------------
+
+esp_err_t faceview_benchmark(void)
+{
+    static const char *const ENC[] = {"RAW565", "RLE565", "RLE_PAL8", "DEFLATE565", "DEFLATE_PAL8"};
+    ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    lock();
+    esp_err_t err = s.open ? ESP_OK : ESP_ERR_INVALID_STATE;
+    printf("face '%s' (%s)\n", s.name, s.file ? "storage" : "embedded");
+    int64_t sum_dec = 0, sum_draw = 0, max_draw = 0;
+    int n = 0;
+    for (uint32_t c = '0'; err == ESP_OK && c <= '9'; c++) {
+        const etf_glyph_t *g = etf_find(&s.face, c);
+        if (!g) {
+            continue;
+        }
+        int64_t t0 = esp_timer_get_time();
+        err = render(g, 0);
+        int64_t t1 = esp_timer_get_time();
+        if (err == ESP_OK) {
+            err = faceview_draw(DISPLAY_DIGIT(0), c);
+        }
+        int64_t t2 = esp_timer_get_time();
+        printf("  '%c' %3ux%-3u %-12s %6" PRIu32
+               " bytes  work %5u  decode %6lld us  draw %6lld us\n",
+               (char)c, g->w, g->h, g->encoding < 5 ? ENC[g->encoding] : "?", g->data_size,
+               (unsigned)etf_dec_work_size(g), t1 - t0, t2 - t1);
+        sum_dec += t1 - t0;
+        sum_draw += t2 - t1;
+        max_draw = t2 - t1 > max_draw ? t2 - t1 : max_draw;
+        n++;
+    }
+    if (n && err == ESP_OK) {
+        int64_t t0 = esp_timer_get_time();
+        err = faceview_draw(DISPLAY_ALL_DIGITS, '8');
+        int64_t all = esp_timer_get_time() - t0;
+        t0 = esp_timer_get_time();
+        for (int d = 0; d < BOARD_NUM_DIGITS && err == ESP_OK; d++) {
+            err = faceview_draw(DISPLAY_DIGIT(d), '0' + d);
+        }
+        printf("  mean decode %lld us, mean draw %lld us, max draw %lld us\n", sum_dec / n,
+               sum_draw / n, max_draw);
+        printf("  same glyph on all digits %lld us, six different digits %lld us\n", all,
+               esp_timer_get_time() - t0);
+    }
+    printf("  heap free %u, largest block %u bytes\n",
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    s.force = true;
+    unlock();
+    return err;
+}
+
+// Expected on a clock with the usual digit order, left to right:
+//   colours: white, yellow, blue, green, red, magenta  -  numbers: 5 4 3 2 1 0
+esp_err_t faceview_test(void)
+{
+    static const uint16_t COLORS[BOARD_NUM_DIGITS] = {0xF81F, 0xF800, 0x07E0,
+                                                      0x001F, 0xFFE0, 0xFFFF};
+    ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    lock();
+    esp_err_t err = ESP_OK;
+    for (int d = 0; d < BOARD_NUM_DIGITS && err == ESP_OK; d++) {
+        err = display_fill(DISPLAY_DIGIT(d), 0, 0, s.width, s.height, COLORS[d]);
+    }
+    vTaskDelay(pdMS_TO_TICKS(3000));
+    for (int d = 0; d < BOARD_NUM_DIGITS && err == ESP_OK; d++) {
+        err = faceview_draw(DISPLAY_DIGIT(d), '0' + d);
+    }
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    s.force = true;
+    unlock();
+    return err;
 }

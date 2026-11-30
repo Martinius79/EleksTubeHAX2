@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Clock mode: time -> digits -> face glyphs, night levels for the backlight.
+// Clock mode: time -> digits -> face glyphs, night levels for displays and backlight.
 //
 // Provisional buttons until the menu exists (P3.8): click = next backlight effect,
 // double click = 12/24 h, triple click = leading zero, hold = backlight on/off.
 
 #include "clock_mode.h"
 
+#include <string.h>
 #include <time.h>
 
 #include "backlight.h"
 #include "clock.h"
 #include "config.h"
+#include "display.h"
 #include "esp_log.h"
 #include "faceview.h"
 #include "freertos/FreeRTOS.h"
@@ -34,7 +36,7 @@ static int cfg_int(const char *key, int def)
     return (int)v;
 }
 
-static void update_night(clock_night_t *night, const struct tm *t)
+static void update_levels(clock_night_t *night, const struct tm *t)
 {
     clock_night_cfg_t nc = {
         .enabled = cfg_bool("night.on", false),
@@ -50,29 +52,44 @@ static void update_night(clock_night_t *night, const struct tm *t)
         ESP_LOGI(TAG, "%s: display %u, backlight %u", night->night ? "night" : "day", lv.display,
                  lv.backlight);
     }
-    backlight_set_level(lv.backlight); // display dimming follows with P2.8
+    backlight_set_level(lv.backlight);
+    bool redraw;
+    esp_err_t err = display_set_brightness(lv.display, cfg_bool("disp.hwdim", true), &redraw);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "brightness: %s", esp_err_to_name(err));
+    } else if (redraw) {
+        faceview_invalidate();
+    }
+}
+
+/** Load the face of the settings if it changed. */
+static void update_face(char active[CFG_STR_MAX])
+{
+    char want[CFG_STR_MAX];
+    if (cfg_get_str("clock.face", want, sizeof(want)) == ESP_OK && strcmp(want, active) != 0) {
+        strlcpy(active, want, CFG_STR_MAX);
+        faceview_load(want); // on error the fallback stays until the setting changes
+    }
 }
 
 static void clock_task(void *unused)
 {
     time_t last = 0;
-    int last_minute = -1;
     clock_night_t night = {0};
+    char face[CFG_STR_MAX] = "";
     for (;;) {
         time_t now = time(NULL);
         if (now != last) {
             last = now;
             struct tm t;
             localtime_r(&now, &t);
+            update_face(face);
+            update_levels(&night, &t);
             uint8_t digits[BOARD_NUM_DIGITS];
             clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false), digits);
             esp_err_t err = faceview_show(digits);
             if (err != ESP_OK) {
                 ESP_LOGW(TAG, "draw: %s", esp_err_to_name(err));
-            }
-            if (t.tm_min != last_minute) {
-                last_minute = t.tm_min;
-                update_night(&night, &t);
             }
         }
         vTaskDelay(pdMS_TO_TICKS(TICK_MS));
@@ -99,6 +116,6 @@ void clock_mode_input(const input_event_t *ev)
 
 esp_err_t clock_mode_start(void)
 {
-    return xTaskCreate(clock_task, "clock", 4096, NULL, 4, NULL) == pdPASS ? ESP_OK
+    return xTaskCreate(clock_task, "clock", 5120, NULL, 4, NULL) == pdPASS ? ESP_OK
                                                                            : ESP_ERR_NO_MEM;
 }

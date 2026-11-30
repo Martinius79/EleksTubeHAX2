@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -24,7 +25,10 @@ extern "C" {
 #define DISPLAY_DIGIT(n)   ((uint8_t)(1u << (n)))
 #define DISPLAY_ALL_DIGITS ((uint8_t)((1u << BOARD_NUM_DIGITS) - 1))
 
-/** Bring up SPI, chip select, power and all panels of the board. */
+/**
+ * Bring up SPI, chip select and all panels of the board. The panels hold a black image and stay
+ * dark until display_set_brightness() is called.
+ */
 esp_err_t display_init(const board_profile_t *board);
 
 /** Visible size of one panel (portrait). 0 before display_init(). */
@@ -38,13 +42,23 @@ esp_err_t display_fill(uint8_t digits, uint16_t x, uint16_t y, uint16_t w, uint1
 /** Start writing w*h pixels to an area of the selected digits. */
 esp_err_t display_area_begin(uint8_t digits, uint16_t x, uint16_t y, uint16_t w, uint16_t h);
 
-/** Append pixel bytes (any multiple of 2, any number of calls). Blocks until sent. */
-esp_err_t display_area_write(const uint8_t *data, size_t len);
+/**
+ * Append pixel bytes (any multiple of 2, any number of calls). Blocks until sent. `data` must be
+ * DMA capable and is modified in place when the brightness is reduced in software.
+ */
+esp_err_t display_area_write(uint8_t *data, size_t len);
 
 /** Finish the area and deselect the digits. */
 esp_err_t display_area_end(void);
 
-/** Panels on/off (display power via the board's enable pin, if any). */
+/**
+ * Brightness 0 (off) .. 255. Uses the PWM of the enable pin if the board has one and `allow_hw`
+ * is set, otherwise scales the pixels. `*redraw` (may be NULL) tells whether the pixel scaling
+ * changed, i.e. the panels must be drawn again.
+ */
+esp_err_t display_set_brightness(uint8_t level, bool allow_hw, bool *redraw);
+
+/** Panels on/off, keeps the brightness. Draw again after switching on. */
 esp_err_t display_power(bool on);
 
 #ifdef __cplusplus

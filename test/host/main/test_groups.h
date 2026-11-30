@@ -8,6 +8,7 @@ void run_etf_tests(void);
 void run_faces_tests(void);
 void run_board_tests(void);
 void run_panel_tests(void);
+void run_dim_tests(void);
 void run_config_tests(void);
 void run_time_tests(void);
 void run_input_tests(void);

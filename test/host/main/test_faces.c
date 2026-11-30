@@ -54,8 +54,31 @@ static void test_corrupt_builtin_detected(void)
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_CRC, faces_check(&bad, NULL));
 }
 
+static void test_file_names(void)
+{
+    char buf[FACES_NAME_MAX + 20], name[FACES_NAME_MAX + 1];
+    TEST_ASSERT_EQUAL(ESP_OK, faces_file_name("neon-outline", 135, 240, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_STRING("neon-outline_135x240.etf", buf);
+    TEST_ASSERT_TRUE(faces_parse_file_name(buf, 135, 240, name));
+    TEST_ASSERT_EQUAL_STRING("neon-outline", name);
+    TEST_ASSERT_FALSE(faces_parse_file_name(buf, 80, 160, name)); // other panel size
+    TEST_ASSERT_FALSE(faces_parse_file_name("_135x240.etf", 135, 240, name));
+    TEST_ASSERT_FALSE(faces_parse_file_name("a.b_135x240.etf", 135, 240, name));
+    TEST_ASSERT_FALSE(
+        faces_parse_file_name("01234567890123456789012345678901_135x240.etf", 135, 240, name));
+
+    const char *const bad[] = {"",     "../x", "a/b",
+                               "Neon", "a b",  "01234567890123456789012345678901"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, faces_file_name(bad[i], 135, 240, buf, sizeof(buf)));
+    }
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, faces_file_name(NULL, 135, 240, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, faces_file_name("minimal", 135, 240, buf, 8));
+}
+
 void run_faces_tests(void)
 {
+    RUN_TEST(test_file_names);
     RUN_TEST(test_fallback_for_every_display_size);
     RUN_TEST(test_fallback_faces_verify_and_decode);
     RUN_TEST(test_fallback_metadata);

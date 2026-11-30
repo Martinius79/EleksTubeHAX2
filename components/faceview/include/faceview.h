@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Draws clock-face glyphs on the digit displays (decode .etf rows straight to the panels).
+// All functions may be called from any task.
 
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "board.h"
@@ -12,8 +14,17 @@
 extern "C" {
 #endif
 
-/** Open the face for the panel size (for now the embedded fallback; storage faces in P4.8). */
-esp_err_t faceview_init(uint16_t width, uint16_t height);
+/** Start with the embedded fallback face for the panel size; storage faces come from `dir`. */
+esp_err_t faceview_init(uint16_t width, uint16_t height, const char *dir);
+
+/**
+ * Switch to the face `name` (file <dir>/<name>_<W>x<H>.etf; the embedded one needs no file).
+ * If it cannot be opened the fallback is shown and the error returned.
+ */
+esp_err_t faceview_load(const char *name);
+
+/** Call `cb` for every available face of this panel size (embedded one first). */
+void faceview_list(void (*cb)(const char *name, void *ctx), void *ctx);
 
 /** Draw one glyph (Unicode code, e.g. '7' or ETF_CODE_BLANK) on the selected digits. */
 esp_err_t faceview_draw(uint8_t digits, uint32_t code);
@@ -24,8 +35,14 @@ esp_err_t faceview_show(const uint8_t values[BOARD_NUM_DIGITS]);
 /** Force a full redraw with the next faceview_show() (face change, panels powered on). */
 void faceview_invalidate(void);
 
-/** Name of the active face (metadata), "" if none. */
-const char *faceview_face_name(void);
+/** Copy the name of the active face, "" if none. */
+void faceview_face_name(char *out, size_t size);
+
+/** Measure decode and draw times of the digits of the active face, print them (P2.6). */
+esp_err_t faceview_benchmark(void);
+
+/** Bring-up test: a colour per digit, then the digit index per digit (takes a few seconds). */
+esp_err_t faceview_test(void);
 
 #ifdef __cplusplus
 }

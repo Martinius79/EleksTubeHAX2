@@ -2,7 +2,8 @@
 // Serial console (esp_console REPL over UART/USB-CDC): board, settings, time zone, time.
 //
 //   board [list | set <id>]        config [list | get <key> | set <key> <value> | reset [key]]
-//   tz [list [prefix] | set <name>] time [set YYYY-MM-DD HH:MM[:SS]]    heap    reboot
+//   tz [list [prefix] | set <name>] time [set YYYY-MM-DD HH:MM[:SS]]
+//   face [list | set <name> | bench | test]    heap    reboot
 
 #pragma once
 
