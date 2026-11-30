@@ -15,11 +15,12 @@ PARAMS = {
     "dither": True,  # dark gradients without visible bands on RGB565
     "color": (80, 255, 205),
     "unlit": (20, 48, 50),
-    "background": (5, 10, 12),
+    "background": (0, 0, 0),
     "thickness": 11.0,
     "gap": 3.0,
     "skew": 0.0,
     "glow": 0.7,
+    "fade": 0.15,  # how quickly faint glow drops to black
     "grid": 0.35,  # darkening by the control grid
 }
 
@@ -61,7 +62,10 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
     img += every[..., None] * col(parse_color(p["unlit"]))
     img += lit[..., None] * col(color) * 1.2
-    img += glow(lit, s * 0.8, color, p["glow"], core=(140, 255, 220))
+    light = glow(lit, s * 0.8, color, p["glow"], core=(140, 255, 220))
+    # the panels show faint light brightly: let the glow fade to real black
+    peak = light.max(axis=2, keepdims=True)
+    img += light * peak / (peak + p["fade"])
     img *= (1 - p["grid"] * _grid(size, 3.2 * s, 0.6 * s))[..., None]
     img += _filaments(size, s)[..., None] * col((60, 80, 80)) * 0.5
     return to_image(tonemap(img))
