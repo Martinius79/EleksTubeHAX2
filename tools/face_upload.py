@@ -64,7 +64,13 @@ def main(argv: list[str] | None = None) -> int:
     port = serial.Serial()
     port.port, port.baudrate, port.timeout = a.port, 115200, 0.2
     port.dtr = port.rts = False
-    port.open()
+    try:
+        port.open()
+    except serial.SerialException as e:
+        print(f"error: {e}
+Is the port right and no other program (console) using it?",
+              file=sys.stderr)
+        return 1
     try:
         for path in a.files:
             t0 = time.monotonic()
