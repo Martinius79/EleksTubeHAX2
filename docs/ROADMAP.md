@@ -186,7 +186,9 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Phase 8 – New features (from v1 `TO-DO.txt`)
 
 - [ ] **P8.1** – Change face directly with left/right; face selection first in menu.
-- [ ] **P8.2** – Animated full-screen menu across all six displays.
+- [ ] **P8.2** – Graphical menu across all six displays: guided navigation, animated arrow,
+  selection animation. Optional: setting `menu.style` = `text` (P3.8, for purists) or `graphic`.
+  Builds on the pure menu logic of P3.8 (`components/menu`), only the renderer is new.
 - [ ] **P8.3** – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
 - [ ] **P8.4** – Date mode (switchable / timed rotation; small date digits variant).
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
@@ -246,6 +248,16 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-03 – P3.6–P3.8 (software, not yet on the clock) – `main/ui.c` replaces `clock_mode.c`:
+  one UI task owns the displays and switches between clock and menu; button events are queued
+  from the input task. `components/text`: own stroke font (geometry, any size, anti-aliased, no
+  font files) and a screen of two text rows, one character per panel. `components/menu`: pure
+  menu logic with host tests. Menu: FACE, BRIGHT, 24H, LEAD 0, LED, LED BR, COLOR, NIGHT,
+  N FROM, N TO, N BRIG, N LED, HOUR, MINUTE, EXIT; values are saved at once, 30 s without input
+  leaves. BRIGHT and LED BR change the level of the current period (night levels at night), so a
+  change made at night stays for the following nights - this replaces the temporary override
+  idea of P3.7. Hold in the clock opens the menu (was: backlight on/off). The user asked to plan
+  a graphical, animated menu that can be switched off (P8.2).
 - 2026-12-03 – P2.7 done – D-010: own compositor, no LVGL. Size spike (throw-away project, not
   flashed): LVGL 9.6.0, one 135×240 display with a 24-row partial buffer, Montserrat 14/28, label,
   slider, roller: image 423 KB, static DRAM 86 KB (`.bss` 75 KB, of it 64 KB LV_MEM_SIZE). LVGL

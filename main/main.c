@@ -4,7 +4,6 @@
 #include "backlight.h"
 #include "board.h"
 #include "cli.h"
-#include "clock_mode.h"
 #include "config.h"
 #include "display.h"
 #include "esp_app_desc.h"
@@ -19,6 +18,7 @@
 #include "nvs_flash.h"
 #include "storage.h"
 #include "timekeeping.h"
+#include "ui.h"
 
 static const char *TAG = "main";
 
@@ -58,7 +58,7 @@ static void on_input(const input_event_t *ev, void *arg)
 {
     char text[32];
     ESP_LOGI(TAG, "button: %s", input_event_str(ev, text, sizeof(text)));
-    clock_mode_input(ev);
+    ui_input(ev);
 }
 
 /** Verify and fully decode the embedded fallback faces; logs timing as a first benchmark. */
@@ -123,7 +123,7 @@ void app_main(void)
             err = faceview_init(display_width(), display_height(), STORAGE_FACES);
         }
         if (err == ESP_OK) {
-            err = clock_mode_start();
+            err = ui_start();
         }
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "display / clock start failed: %s", esp_err_to_name(err));

@@ -26,5 +26,7 @@ void app_main(void)
     run_rtc_tests();
     run_backlight_tests();
     run_cli_tests();
+    run_text_tests();
+    run_menu_tests();
     exit(UNITY_END());
 }
