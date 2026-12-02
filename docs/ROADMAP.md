@@ -252,8 +252,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   frame times were not measured on the clock. Also prepared for the next hardware run: CPU
   240 MHz on ESP32/S2/S3 (IDF default 160 MHz; C3 stays 160), file source without `fseek` on
   sequential reads plus a 4 KB stdio buffer, and decoding the next 16 rows while the DMA sends
-  the previous ones (`display_area_write_async`). Expected to cut the P2.6 draw times; to be
-  measured with `face bench`.
+  the previous ones (`display_area_write_async`). Measured on the clock (`face bench`, mean draw
+  per digit / six different digits, before -> after): minimal 22 -> 16 ms / 133 -> 99 ms,
+  seg7-white 20 -> 16 / 122 -> 98, neon-outline 30 -> 20 / 178 -> 116, vfd 33 -> 23 / 193 -> 128,
+  in14 37 -> 26 / 216 -> 152, nixie-glow 44 -> 28 / 258 -> 166 (nixie-glow and in14 are larger
+  now: full panel, dithered). About 16 ms is the floor: SPI at 40 MHz needs 13 ms for a full
+  panel, decoding is now hidden behind the transfer except for the photo-like faces. Heap
+  unchanged (266 KB free).
 - 2026-11-30 – P2.8 done (IPSTube Gen1) – PWM dimming confirmed by the user: even on all six panels,
   level 0 looks off, panels stay dark until the first time is drawn. Software dimming works, but
   loses colour gradients at low levels (RGB565); it stays a fallback (`disp.hwdim off`). Night levels
