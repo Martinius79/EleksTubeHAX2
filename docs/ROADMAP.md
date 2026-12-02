@@ -79,7 +79,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P2.5** 🔌 – Draw a test pattern on each digit, then a decoded `.etf` glyph per digit.
 - [x] **P2.6** 🔌 – Benchmark: decode + transfer time per digit and encoding, free heap,
   largest free block. Record in progress log.
-- [ ] **P2.7** 🔌 – Rendering spike: LVGL (6 displays, partial buffers) vs. own compositor.
+- [x] **P2.7** 🔌 – Rendering spike: LVGL (6 displays, partial buffers) vs. own compositor.
   Criteria: RAM on ESP32 without PSRAM, flash size, frame time, effort for text/menu.
   Write result as decision D-010.
 - [x] **P2.8** 🔌 – Display brightness: LEDC PWM on the enable pin (Q1 transistor), panel
@@ -246,6 +246,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-03 – P2.7 done – D-010: own compositor, no LVGL. Size spike (throw-away project, not
+  flashed): LVGL 9.6.0, one 135×240 display with a 24-row partial buffer, Montserrat 14/28, label,
+  slider, roller: image 423 KB, static DRAM 86 KB (`.bss` 75 KB, of it 64 KB LV_MEM_SIZE). LVGL
+  frame times were not measured on the clock. Also prepared for the next hardware run: CPU
+  240 MHz on ESP32/S2/S3 (IDF default 160 MHz; C3 stays 160), file source without `fseek` on
+  sequential reads plus a 4 KB stdio buffer, and decoding the next 16 rows while the DMA sends
+  the previous ones (`display_area_write_async`). Expected to cut the P2.6 draw times; to be
+  measured with `face bench`.
 - 2026-11-30 – P2.8 done (IPSTube Gen1) – PWM dimming confirmed by the user: even on all six panels,
   level 0 looks off, panels stay dark until the first time is drawn. Software dimming works, but
   loses colour gradients at low levels (RGB565); it stays a fallback (`disp.hwdim off`). Night levels

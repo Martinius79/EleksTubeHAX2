@@ -99,8 +99,17 @@ typedef struct {
 /** Source backed by memory (e.g. an embedded face or a memory-mapped partition). */
 void etf_source_from_memory(etf_source_t *src, const void *data, uint32_t size);
 
-/** Source backed by an open FILE (VFS / LittleFS). The file must stay open while in use. */
-esp_err_t etf_source_from_file(etf_source_t *src, FILE *f);
+/** State of a file source (keeps the read position to skip seeks on sequential reads). */
+typedef struct {
+    FILE *f;
+    long pos; // -1: unknown
+} etf_file_t;
+
+/**
+ * Source backed by an open FILE (VFS / LittleFS). `file` and the FILE must stay valid while the
+ * source is in use.
+ */
+esp_err_t etf_source_from_file(etf_source_t *src, etf_file_t *file, FILE *f);
 
 // --- face ------------------------------------------------------------------------------------
 

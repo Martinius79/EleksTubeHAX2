@@ -68,10 +68,11 @@ static void check_fixture(const char *name, outcome_t expected, bool use_file_so
     TEST_ASSERT_NOT_NULL_MESSAGE(data, path);
 
     etf_source_t src;
+    etf_file_t file;
     FILE *f = NULL;
     if (use_file_source) {
         f = fopen(path, "rb");
-        TEST_ASSERT_EQUAL(ESP_OK, etf_source_from_file(&src, f));
+        TEST_ASSERT_EQUAL(ESP_OK, etf_source_from_file(&src, &file, f));
     } else {
         etf_source_from_memory(&src, data, (uint32_t)size);
     }
@@ -231,9 +232,35 @@ static void test_api_misuse(void)
     free(data);
 }
 
+static void test_file_source_reads_in_any_order(void)
+{
+    FILE *f = tmpfile();
+    TEST_ASSERT_NOT_NULL(f);
+    for (int i = 0; i < 1000; i++) {
+        fputc(i & 0xFF, f);
+    }
+    etf_source_t src;
+    etf_file_t file;
+    TEST_ASSERT_EQUAL(ESP_OK, etf_source_from_file(&src, &file, f));
+    TEST_ASSERT_EQUAL_UINT32(1000, src.size);
+    uint8_t b[4];
+    const uint32_t offsets[] = {0, 4, 8, 500, 2, 996, 6}; // sequential, forward, backward, end
+    for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+        TEST_ASSERT_EQUAL(ESP_OK, src.read(src.ctx, offsets[i], b, sizeof(b)));
+        for (int k = 0; k < 4; k++) {
+            TEST_ASSERT_EQUAL_UINT8((offsets[i] + k) & 0xFF, b[k]);
+        }
+    }
+    TEST_ASSERT_EQUAL(ESP_FAIL, src.read(src.ctx, 998, b, sizeof(b))); // past the end
+    TEST_ASSERT_EQUAL(ESP_OK, src.read(src.ctx, 10, b, 1));            // recovers
+    TEST_ASSERT_EQUAL_UINT8(10, b[0]);
+    fclose(f);
+}
+
 void run_etf_tests(void)
 {
     RUN_TEST(test_crc32_matches_zlib);
+    RUN_TEST(test_file_source_reads_in_any_order);
     RUN_TEST(test_fixtures_memory_source);
     RUN_TEST(test_fixtures_file_source);
     RUN_TEST(test_find_meta_and_extra_glyphs);

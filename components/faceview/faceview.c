@@ -25,6 +25,7 @@
 static const char *TAG = "faceview";
 
 #define BATCH_ROWS 16
+#define FILE_BUF   4096 // stdio buffer of the open face (LittleFS reads in big blocks)
 #define PATH_MAX_  96
 
 static struct {
@@ -33,6 +34,7 @@ static struct {
     const char *dir;
     etf_source_t src;
     etf_face_t face;
+    etf_file_t fsrc;
     FILE *file; // NULL: embedded face
     bool open;
     char name[FACES_NAME_MAX + 1];
@@ -94,8 +96,9 @@ static esp_err_t open_file(const char *name)
         return ESP_ERR_NOT_FOUND;
     }
     close_face();
+    setvbuf(f, NULL, _IOFBF, FILE_BUF);
     s.file = f;
-    esp_err_t err = etf_source_from_file(&s.src, f);
+    esp_err_t err = etf_source_from_file(&s.src, &s.fsrc, f);
     if (err == ESP_OK) {
         err = etf_open(&s.face, &s.src);
         s.open = err == ESP_OK;
@@ -152,9 +155,11 @@ static esp_err_t check_file(const char *path)
 {
     FILE *f = fopen(path, "rb");
     ESP_RETURN_ON_FALSE(f, ESP_ERR_NOT_FOUND, TAG, "open");
+    setvbuf(f, NULL, _IOFBF, FILE_BUF);
     etf_source_t src;
+    etf_file_t file;
     etf_face_t face;
-    esp_err_t err = etf_source_from_file(&src, f);
+    esp_err_t err = etf_source_from_file(&src, &file, f);
     if (err == ESP_OK) {
         err = etf_open(&face, &src);
     }
@@ -279,13 +284,18 @@ static const etf_glyph_t *find_glyph(uint32_t code)
     return g ? g : etf_find(&s.face, ETF_CODE_BLANK);
 }
 
-/** Decode a glyph and send it to `digits` (0: decode only, for measurements). */
+/**
+ * Decode a glyph and send it to `digits` (0: decode only, for measurements). Two row buffers:
+ * the next rows are decoded while the DMA still sends the previous ones.
+ */
 static esp_err_t render(const etf_glyph_t *g, uint8_t digits)
 {
     size_t work_size = etf_dec_work_size(g);
+    size_t batch = (size_t)g->w * 2 * BATCH_ROWS;
     void *work = malloc(work_size);
-    uint8_t *rows = heap_caps_malloc((size_t)g->w * 2 * BATCH_ROWS, MALLOC_CAP_DMA);
-    esp_err_t err = (work && rows) ? ESP_OK : ESP_ERR_NO_MEM;
+    uint8_t *rows[2] = {heap_caps_malloc(batch, MALLOC_CAP_DMA),
+                        heap_caps_malloc(batch, MALLOC_CAP_DMA)};
+    esp_err_t err = (work && rows[0] && rows[1]) ? ESP_OK : ESP_ERR_NO_MEM;
     bool area = false;
     etf_dec_t dec;
     if (err == ESP_OK) {
@@ -295,22 +305,25 @@ static esp_err_t render(const etf_glyph_t *g, uint8_t digits)
         err = display_area_begin(digits, g->x, g->y, g->w, g->h);
         area = err == ESP_OK;
     }
-    for (uint16_t y = 0; err == ESP_OK && y < g->h;) {
+    int cur = 0;
+    for (uint16_t y = 0; err == ESP_OK && y < g->h; cur ^= 1) {
         uint16_t n = 0;
         while (err == ESP_OK && n < BATCH_ROWS && y + n < g->h) {
-            err = etf_dec_row(&dec, rows + (size_t)n * g->w * 2);
+            err = etf_dec_row(&dec, rows[cur] + (size_t)n * g->w * 2);
             n++;
         }
         if (err == ESP_OK && digits) {
-            err = display_area_write(rows, (size_t)n * g->w * 2);
+            // waits for the transfer before, so rows[cur ^ 1] is free for the next batch
+            err = display_area_write_async(rows[cur], (size_t)n * g->w * 2);
         }
         y += n;
     }
     if (area) {
-        esp_err_t end = display_area_end();
+        esp_err_t end = display_area_end(); // waits for the last transfer
         err = err == ESP_OK ? end : err;
     }
-    heap_caps_free(rows);
+    heap_caps_free(rows[0]);
+    heap_caps_free(rows[1]);
     free(work);
     return err;
 }

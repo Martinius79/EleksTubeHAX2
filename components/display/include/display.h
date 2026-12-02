@@ -48,7 +48,14 @@ esp_err_t display_area_begin(uint8_t digits, uint16_t x, uint16_t y, uint16_t w,
  */
 esp_err_t display_area_write(uint8_t *data, size_t len);
 
-/** Finish the area and deselect the digits. */
+/**
+ * Like display_area_write(), but returns once the transfer is queued: the caller may prepare the
+ * next pixels meanwhile. `data` must stay untouched until the next display_area_write*() or
+ * display_area_end() returns (both wait for the transfer before).
+ */
+esp_err_t display_area_write_async(uint8_t *data, size_t len);
+
+/** Finish the area (after the last transfer) and deselect the digits. */
 esp_err_t display_area_end(void);
 
 /**

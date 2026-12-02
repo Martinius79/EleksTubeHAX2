@@ -37,6 +37,7 @@ static struct {
     panel_io_t pio;
     bool area_open;
     bool first_write; // next area write carries RAMWR
+    bool pending;     // a pixel transfer is in flight
     bool on, bright_set, allow_hw;
     uint8_t level;
     dim_lut_t lut; // software dimming, level 255 = off
@@ -60,11 +61,23 @@ static void io_delay(void *ctx, uint32_t ms)
     vTaskDelay(pdMS_TO_TICKS(ms ? ms : 1));
 }
 
-/** Send pixel bytes and wait until the transfer is complete (CS must stay until then). */
+/** Wait for the pixel transfer in flight, if any (CS must stay until it is complete). */
+static esp_err_t wait_pixels(void)
+{
+    if (!s.pending) {
+        return ESP_OK;
+    }
+    s.pending = false;
+    return xSemaphoreTake(s.done, pdMS_TO_TICKS(1000)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+}
+
+/** Queue pixel bytes after the previous transfer has finished. */
 static esp_err_t tx_pixels(int cmd, const uint8_t *data, size_t len)
 {
+    ESP_RETURN_ON_ERROR(wait_pixels(), TAG, "previous transfer");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_color(s.io, cmd, data, len), TAG, "tx_color");
-    return xSemaphoreTake(s.done, pdMS_TO_TICKS(1000)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+    s.pending = true;
+    return ESP_OK;
 }
 
 static void panel_reset(int8_t rst)
@@ -256,7 +269,7 @@ static esp_err_t area_write_raw(const uint8_t *data, size_t len)
     return tx_pixels(cmd, data, len);
 }
 
-esp_err_t display_area_write(uint8_t *data, size_t len)
+esp_err_t display_area_write_async(uint8_t *data, size_t len)
 {
     ESP_RETURN_ON_FALSE(data, ESP_ERR_INVALID_ARG, TAG, "data");
     if (s.lut.level != 255) {
@@ -265,11 +278,19 @@ esp_err_t display_area_write(uint8_t *data, size_t len)
     return area_write_raw(data, len);
 }
 
+esp_err_t display_area_write(uint8_t *data, size_t len)
+{
+    esp_err_t err = display_area_write_async(data, len);
+    return err == ESP_OK ? wait_pixels() : err;
+}
+
 esp_err_t display_area_end(void)
 {
     ESP_RETURN_ON_FALSE(s.area_open, ESP_ERR_INVALID_STATE, TAG, "no area");
+    esp_err_t err = wait_pixels();
     s.area_open = false;
-    return cs_select(NO_DIGITS);
+    esp_err_t desel = cs_select(NO_DIGITS);
+    return err == ESP_OK ? desel : err;
 }
 
 esp_err_t display_fill(uint8_t digits, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
