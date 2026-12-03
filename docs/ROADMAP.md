@@ -65,6 +65,11 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   Generated images are CC0-1.0 (D-019).
   Later styles: "Matrix" digits (green glyph-rain look, digits built from falling characters).
   New reference photos of the user's IN-14 clock (LEDs off) after 2026-12-08 → refine `in14`.
+  Rework the `neon` "classic" shapes: they reuse the `minimal` skeletons with a thin glow, so
+  `neon-blue` / `neon-pink` look like coloured `minimal` faces on the panels (user test
+  2026-12-04; removed from the clock). Wanted: own curved tube shapes, thicker tube with a bright
+  core and a strong halo, electrodes at the tube ends, mounting clips, dark blockout where the
+  tube passes behind itself. Until then only `neon-outline` is shipped as neon face.
 
 ## Phase 2 – Board abstraction & display 🔌
 
