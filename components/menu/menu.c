@@ -387,6 +387,11 @@ bool menu_edit_span(const menu_t *m, size_t *start, size_t *len)
     return true;
 }
 
+int menu_time_field(const menu_t *m)
+{
+    return m->editing && cur(m)->kind == MENU_TIME ? m->field : -1;
+}
+
 bool menu_choosing_face(const menu_t *m)
 {
     return m->editing && cur(m)->kind == MENU_FACE;

@@ -25,6 +25,12 @@ const cfg_item_t cfg_items[] = {
     {"led.bright",   CFG_TYPE_INT,  128,       0,   255,       NULL,            0,  "Backlight brightness"},
     {"led.color",    CFG_TYPE_INT,  0xFF6000,  0,   0xFFFFFF,  NULL,            0,  "Backlight colour 0xRRGGBB"},
     {"menu.style",   CFG_TYPE_INT,  1,         0,   1,         NULL,            0,  "On-device menu: 0 text strip, 1 tiles"},
+    {"menu.color",   CFG_TYPE_INT,  0xFFA030,  0,   0xFFFFFF,  NULL,            0,  "Menu text colour 0xRRGGBB (also the face name)"},
+    {"menu.dim",     CFG_TYPE_INT,  0xD08830,  0,   0xFFFFFF,  NULL,            0,  "Menu secondary text: hints, other entries"},
+    {"menu.edit",    CFG_TYPE_INT,  0xFFFFFF,  0,   0xFFFFFF,  NULL,            0,  "Menu colour of the value being changed"},
+    {"menu.blink",   CFG_TYPE_INT,  500,       0,   2000,      NULL,            0,  "Blink period of the field being changed, ms (0: no blinking)"},
+    {"menu.timeout", CFG_TYPE_INT,  30,        5,   600,       NULL,            0,  "Leave the menu after this many seconds without input"},
+    {"clock.namems", CFG_TYPE_INT,  2500,      0,   10000,     NULL,            0,  "Show the face name this long after a face change, ms (0: off)"},
 };
 // clang-format on
 

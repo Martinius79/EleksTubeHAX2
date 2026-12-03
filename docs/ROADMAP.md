@@ -264,6 +264,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   Clock: click = next face with name, double click = backlight on/off (12/24 h and leading zero
   moved into the menu). `menu.style` 0 = text strip (scrolling), 1 = tiles. Host tests: 90.
   Also covers P8.1 (face first in the menu, left/right change the face) once verified.
+  Hardware test (IPSTube): tiles readable, hold bar and instant clicks fine, face preview works.
+  Feedback and fixes: hints too dark (secondary colour brighter); a time was squeezed into one
+  tile and wrapped, the field being set was unclear -> own time view across all panels (HH MM
+  on four panels, active field blinks with a bar under it, field name and hint beside); face
+  name white from the menu but amber from the clock -> one colour. Text prefers fewer lines and
+  never splits words unless nothing fits. New power-user settings (console now, REST later):
+  `menu.color`, `menu.dim`, `menu.edit` (0xRRGGBB), `menu.blink` (ms, 0 = off), `menu.timeout`
+  (s), `clock.namems` (ms, 0 = no name after a face change).
 
 - 2026-12-03 – P3.6–P3.8 (software, not yet on the clock) – `main/ui.c` replaces `clock_mode.c`:
   one UI task owns the displays and switches between clock and menu; button events are queued

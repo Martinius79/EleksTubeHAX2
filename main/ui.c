@@ -39,20 +39,12 @@
 static const char *TAG = "ui";
 
 #define TICK_MS         50
-#define MENU_TIMEOUT_MS 30000
-#define NAME_SHOW_MS    2500 // face name after a face change in the clock
 #define MARQUEE_STEP_MS 300
 #define HOLD_SHOW_MS    150 // a press shows the hold progress after this time
 #define MAX_FACES       48
 
 #define STYLE_STRIP 0
 #define STYLE_TILES 1
-
-// RGB565 colours
-#define AMBER      0xFD06
-#define AMBER_DIM  0x8200
-#define AMBER_DARK 0x4100
-#define WHITE      0xFFFF
 
 typedef enum {
     MODE_CLOCK,
@@ -65,6 +57,7 @@ typedef enum {
     VIEW_CLOCK,
     VIEW_PREVIEW,
     VIEW_MENU,
+    VIEW_TIME,
 } ui_view_t;
 
 static struct {
@@ -81,6 +74,9 @@ static struct {
     int last_led_mode;
     char faces[MAX_FACES][CFG_STR_MAX];
     size_t face_count;
+    struct {
+        uint16_t text, dim, dark, edit; // RGB565, from the menu.* settings
+    } col;
     // what the preview shows on its four face panels
     bool preview_valid;
     uint8_t preview_digits[4];
@@ -109,6 +105,32 @@ static void local_now(struct tm *t)
 {
     time_t now = time(NULL);
     localtime_r(&now, t);
+}
+
+static uint16_t rgb565(int32_t rgb)
+{
+    return (uint16_t)(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
+}
+
+/** Menu colours from the settings (they may be changed at any time). */
+static void load_colors(void)
+{
+    int32_t text = cfg_int("menu.color", 0xFFA030), dim = cfg_int("menu.dim", 0xD08830);
+    s.col.text = rgb565(text);
+    s.col.dim = rgb565(dim);
+    s.col.dark = rgb565((dim >> 1) & 0x7F7F7F); // half of the secondary colour
+    s.col.edit = rgb565(cfg_int("menu.edit", 0xFFFFFF));
+}
+
+/** Blink phase of the field being changed: on for 70 % of the period, right after an input. */
+static bool blink_on(void)
+{
+    int period = cfg_int("menu.blink", 500);
+    if (period <= 0) {
+        return true;
+    }
+    int64_t since = (esp_timer_get_time() - s.last_input_us) / 1000;
+    return since % period < period * 7 / 10;
 }
 
 static void invalidate_all(void)
@@ -367,22 +389,52 @@ static int block_h(int n, uint16_t h)
     return n ? (n - 1) * h * 13 / 10 + h : 0;
 }
 
+/** Length of the longest word (words end at spaces and after '-'). */
+static int longest_word(const char *text)
+{
+    int best = 0, len = 0;
+    for (const char *p = text;; p++) {
+        if (*p && *p != ' ') {
+            len++;
+        }
+        if (!*p || *p == ' ' || *p == '-') {
+            best = len > best ? len : best;
+            len = 0;
+        }
+        if (!*p) {
+            return best;
+        }
+    }
+}
+
 /**
- * Largest character height (hmax down to hmin) at which `text` fits in width x max_height with
- * at most `max_lines` lines. Fills `lines` / *count for that height.
+ * Character height for `text` in width x max_height, at most `max_lines` lines. Fewer lines win
+ * as long as the characters stay above 60 % of hmax, and words are only split if nothing else
+ * fits at hmin. Fills `lines` / *count for the chosen height.
  */
 static uint16_t fit(const char *text, uint16_t width, int max_height, uint16_t hmax, uint16_t hmin,
                     int max_lines, char lines[][TEXT_LINE_MAX + 1], int *count)
 {
-    for (uint16_t h = hmax;; h -= 2) {
-        int cols = 1 + (width - text_cell_w(h)) / text_advance(h);
-        char probe[4][TEXT_LINE_MAX + 1];
-        int n = text_wrap(text, cols, probe, 4);
-        if ((n <= max_lines && block_h(n, h) <= max_height) || h <= hmin + 1) {
-            *count = text_wrap(text, cols, lines, max_lines);
-            return h;
+    int word = longest_word(text);
+    for (int allowed = 1; allowed <= max_lines; allowed++) {
+        uint16_t floor = allowed < max_lines ? hmax * 6 / 10 : hmin;
+        floor = floor < hmin ? hmin : floor;
+        for (uint16_t h = hmax; h >= floor && h >= 2; h -= 2) {
+            int cols = 1 + (width - text_cell_w(h)) / text_advance(h);
+            if (cols < word) {
+                continue; // would split a word
+            }
+            char probe[4][TEXT_LINE_MAX + 1];
+            int n = text_wrap(text, cols, probe, 4);
+            if (n <= allowed && block_h(n, h) <= max_height) {
+                *count = text_wrap(text, cols, lines, max_lines);
+                return h;
+            }
         }
     }
+    int cols = 1 + (width - text_cell_w(hmin)) / text_advance(hmin); // last resort
+    *count = text_wrap(text, cols, lines, max_lines);
+    return hmin;
 }
 
 static void lines_centred(text_scene_t *sc, uint16_t w, int y, uint16_t h, uint16_t color,
@@ -426,7 +478,7 @@ static void progress_bar(text_scene_t *sc, uint16_t w, uint16_t h, int progress)
 {
     if (progress >= 0) {
         int bw = (w - 20) * progress / 1000;
-        text_scene_rect(sc, 10, h - 16, (uint16_t)(bw > 0 ? bw : 1), 6, WHITE);
+        text_scene_rect(sc, 10, h - 16, (uint16_t)(bw > 0 ? bw : 1), 6, s.col.edit);
     }
 }
 
@@ -455,12 +507,12 @@ static void tile_entry(text_scene_t *sc, size_t i, bool selected, int progress)
     bool editing = selected && m->editing;
     text_scene_clear(sc, 0x0000);
     if (selected) {
-        text_scene_frame(sc, 2, 2, w - 4, h - 4, 3, editing ? WHITE : AMBER);
+        text_scene_frame(sc, 2, 2, w - 4, h - 4, 3, editing ? s.col.edit : s.col.text);
     }
     char lines[3][TEXT_LINE_MAX + 1];
     int n;
     uint16_t lh = fit(menu_label(m, i), w - 20, 92, 28, 14, 3, lines, &n);
-    lines_centred(sc, w, TILE_LABEL_Y, lh, selected && !editing ? AMBER : AMBER_DIM, lines, n);
+    lines_centred(sc, w, TILE_LABEL_Y, lh, selected && !editing ? s.col.text : s.col.dim, lines, n);
     int top = TILE_LABEL_Y + block_h(n, lh) + 12;
 
     char value[MENU_VALUE];
@@ -469,15 +521,19 @@ static void tile_entry(text_scene_t *sc, size_t i, bool selected, int progress)
     int vy = top + (TILE_VALUE_END - top - block_h(n, vh)) / 2;
     size_t start, len;
     if (editing && n == 1 && menu_edit_span(m, &start, &len)) {
-        line_with_span(sc, w, vy, vh, lines[0], start, len, AMBER_DIM, WHITE);
+        line_with_span(sc, w, vy, vh, lines[0], start, len, s.col.dim, s.col.edit);
     } else {
-        lines_centred(sc, w, vy, vh, editing ? WHITE : selected ? AMBER : AMBER_DIM, lines, n);
+        lines_centred(sc, w, vy, vh,
+                      editing    ? s.col.edit
+                      : selected ? s.col.text
+                                 : s.col.dim,
+                      lines, n);
     }
     if (selected) {
         char h1[MENU_HINT], h2[MENU_HINT];
         menu_hint(m, s.one_button, h1, h2);
-        text_scene_text_centred(sc, w, TILE_HINT_Y, 14, AMBER_DIM, h1);
-        text_scene_text_centred(sc, w, TILE_HINT_Y + 20, 14, AMBER_DIM, h2);
+        text_scene_text_centred(sc, w, TILE_HINT_Y, 14, s.col.dim, h1);
+        text_scene_text_centred(sc, w, TILE_HINT_Y + 20, 14, s.col.dim, h2);
         progress_bar(sc, w, h, progress);
     }
 }
@@ -489,8 +545,8 @@ static void tile_title(text_scene_t *sc)
     char lines[3][TEXT_LINE_MAX + 1];
     int n;
     uint16_t th = fit(menu_title(&s.menu), w - 20, 100, 30, 14, 3, lines, &n);
-    lines_centred(sc, w, 60, th, AMBER, lines, n);
-    text_scene_rect(sc, 20, 60 + block_h(n, th) + 14, w - 40, 3, AMBER_DARK);
+    lines_centred(sc, w, 60, th, s.col.text, lines, n);
+    text_scene_rect(sc, 20, 60 + block_h(n, th) + 14, w - 40, 3, s.col.dark);
 }
 
 static void draw_tiles(void)
@@ -544,11 +600,11 @@ static void draw_strip(void)
         text_scene_t sc;
         text_scene_clear(&sc, 0x0000);
         char c[2] = {top[col], 0};
-        text_scene_text(&sc, cx, STRIP_TOP, STRIP_H, m->editing ? AMBER_DIM : AMBER, c);
-        uint16_t vc = m->editing ? WHITE : AMBER_DIM;
+        text_scene_text(&sc, cx, STRIP_TOP, STRIP_H, m->editing ? s.col.dim : s.col.text, c);
+        uint16_t vc = m->editing ? s.col.edit : s.col.dim;
         if (span) {
             int k = col - pad;
-            vc = k >= (int)start && k < (int)(start + len) ? WHITE : AMBER_DIM;
+            vc = k >= (int)start && k < (int)(start + len) ? s.col.edit : s.col.dim;
         }
         c[0] = bottom[col];
         text_scene_text(&sc, cx, STRIP_BOTTOM, STRIP_H, vc, c);
@@ -556,11 +612,62 @@ static void draw_strip(void)
             int fill = (int)w * (progress * TEXT_PANELS - col * 1000) / 1000;
             fill = fill < 0 ? 0 : fill > w ? w : fill;
             if (fill) {
-                text_scene_rect(&sc, 0, h - 8, (uint16_t)fill, 5, WHITE);
+                text_scene_rect(&sc, 0, h - 8, (uint16_t)fill, 5, s.col.edit);
             }
         }
         show(col, &sc);
     }
+}
+
+// --- time editor: HH MM on four panels, the field being changed blinks ---------------------
+
+#define TIME_DIGIT_H 132
+#define TIME_DIGIT_Y 40
+
+static void draw_time_editor(int field)
+{
+    const menu_t *m = &s.menu;
+    uint16_t w = display_width(), h = display_height();
+    char value[MENU_VALUE];
+    menu_value(m, menu_selected(m), value); // "HH:MM"
+    const char digits[4] = {value[0], value[1], value[3], value[4]};
+    bool on = blink_on();
+    int cx = (w - text_cell_w(TIME_DIGIT_H)) / 2;
+    for (int col = 0; col < 4; col++) {
+        bool active = field == 0 ? col < 2 : col == field + 1;
+        text_scene_t sc;
+        text_scene_clear(&sc, 0x0000);
+        char c[2] = {digits[col], 0};
+        uint16_t color = active ? (on ? s.col.edit : s.col.dim) : s.col.dim;
+        text_scene_text(&sc, cx, TIME_DIGIT_Y, TIME_DIGIT_H, color, c);
+        if (active) { // a bar under the field, steady while the digit blinks
+            text_scene_rect(&sc, 16, TIME_DIGIT_Y + TIME_DIGIT_H + 18, w - 32, 6, s.col.edit);
+        }
+        if (col == 1) { // the colon between hours and minutes, at the panel edge
+            text_scene_rect(&sc, w - 8, TIME_DIGIT_Y + 38, 6, 6, s.col.dim);
+            text_scene_rect(&sc, w - 8, TIME_DIGIT_Y + TIME_DIGIT_H - 44, 6, 6, s.col.dim);
+        }
+        show(col, &sc);
+    }
+
+    static const char *const FIELD[] = {"Hours", "Tens of minutes", "Minutes"};
+    text_scene_t sc;
+    text_scene_clear(&sc, 0x0000);
+    char lines[3][TEXT_LINE_MAX + 1];
+    int n;
+    uint16_t lh = fit(menu_label(m, menu_selected(m)), w - 20, 80, 26, 14, 2, lines, &n);
+    lines_centred(&sc, w, 40, lh, s.col.text, lines, n);
+    uint16_t fh = fit(FIELD[field], w - 20, 70, 22, 14, 2, lines, &n);
+    lines_centred(&sc, w, 140, fh, s.col.edit, lines, n);
+    show(4, &sc);
+
+    text_scene_clear(&sc, 0x0000);
+    char h1[MENU_HINT], h2[MENU_HINT];
+    menu_hint(m, s.one_button, h1, h2);
+    text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
+    text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
+    progress_bar(&sc, w, h, hold_progress());
+    show(5, &sc);
 }
 
 // --- face preview: hours and minutes in the face, name and hint beside ----------------------
@@ -591,11 +698,11 @@ static void draw_preview(bool in_menu)
     text_scene_clear(&sc, 0x0000);
     char line[TEXT_LINE_MAX + 1];
     snprintf(line, sizeof(line), "%u / %u", (unsigned)face_position(), (unsigned)s.face_count);
-    text_scene_text_centred(&sc, w, 30, 16, AMBER_DIM, line);
+    text_scene_text_centred(&sc, w, 30, 16, s.col.dim, line);
     char lines[3][TEXT_LINE_MAX + 1];
     int n;
     uint16_t vh = fit(s.face, w - 16, 150, 36, 14, 3, lines, &n);
-    lines_centred(&sc, w, 130 - block_h(n, vh) / 2, vh, in_menu ? WHITE : AMBER, lines, n);
+    lines_centred(&sc, w, 130 - block_h(n, vh) / 2, vh, s.col.text, lines, n);
     show(4, &sc);
 
     text_scene_clear(&sc, 0x0000);
@@ -606,8 +713,8 @@ static void draw_preview(bool in_menu)
         strlcpy(h1, s.one_button ? "CLICK: NEXT" : "< > FACE", sizeof(h1));
         strlcpy(h2, s.one_button ? "HOLD: MENU" : "MODE: MENU", sizeof(h2));
     }
-    text_scene_text_centred(&sc, w, 100, 14, AMBER_DIM, h1);
-    text_scene_text_centred(&sc, w, 124, 14, AMBER_DIM, h2);
+    text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
+    text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
     progress_bar(&sc, w, h, in_menu ? hold_progress() : -1);
     show(5, &sc);
 }
@@ -649,7 +756,9 @@ static void next_face(int dir)
     size_t i = pos ? (pos - 1 + s.face_count + (size_t)dir) % s.face_count : 0;
     cfg_set_str("clock.face", s.faces[i]);
     ESP_LOGI(TAG, "face %s", s.faces[i]);
-    s.mode = MODE_NAME;
+    if (cfg_int("clock.namems", 2500) > 0) {
+        s.mode = MODE_NAME;
+    }
 }
 
 static void toggle_backlight(void)
@@ -701,9 +810,13 @@ static void handle(const input_event_t *ev)
 
 static void draw(bool new_second)
 {
+    load_colors();
     if (s.mode == MODE_MENU && menu_choosing_face(&s.menu)) {
         set_view(VIEW_PREVIEW);
         draw_preview(true);
+    } else if (s.mode == MODE_MENU && menu_time_field(&s.menu) >= 0) {
+        set_view(VIEW_TIME);
+        draw_time_editor(menu_time_field(&s.menu));
     } else if (s.mode == MODE_MENU) {
         int style = cfg_int("menu.style", STYLE_TILES);
         if (style != s.style) {
@@ -748,10 +861,10 @@ static void ui_task(void *unused)
             }
         }
         int64_t idle_ms = (esp_timer_get_time() - s.last_input_us) / 1000;
-        if (s.mode == MODE_MENU && idle_ms > MENU_TIMEOUT_MS) {
+        if (s.mode == MODE_MENU && idle_ms > cfg_int("menu.timeout", 30) * 1000LL) {
             menu_cancel(&s.menu); // an unfinished change is undone
             enter_clock();
-        } else if (s.mode == MODE_NAME && idle_ms > NAME_SHOW_MS) {
+        } else if (s.mode == MODE_NAME && idle_ms > cfg_int("clock.namems", 2500)) {
             enter_clock();
         }
         time_t now = time(NULL);

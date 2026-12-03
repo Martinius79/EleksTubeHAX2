@@ -248,7 +248,9 @@ static void test_time_is_edited_field_by_field(void)
     setup();
     go_to(3);
     expect_value(3, "22:00");
+    TEST_ASSERT_EQUAL(-1, menu_time_field(&m));
     act(MENU_ACT_OK);
+    TEST_ASSERT_EQUAL(0, menu_time_field(&m));
     size_t start, len;
     TEST_ASSERT_TRUE(menu_edit_span(&m, &start, &len));
     TEST_ASSERT_EQUAL(0, start);
@@ -263,6 +265,7 @@ static void test_time_is_edited_field_by_field(void)
     act(MENU_ACT_PREV); // tens of minutes wrap: 0 -> 5
     act(MENU_ACT_OK);
     TEST_ASSERT_EQUAL(4, (menu_edit_span(&m, &start, &len), start));
+    TEST_ASSERT_EQUAL(2, menu_time_field(&m));
     act(MENU_ACT_NEXT);
     expect_value(3, "00:51");
     TEST_ASSERT_EQUAL(22 * 60, get("night.start")); // nothing is set before the last OK

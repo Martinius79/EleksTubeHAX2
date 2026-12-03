@@ -132,6 +132,9 @@ void menu_value(const menu_t *m, size_t i, char out[MENU_VALUE]);
  */
 bool menu_edit_span(const menu_t *m, size_t *start, size_t *len);
 
+/** Field of a time being edited: 0 hours, 1 tens of minutes, 2 minutes; -1 if none. */
+int menu_time_field(const menu_t *m);
+
 /** True while a clock face is being chosen (renderers show the face itself). */
 bool menu_choosing_face(const menu_t *m);
 
