@@ -24,6 +24,7 @@ const cfg_item_t cfg_items[] = {
     {"led.mode",     CFG_TYPE_INT,  1,         0,   4,         NULL,            0,  "Backlight: 0 off, 1 constant, 2 rainbow, 3 pulse, 4 breath"},
     {"led.bright",   CFG_TYPE_INT,  128,       0,   255,       NULL,            0,  "Backlight brightness"},
     {"led.color",    CFG_TYPE_INT,  0xFF6000,  0,   0xFFFFFF,  NULL,            0,  "Backlight colour 0xRRGGBB"},
+    {"menu.style",   CFG_TYPE_INT,  1,         0,   1,         NULL,            0,  "On-device menu: 0 text strip, 1 tiles"},
 };
 // clang-format on
 

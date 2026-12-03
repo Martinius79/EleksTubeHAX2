@@ -19,6 +19,8 @@ static struct {
     input_gesture_t gestures[INPUT_BTN_COUNT];
     input_handler_t handler;
     void *arg;
+    volatile uint8_t max_clicks; // requested by input_set_max_clicks(), 0 = no change
+    volatile uint32_t held_ms[INPUT_BTN_COUNT];
 } s;
 
 static void input_task(void *unused)
@@ -27,12 +29,17 @@ static void input_task(void *unused)
     char text[32];
     for (;;) {
         uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+        uint8_t max_clicks = s.max_clicks;
         for (int b = 0; b < INPUT_BTN_COUNT; b++) {
             if (s.pins[b] == BOARD_PIN_NONE) {
                 continue;
             }
+            if (max_clicks && s.gestures[b].state == G_IDLE) {
+                input_gesture_set_max_clicks(&s.gestures[b], max_clicks);
+            }
             bool pressed = gpio_get_level(s.pins[b]) == 0;
             int n = input_gesture_update(&s.gestures[b], pressed, now, ev, 4);
+            s.held_ms[b] = input_gesture_held_ms(&s.gestures[b], now);
             for (int i = 0; i < n; i++) {
                 ESP_LOGD(TAG, "%s", input_event_str(&ev[i], text, sizeof(text)));
                 s.handler(&ev[i], s.arg);
@@ -40,6 +47,16 @@ static void input_task(void *unused)
         }
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));
     }
+}
+
+void input_set_max_clicks(uint8_t max_clicks)
+{
+    s.max_clicks = max_clicks; // applied by the input task to every idle gesture
+}
+
+uint32_t input_held_ms(input_button_t button)
+{
+    return button < INPUT_BTN_COUNT ? s.held_ms[button] : 0;
 }
 
 esp_err_t input_start(const board_profile_t *board, const input_timing_t *timing,

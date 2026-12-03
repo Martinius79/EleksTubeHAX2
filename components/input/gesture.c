@@ -91,6 +91,17 @@ int input_gesture_update(input_gesture_t *g, bool pressed, uint32_t now, input_e
     return n;
 }
 
+void input_gesture_set_max_clicks(input_gesture_t *g, uint8_t max_clicks)
+{
+    g->timing.max_clicks = max_clicks ? max_clicks : 1;
+}
+
+uint32_t input_gesture_held_ms(const input_gesture_t *g, uint32_t now)
+{
+    bool down = g->state == G_PRESSED || g->state == G_HOLDING;
+    return down ? now - g->down_at : 0;
+}
+
 const char *input_event_str(const input_event_t *ev, char *buf, unsigned size)
 {
     static const char *const BTN[] = {"LEFT", "MODE", "RIGHT", "POWER"};

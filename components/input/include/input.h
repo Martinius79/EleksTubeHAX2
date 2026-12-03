@@ -78,6 +78,12 @@ void input_gesture_init(input_gesture_t *g, input_button_t button, const input_t
 int input_gesture_update(input_gesture_t *g, bool pressed, uint32_t now_ms, input_event_t *out,
                          int max);
 
+/** Change the highest click count at runtime (1: a click is reported at once on release). */
+void input_gesture_set_max_clicks(input_gesture_t *g, uint8_t max_clicks);
+
+/** How long the button has been held in the current press at now_ms, 0 if it is not pressed. */
+uint32_t input_gesture_held_ms(const input_gesture_t *g, uint32_t now_ms);
+
 /** Short text for an event, e.g. "MODE click x2", "MODE hold x1" (for logs and tests). */
 const char *input_event_str(const input_event_t *ev, char *buf, unsigned size);
 
@@ -88,6 +94,12 @@ typedef void (*input_handler_t)(const input_event_t *ev, void *arg);
 /** Poll the board's buttons (active low) every 5 ms and call `handler` from the input task. */
 esp_err_t input_start(const board_profile_t *board, const input_timing_t *timing,
                       input_handler_t handler, void *arg);
+
+/** Set the highest click count of all buttons (takes effect between gestures). */
+void input_set_max_clicks(uint8_t max_clicks);
+
+/** How long `button` has been held in the current press, 0 if it is not pressed. */
+uint32_t input_held_ms(input_button_t button);
 
 #ifdef __cplusplus
 }

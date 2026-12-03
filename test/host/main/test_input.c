@@ -131,8 +131,32 @@ static void test_custom_timing(void)
                              play(s, 11, 0, &t));
 }
 
+static void test_one_click_mode_and_held_time(void)
+{
+    input_gesture_t g;
+    input_gesture_init(&g, INPUT_BTN_MODE, NULL);
+    input_gesture_set_max_clicks(&g, 1);
+    input_event_t ev[4];
+    uint32_t now = 0;
+    int n = 0;
+    for (; now < 100; now += STEP_MS) { // press for 100 ms
+        n += input_gesture_update(&g, true, now, ev, 4);
+    }
+    TEST_ASSERT_EQUAL(0, n);
+    TEST_ASSERT_UINT32_WITHIN(10, 75, input_gesture_held_ms(&g, now)); // minus the debounce
+    for (; now < 140; now += STEP_MS) {
+        n += input_gesture_update(&g, false, now, ev, 4);
+    }
+    TEST_ASSERT_EQUAL(1, n); // reported on release, no waiting for a second click
+    TEST_ASSERT_EQUAL(INPUT_EV_CLICK, ev[0].type);
+    TEST_ASSERT_EQUAL(0, input_gesture_held_ms(&g, now));
+    input_gesture_set_max_clicks(&g, 0); // 0 is treated as 1
+    TEST_ASSERT_EQUAL(1, g.timing.max_clicks);
+}
+
 void run_input_tests(void)
 {
+    RUN_TEST(test_one_click_mode_and_held_time);
     RUN_TEST(test_single_click_after_gap);
     RUN_TEST(test_double_click);
     RUN_TEST(test_triple_click_is_reported_immediately);

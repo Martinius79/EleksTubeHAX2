@@ -10,17 +10,22 @@
 
 static cfg_mem_store_t store;
 static cfg_backend_t backend;
-static int32_t fake_hour;
+static int32_t fake_clock;
 
-static int32_t get_hour(void *ctx)
+static int32_t get_clock(void *ctx)
 {
-    return fake_hour;
+    return fake_clock;
 }
 
-static esp_err_t set_hour(void *ctx, int32_t v)
+static esp_err_t set_clock(void *ctx, int32_t v)
 {
-    fake_hour = v;
+    fake_clock = v;
     return ESP_OK;
+}
+
+static void info(void *ctx, char *out, size_t size)
+{
+    strlcpy(out, "v1.2", size);
 }
 
 static const char *const FACES[] = {"minimal", "nixie-glow", "neon-outline"};
@@ -30,36 +35,29 @@ static const char *face_at(void *ctx, size_t i)
     return i < 3 ? FACES[i] : NULL;
 }
 
-static const char *const LED_NAMES[] = {"OFF", "ON", "RAINBW"};
+static const char *const LED_NAMES[] = {"Off", "On", "Rainbow"};
 
-static const menu_item_t ITEMS[] = {
-    {.label = "FACE", .kind = MENU_FACE},
-    {.label = "BRIGHT",
+static const menu_item_t LIGHT[] = {
+    {.label = "Effect", .kind = MENU_CHOICE, .key = "led.mode", .names = LED_NAMES, .count = 3},
+    {.label = "Brightness",
      .kind = MENU_INT,
-     .key = "disp.bright",
+     .percent = true,
+     .key = "led.bright",
      .min = 0,
-     .max = 255,
-     .step = 5,
-     .fast = 25},
-    {.label = "24H", .kind = MENU_BOOL, .key = "clock.24h"},
-    {.label = "LED", .kind = MENU_CHOICE, .key = "led.mode", .names = LED_NAMES, .count = 3},
-    {.label = "N FROM",
-     .kind = MENU_TIME,
-     .key = "night.start",
-     .min = 0,
-     .max = 1439,
-     .step = 15,
-     .fast = 60,
-     .wrap = true},
-    {.label = "HOUR",
-     .kind = MENU_INT,
-     .min = 0,
-     .max = 23,
-     .wrap = true,
-     .get = get_hour,
-     .set = set_hour},
-    {.label = "EXIT", .kind = MENU_EXIT},
+     .max = 100,
+     .step = 10},
 };
+
+static const menu_item_t ROOT[] = {
+    {.label = "Clock face", .kind = MENU_FACE},
+    {.label = "Light", .kind = MENU_SUB, .sub = LIGHT, .count = 2},
+    {.label = "24 hours", .kind = MENU_BOOL, .key = "clock.24h"},
+    {.label = "Starts", .kind = MENU_TIME, .key = "night.start"},
+    {.label = "Set time", .kind = MENU_TIME, .get = get_clock, .set = set_clock},
+    {.label = "Version", .kind = MENU_INFO, .info = info},
+};
+
+#define ROOT_EXIT 6
 
 static menu_t m;
 
@@ -70,28 +68,35 @@ static void setup(void)
     cfg_backend_mem(&backend, &store);
     TEST_ASSERT_EQUAL(ESP_OK, cfg_init(&backend, NULL, 0, 0));
     menu_env_t env = {.face_at = face_at};
-    menu_init(&m, ITEMS, sizeof(ITEMS) / sizeof(ITEMS[0]), &env);
-    fake_hour = 7;
+    menu_init(&m, ROOT, sizeof(ROOT) / sizeof(ROOT[0]), &env);
+    fake_clock = 7 * 60 + 5;
 }
 
-static menu_result_t click(int n)
+static menu_result_t act(menu_action_t a)
 {
-    input_event_t ev = {.button = INPUT_BTN_MODE, .type = INPUT_EV_CLICK, .clicks = (uint8_t)n};
-    return menu_event(&m, &ev);
+    return menu_event(&m, a);
 }
 
-static menu_result_t hold(int n, input_event_type_t type)
+static void go_to(size_t index)
 {
-    input_event_t ev = {.button = INPUT_BTN_MODE, .type = type, .clicks = (uint8_t)n};
-    return menu_event(&m, &ev);
+    while (menu_selected(&m) != index) {
+        act(MENU_ACT_NEXT);
+    }
 }
 
-static void expect_text(const char *label, const char *value)
+static void expect_value(size_t i, const char *want)
 {
-    char l[MENU_TEXT + 1], v[MENU_TEXT + 1];
-    menu_text(&m, l, v);
-    TEST_ASSERT_EQUAL_STRING(label, l);
-    TEST_ASSERT_EQUAL_STRING(value, v);
+    char v[MENU_VALUE];
+    menu_value(&m, i, v);
+    TEST_ASSERT_EQUAL_STRING(want, v);
+}
+
+static void expect_hint(bool one, const char *l1, const char *l2)
+{
+    char a[MENU_HINT], b[MENU_HINT];
+    menu_hint(&m, one, a, b);
+    TEST_ASSERT_EQUAL_STRING(l1, a);
+    TEST_ASSERT_EQUAL_STRING(l2, b);
 }
 
 static int32_t get(const char *key)
@@ -101,108 +106,207 @@ static int32_t get(const char *key)
     return v;
 }
 
-static void go_to(size_t index)
+static void test_buttons_to_actions(void)
 {
-    while (m.index != index) {
-        click(1);
-    }
+    input_event_t ev = {.button = INPUT_BTN_MODE, .type = INPUT_EV_CLICK, .clicks = 1};
+    TEST_ASSERT_EQUAL(MENU_ACT_NEXT, menu_action(&ev, true));
+    TEST_ASSERT_EQUAL(MENU_ACT_OK, menu_action(&ev, false));
+    ev.type = INPUT_EV_HOLD;
+    TEST_ASSERT_EQUAL(MENU_ACT_OK, menu_action(&ev, true));
+    ev.type = INPUT_EV_HOLD_REPEAT; // a held button does not run through the list
+    TEST_ASSERT_EQUAL(MENU_ACT_NONE, menu_action(&ev, true));
+    ev.type = INPUT_EV_HOLD_END;
+    TEST_ASSERT_EQUAL(MENU_ACT_NONE, menu_action(&ev, true));
+    ev = (input_event_t){.button = INPUT_BTN_LEFT, .type = INPUT_EV_HOLD_REPEAT, .clicks = 1};
+    TEST_ASSERT_EQUAL(MENU_ACT_PREV, menu_action(&ev, false));
+    ev.button = INPUT_BTN_RIGHT;
+    TEST_ASSERT_EQUAL(MENU_ACT_NEXT, menu_action(&ev, false));
+    ev = (input_event_t){.button = INPUT_BTN_POWER, .type = INPUT_EV_CLICK, .clicks = 1};
+    TEST_ASSERT_EQUAL(MENU_ACT_BACK, menu_action(&ev, false));
 }
 
-static void test_navigation_wraps_and_triple_click_leaves(void)
+static void test_list_wraps_and_ends_with_exit(void)
 {
     setup();
-    expect_text(" FACE ", "MINIMA");
-    TEST_ASSERT_EQUAL(MENU_STAY, click(2)); // previous from the first = last
-    expect_text(" EXIT ", "      ");
-    TEST_ASSERT_EQUAL(MENU_STAY, click(1));
-    TEST_ASSERT_EQUAL(0, m.index);
-    TEST_ASSERT_EQUAL(MENU_LEAVE, click(3));
-    go_to(6);
-    TEST_ASSERT_EQUAL(MENU_LEAVE, hold(1, INPUT_EV_HOLD)); // hold on EXIT
+    TEST_ASSERT_EQUAL(7, menu_entries(&m));
+    TEST_ASSERT_EQUAL_STRING("Menu", menu_title(&m));
+    act(MENU_ACT_PREV); // previous from the first = Exit
+    TEST_ASSERT_EQUAL(ROOT_EXIT, menu_selected(&m));
+    TEST_ASSERT_EQUAL_STRING("Exit", menu_label(&m, ROOT_EXIT));
+    TEST_ASSERT_NULL(menu_item_at(&m, ROOT_EXIT));
+    expect_hint(true, "CLICK: NEXT", "HOLD: EXIT");
+    act(MENU_ACT_NEXT);
+    TEST_ASSERT_EQUAL(0, menu_selected(&m));
+    go_to(ROOT_EXIT);
+    TEST_ASSERT_EQUAL(MENU_LEAVE, act(MENU_ACT_OK));
+    setup();
+    TEST_ASSERT_EQUAL(MENU_LEAVE, act(MENU_ACT_BACK));
 }
 
-static void test_edit_number_with_clicks_and_fast_hold(void)
+static void test_submenu_open_and_back(void)
 {
     setup();
     go_to(1);
-    expect_text("BRIGHT", " 255  ");
-    hold(1, INPUT_EV_HOLD);
-    TEST_ASSERT_TRUE(m.editing);
-    click(2);
-    TEST_ASSERT_EQUAL(250, get("disp.bright"));
-    click(1);
-    click(1); // clamps at max
-    TEST_ASSERT_EQUAL(255, get("disp.bright"));
-    for (int i = 0; i < 6; i++) { // click + hold: fast down after a few repeats
-        hold(2, INPUT_EV_HOLD_REPEAT);
-    }
-    TEST_ASSERT_EQUAL(255 - 4 * 5 - 2 * 25, get("disp.bright"));
-    hold(2, INPUT_EV_HOLD_END);
-    hold(2, INPUT_EV_HOLD_REPEAT); // a new hold starts slow again
-    TEST_ASSERT_EQUAL(180, get("disp.bright"));
-    click(3); // back to the list, not out of the menu
-    TEST_ASSERT_FALSE(m.editing);
-    TEST_ASSERT_EQUAL(1, m.index);
-}
-
-static void test_bool_choice_and_face(void)
-{
-    setup();
-    hold(1, INPUT_EV_HOLD); // face
-    click(1);
-    expect_text(" FACE ", "NIXIE-");
-    click(2);
-    click(2); // wraps backwards
-    char face[32];
-    cfg_get_str("clock.face", face, sizeof(face));
-    TEST_ASSERT_EQUAL_STRING("neon-outline", face);
-    click(3);
+    expect_value(1, "");
+    expect_hint(true, "CLICK: NEXT", "HOLD: OPEN");
+    act(MENU_ACT_OK);
+    TEST_ASSERT_EQUAL_STRING("Light", menu_title(&m));
+    TEST_ASSERT_EQUAL(3, menu_entries(&m));
+    TEST_ASSERT_EQUAL_STRING("Back", menu_label(&m, 2));
     go_to(2);
-    hold(1, INPUT_EV_HOLD);
-    expect_text(" 24H  ", "  ON  ");
-    click(1);
-    expect_text(" 24H  ", " OFF  ");
-    click(3);
-    go_to(3);
-    hold(1, INPUT_EV_HOLD);
-    expect_text(" LED  ", "  ON  ");
-    click(1);
-    expect_text(" LED  ", "RAINBW");
-    click(1);
-    TEST_ASSERT_EQUAL(0, get("led.mode"));                 // wraps
-    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_int("led.mode", 4)); // not in the list: shown as "-"
-    expect_text(" LED  ", "  -   ");
-    click(1);
-    TEST_ASSERT_EQUAL(0, get("led.mode"));
+    TEST_ASSERT_EQUAL(MENU_STAY, act(MENU_ACT_OK)); // Back
+    TEST_ASSERT_EQUAL_STRING("Menu", menu_title(&m));
+    TEST_ASSERT_EQUAL(1, menu_selected(&m)); // the position is kept
+    act(MENU_ACT_OK);
+    TEST_ASSERT_EQUAL(MENU_STAY, act(MENU_ACT_BACK)); // the BACK button goes up as well
+    TEST_ASSERT_EQUAL(0, m.depth);
 }
 
-static void test_time_and_accessor_values_wrap(void)
+static void test_percent_value_steps_and_wraps(void)
 {
     setup();
-    go_to(4);
-    expect_text("N FROM", "22:00 ");
-    hold(1, INPUT_EV_HOLD);
-    for (int i = 0; i < 8; i++) {
-        click(1);
+    go_to(1);
+    act(MENU_ACT_OK);
+    go_to(1);
+    expect_value(1, "50%"); // 128 of 255
+    act(MENU_ACT_OK);
+    TEST_ASSERT_TRUE(m.editing);
+    expect_hint(true, "CLICK: NEXT", "HOLD: SAVE");
+    act(MENU_ACT_NEXT); // onto the grid
+    expect_value(1, "60%");
+    TEST_ASSERT_EQUAL(153, get("led.bright"));
+    for (int i = 0; i < 4; i++) {
+        act(MENU_ACT_NEXT);
     }
-    expect_text("N FROM", "00:00 ");
-    click(2);
-    expect_text("N FROM", "23:45 ");
-    click(3);
+    expect_value(1, "100%");
+    TEST_ASSERT_EQUAL(255, get("led.bright"));
+    act(MENU_ACT_NEXT); // wraps to the minimum
+    expect_value(1, "0%");
+    act(MENU_ACT_PREV);
+    expect_value(1, "100%");
+    act(MENU_ACT_PREV);
+    expect_value(1, "90%");
+    act(MENU_ACT_OK);
+    TEST_ASSERT_FALSE(m.editing);
+    TEST_ASSERT_EQUAL(230, get("led.bright"));
+}
+
+static void test_back_and_cancel_restore_the_old_value(void)
+{
+    setup();
+    go_to(1);
+    act(MENU_ACT_OK);
+    act(MENU_ACT_OK); // Effect
+    act(MENU_ACT_NEXT);
+    expect_value(0, "Rainbow");
+    act(MENU_ACT_BACK);
+    TEST_ASSERT_FALSE(m.editing);
+    TEST_ASSERT_EQUAL(1, get("led.mode"));
+    act(MENU_ACT_OK);
+    act(MENU_ACT_NEXT);
+    act(MENU_ACT_NEXT);
+    expect_value(0, "Off"); // wraps
+    menu_cancel(&m);
+    TEST_ASSERT_EQUAL(1, get("led.mode"));
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_int("led.mode", 4)); // not in the list: shown as "-"
+    expect_value(0, "-");
+}
+
+static void test_bool_toggles_on_ok(void)
+{
+    setup();
+    go_to(2);
+    expect_value(2, "On");
+    expect_hint(true, "CLICK: NEXT", "HOLD: OFF");
+    act(MENU_ACT_OK);
+    TEST_ASSERT_FALSE(m.editing);
+    expect_value(2, "Off");
+    expect_hint(false, "< > MOVE", "MODE: ON");
+}
+
+static void test_face_live_and_restored(void)
+{
+    setup();
+    act(MENU_ACT_OK);
+    TEST_ASSERT_TRUE(menu_choosing_face(&m));
+    act(MENU_ACT_NEXT);
+    expect_value(0, "nixie-glow");
+    act(MENU_ACT_PREV);
+    act(MENU_ACT_PREV); // wraps backwards
+    expect_value(0, "neon-outline");
+    act(MENU_ACT_BACK);
+    expect_value(0, "minimal");
+    act(MENU_ACT_OK);
+    act(MENU_ACT_NEXT);
+    act(MENU_ACT_OK);
+    TEST_ASSERT_FALSE(menu_choosing_face(&m));
+    expect_value(0, "nixie-glow");
+}
+
+static void test_time_is_edited_field_by_field(void)
+{
+    setup();
+    go_to(3);
+    expect_value(3, "22:00");
+    act(MENU_ACT_OK);
+    size_t start, len;
+    TEST_ASSERT_TRUE(menu_edit_span(&m, &start, &len));
+    TEST_ASSERT_EQUAL(0, start);
+    TEST_ASSERT_EQUAL(2, len);
+    act(MENU_ACT_NEXT);
+    act(MENU_ACT_NEXT); // hours wrap: 22 -> 23 -> 0
+    expect_value(3, "00:00");
+    expect_hint(true, "CLICK: NEXT", "HOLD: NEXT");
+    act(MENU_ACT_OK);
+    menu_edit_span(&m, &start, &len);
+    TEST_ASSERT_EQUAL(3, start);
+    act(MENU_ACT_PREV); // tens of minutes wrap: 0 -> 5
+    act(MENU_ACT_OK);
+    TEST_ASSERT_EQUAL(4, (menu_edit_span(&m, &start, &len), start));
+    act(MENU_ACT_NEXT);
+    expect_value(3, "00:51");
+    TEST_ASSERT_EQUAL(22 * 60, get("night.start")); // nothing is set before the last OK
+    act(MENU_ACT_OK);
+    TEST_ASSERT_FALSE(m.editing);
+    TEST_ASSERT_EQUAL(51, get("night.start"));
+    // the clock time through accessors; BACK steps back a field, then cancels
+    go_to(4);
+    expect_value(4, "07:05");
+    act(MENU_ACT_OK);
+    act(MENU_ACT_OK);
+    act(MENU_ACT_BACK);
+    TEST_ASSERT_TRUE(m.editing);
+    act(MENU_ACT_BACK);
+    TEST_ASSERT_FALSE(m.editing);
+    TEST_ASSERT_EQUAL(7 * 60 + 5, fake_clock);
+    act(MENU_ACT_OK);
+    act(MENU_ACT_NEXT); // 08:05
+    act(MENU_ACT_OK);
+    act(MENU_ACT_OK);
+    act(MENU_ACT_OK);
+    TEST_ASSERT_EQUAL(8 * 60 + 5, fake_clock);
+}
+
+static void test_info_is_read_only(void)
+{
+    setup();
     go_to(5);
-    hold(1, INPUT_EV_HOLD);
-    expect_text(" HOUR ", "  7   ");
-    click(2);
-    TEST_ASSERT_EQUAL(6, fake_hour);
-    fake_hour = 23;
-    click(1);
-    TEST_ASSERT_EQUAL(0, fake_hour);
+    expect_value(5, "v1.2");
+    expect_hint(true, "CLICK: NEXT", "");
+    act(MENU_ACT_OK);
+    TEST_ASSERT_FALSE(m.editing);
+    TEST_ASSERT_FALSE(menu_edit_span(&m, &(size_t){0}, &(size_t){0}));
 }
 
 void run_menu_tests(void)
 {
-    RUN_TEST(test_navigation_wraps_and_triple_click_leaves);
-    RUN_TEST(test_edit_number_with_clicks_and_fast_hold);
-    RUN_TEST(test_bool_choice_and_face);
-    RUN_TEST(test_time_and_accessor_values_wrap);
+    RUN_TEST(test_buttons_to_actions);
+    RUN_TEST(test_list_wraps_and_ends_with_exit);
+    RUN_TEST(test_submenu_open_and_back);
+    RUN_TEST(test_percent_value_steps_and_wraps);
+    RUN_TEST(test_back_and_cancel_restore_the_old_value);
+    RUN_TEST(test_bool_toggles_on_ok);
+    RUN_TEST(test_face_live_and_restored);
+    RUN_TEST(test_time_is_edited_field_by_field);
+    RUN_TEST(test_info_is_read_only);
 }

@@ -147,38 +147,60 @@ static uint16_t blend(uint16_t fg, uint16_t bg, float a)
     return (uint16_t)(r << 11 | g << 5 | b);
 }
 
-void text_render_rows(char c, const text_style_t *st, uint16_t y0, uint16_t rows, uint8_t *out)
+void text_blend_row(char c, const text_style_t *st, uint16_t cell_y, uint8_t *row, int x0,
+                    uint16_t width)
 {
     const glyph_t *g = c == ' ' ? NULL : find(c);
     if (c != ' ' && !g) {
         g = find('?');
     }
+    if (!g || cell_y >= st->h) {
+        return;
+    }
     seg_t segs[MAX_SEGS];
-    int n = g ? glyph_segments(g, st, segs) : 0;
+    int n = glyph_segments(g, st, segs);
     float r = st->stroke / 2;
-    for (uint16_t row = 0; row < rows; row++) {
-        float y = y0 + row + 0.5f;
-        // segments that can reach this row
-        seg_t near[MAX_SEGS];
-        int m = 0;
-        for (int i = 0; i < n; i++) {
-            float lo = fminf(segs[i].ay, segs[i].by) - r - 1,
-                  hi = fmaxf(segs[i].ay, segs[i].by) + r + 1;
-            if (y >= lo && y <= hi) {
-                near[m++] = segs[i];
-            }
+    float y = cell_y + 0.5f;
+    // segments that can reach this row
+    seg_t near[MAX_SEGS];
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        float lo = fminf(segs[i].ay, segs[i].by) - r - 1,
+              hi = fmaxf(segs[i].ay, segs[i].by) + r + 1;
+        if (y >= lo && y <= hi) {
+            near[m++] = segs[i];
         }
+    }
+    if (!m) {
+        return;
+    }
+    int from = x0 < 0 ? -x0 : 0;
+    int to = x0 + st->w > width ? width - x0 : st->w;
+    for (int x = from; x < to; x++) {
+        float d = 1e9f;
+        for (int i = 0; i < m; i++) {
+            float di = seg_distance(&near[i], x + 0.5f, y);
+            d = di < d ? di : d;
+        }
+        float a = r + 0.5f - d; // coverage of a pixel at distance d (1 px wide ramp)
+        if (a <= 0) {
+            continue;
+        }
+        uint8_t *px = row + (size_t)(x0 + x) * 2;
+        uint16_t col = a >= 1 ? st->fg : blend(st->fg, (uint16_t)(px[0] << 8 | px[1]), a);
+        px[0] = col >> 8;
+        px[1] = col & 0xFF;
+    }
+}
+
+void text_render_rows(char c, const text_style_t *st, uint16_t y0, uint16_t rows, uint8_t *out)
+{
+    for (uint16_t row = 0; row < rows; row++) {
         uint8_t *px = out + (size_t)row * st->w * 2;
         for (uint16_t x = 0; x < st->w; x++) {
-            float d = 1e9f;
-            for (int i = 0; i < m; i++) {
-                float di = seg_distance(&near[i], x + 0.5f, y);
-                d = di < d ? di : d;
-            }
-            float a = r + 0.5f - d; // coverage of a pixel at distance d (1 px wide ramp)
-            uint16_t col = a >= 1 ? st->fg : a <= 0 ? st->bg : blend(st->fg, st->bg, a);
-            px[2 * x] = col >> 8;
-            px[2 * x + 1] = col & 0xFF;
+            px[2 * x] = st->bg >> 8;
+            px[2 * x + 1] = st->bg & 0xFF;
         }
+        text_blend_row(c, st, y0 + row, px, 0, st->w);
     }
 }

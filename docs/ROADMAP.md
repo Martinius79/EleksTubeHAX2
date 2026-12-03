@@ -105,11 +105,11 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   (12/24 h, blank leading zero, face selection).
 - [ ] **P3.7** – Night mode: times and levels (TFT + backlight) in NVS; manual changes during
   the night persist until the next day period (v1 TODOs: no hourly reset, backlight adjustable).
-- [ ] **P3.8** – On-device menu (basic, text based) for the settings above.
-  One-button navigation proposal (IPSTube, to try on hardware): click = next / +1,
-  double click = previous / -1, triple click = back / leave menu, hold = enter menu / confirm,
-  hold-repeat = fast +1, click+hold = fast -1. Boards with 4 buttons map left/right/mode/power
-  directly and can use the same gestures as shortcuts.
+- [ ] **P3.8** – On-device menu for the settings above (D-022): tree with submenus, click = next,
+  hold = OK with hold progress bar, live preview (faces, brightness, light), Back / timeout
+  restores. Two renderers chosen by the hidden setting `menu.style` (console now, REST later):
+  tiles (default) and the text strip with scrolling labels. Clock shortcuts: click = next face
+  (name shown), double click = backlight on/off, hold = menu.
   *Done when* the IPSTube runs as a standalone clock without WiFi config (RTC time).
 
 ## Phase 4 – Network, setup, REST & web UI 🔌
@@ -186,9 +186,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Phase 8 – New features (from v1 `TO-DO.txt`)
 
 - [ ] **P8.1** – Change face directly with left/right; face selection first in menu.
-- [ ] **P8.2** – Graphical menu across all six displays: guided navigation, animated arrow,
-  selection animation. Optional: setting `menu.style` = `text` (P3.8, for purists) or `graphic`.
-  Builds on the pure menu logic of P3.8 (`components/menu`), only the renderer is new.
+- [ ] **P8.2** – Animated menu on top of the tile renderer of P3.8: animated arrow / selection,
+  transitions, icons per entry. Switchable off for purists (`menu.style` or an extra setting).
+  Builds on the pure menu logic (`components/menu`), only the renderer changes.
+- [ ] **P8.14** – Menu language and own labels: choose a language, or replace the labels with a
+  file on the storage partition (or compiled-in tables). Needs the font to cover the characters
+  (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
+  menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
 - [ ] **P8.3** – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
 - [ ] **P8.4** – Date mode (switchable / timed rotation; small date digits variant).
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
@@ -247,6 +251,19 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-03 – P3.8 second attempt (D-022) – User test of the first menu: labels and face names
+  were cut to six characters (all `neon-outline-*` faces looked the same), the short labels were
+  cryptic, the effect of a change was not visible, the navigation was not explained, and holding
+  the button to enter an item kept running through the values. New: menu tree (Clock face,
+  Light, Display > Night mode, Time, System), click = next / hold = OK, hold progress bar, hint
+  lines, live face preview (hours and minutes in the face plus name), times field by field,
+  percent values. `components/text` now renders scenes (text runs, rectangles, frames) and sends
+  only the rows that changed; word wrap and marquee are pure and host-tested. Input: max clicks
+  switchable at runtime (1 in the menu, so clicks act at once), hold time readable for the bar.
+  Clock: click = next face with name, double click = backlight on/off (12/24 h and leading zero
+  moved into the menu). `menu.style` 0 = text strip (scrolling), 1 = tiles. Host tests: 90.
+  Also covers P8.1 (face first in the menu, left/right change the face) once verified.
 
 - 2026-12-03 – P3.6–P3.8 (software, not yet on the clock) – `main/ui.c` replaces `clock_mode.c`:
   one UI task owns the displays and switches between clock and menu; button events are queued
