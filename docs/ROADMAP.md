@@ -4,7 +4,7 @@ Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick bo
 finished and note anything surprising under *Progress log*. Architecture decisions live in
 [DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
 
-**Current focus:** Phase 3 – clock core (P2.5+ waits for hardware)
+**Current focus:** Phase 4 – network, setup, REST & web UI
 **Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
 **Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
 source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
@@ -106,11 +106,11 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P3.5** – `components/input`: own gesture recognition instead of `espressif/button`
   (debounce, 1-3x click, hold after n clicks, hold-repeat, all timings configurable), GPIO
   polling driver for button boards. One-button scheme for IPSTube: see P3.8.
-- [ ] **P3.6** – `components/modes` + mode manager (state machine) and the **clock mode**
+- [x] **P3.6** – `components/modes` + mode manager (state machine) and the **clock mode**
   (12/24 h, blank leading zero, face selection).
-- [ ] **P3.7** – Night mode: times and levels (TFT + backlight) in NVS; manual changes during
+- [x] **P3.7** – Night mode: times and levels (TFT + backlight) in NVS; manual changes during
   the night persist until the next day period (v1 TODOs: no hourly reset, backlight adjustable).
-- [ ] **P3.8** – On-device menu for the settings above (D-022): tree with submenus, click = next,
+- [x] **P3.8** – On-device menu for the settings above (D-022): tree with submenus, click = next,
   hold = OK with hold progress bar, live preview (faces, brightness, light), Back / timeout
   restores. Two renderers chosen by the hidden setting `menu.style` (console now, REST later):
   tiles (default) and the text strip with scrolling labels. Clock shortcuts: click = next face
@@ -190,7 +190,7 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 ## Phase 8 – New features (from v1 `TO-DO.txt`)
 
-- [ ] **P8.1** – Change face directly with left/right; face selection first in menu.
+- [x] **P8.1** – Change face directly with left/right; face selection first in menu.
 - [ ] **P8.2** – Animated menu on top of the tile renderer of P3.8: animated arrow / selection,
   transitions, icons per entry. Switchable off for purists (`menu.style` or an extra setting).
   Builds on the pure menu logic (`components/menu`), only the renderer changes.
@@ -256,6 +256,16 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – Phase 3 done (P3.6–P3.8, P8.1) – Menu accepted by the user after three rounds
+  (night labels "Display brightness" / "Light brightness", '%' glyph was missing and showed
+  as '?', night defaults moved onto the 10 % grid: 51 / 26). Night mode checked on the clock via
+  console: window around the current time -> "night: display 51, backlight 26" within a second,
+  off again -> day levels. After power-up the clock runs standalone with the RTC time (source
+  `rtc`) - the Phase 3 criterion. The clock was ~100 s behind the PC because the time had been
+  set by hand in the menu (seconds become 00); NTP follows in P4.1. Faces on the clock reduced to
+  11 by the user; `neon-blue` looked like a coloured `minimal` -> neon classic rework under P1.7.
+  The user has more remarks on setting the time (to follow).
 
 - 2026-12-03 – P3.8 second attempt (D-022) – User test of the first menu: labels and face names
   were cut to six characters (all `neon-outline-*` faces looked the same), the short labels were
