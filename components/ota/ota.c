@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "ota.h"
 #include "sdkconfig.h"
@@ -25,6 +26,8 @@ static struct {
     size_t written;
     size_t size;
     esp_timer_handle_t confirm;
+    bool (*healthy)(void);
+    int64_t confirm_from_us, give_up_us;
 } s;
 
 static void set_msg(char *msg, size_t size, const char *text)
@@ -175,7 +178,9 @@ static bool pending(void)
            state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-static void on_confirm(void *arg)
+#define CONFIRM_CHECK_MS 5000
+
+static void confirm(void)
 {
     esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
     if (err == ESP_OK) {
@@ -185,18 +190,35 @@ static void on_confirm(void *arg)
     }
 }
 
-void ota_confirm_after(uint32_t ms)
+static void on_check(void *arg)
+{
+    int64_t now = esp_timer_get_time();
+    if (now >= s.confirm_from_us && (!s.healthy || s.healthy())) {
+        esp_timer_stop(s.confirm);
+        confirm();
+    } else if (now >= s.give_up_us) {
+        ESP_LOGE(TAG, "new firmware not healthy in time, returning to the previous one");
+        esp_ota_mark_app_invalid_rollback_and_reboot();
+        esp_restart(); // if the call above returned: the reset rolls back as well
+    }
+}
+
+void ota_confirm_when(bool (*healthy)(void), uint32_t min_ms, uint32_t max_ms)
 {
     if (!pending()) {
         return;
     }
-    ESP_LOGI(TAG, "new firmware, confirmed after %lu s without reset", (unsigned long)ms / 1000);
-    const esp_timer_create_args_t args = {.callback = on_confirm, .name = "ota_confirm"};
+    ESP_LOGI(TAG, "new firmware: confirmed when healthy after %lu s, rollback after %lu s",
+             (unsigned long)min_ms / 1000, (unsigned long)max_ms / 1000);
+    s.healthy = healthy;
+    s.confirm_from_us = (int64_t)min_ms * 1000;
+    s.give_up_us = (int64_t)max_ms * 1000;
+    const esp_timer_create_args_t args = {.callback = on_check, .name = "ota_confirm"};
     if (!s.confirm && esp_timer_create(&args, &s.confirm) != ESP_OK) {
-        on_confirm(NULL); // better confirmed now than rolled back for no reason
+        confirm(); // better confirmed now than rolled back for no reason
         return;
     }
-    esp_timer_start_once(s.confirm, (uint64_t)ms * 1000);
+    esp_timer_start_periodic(s.confirm, CONFIRM_CHECK_MS * 1000);
 }
 
 void ota_get_status(ota_status_t *out)
