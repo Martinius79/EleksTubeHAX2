@@ -41,7 +41,9 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 |--------|------|---------|
 | GET | `/api/status` | Name, version, board, active face, uptime, time, WiFi |
 | GET | `/api/system` | Version, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
-| POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s) |
+| POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s); `?safe=1`: into safe mode |
+| GET | `/api/boards` | Board profiles for this chip, the active and the stored one |
+| PUT | `/api/board` | Store the board profile (`{"id": "..."}`), applies after a restart |
 | POST | `/api/system/factory-reset` | All settings to defaults, then restart (`{"confirm": true, "faces": false}`) |
 | GET | `/api/ota` | Firmware slots, versions and update state |
 | POST | `/api/ota` | Firmware update (app image as the body), then restart |
@@ -71,6 +73,23 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 `time.source`: `none`, `rtc`, `ntp` or `manual`. `wifi.state`: `off`, `not set up`,
 `connecting` or `connected`; `reason` is the last disconnect reason of ESP-IDF
 (`wifi_err_reason_t`).
+
+In safe mode (P5.3) the answer also has `"safe_mode": {"crashes": 3}` (0 when it was requested
+with `POST /api/system/reboot?safe=1`), `face` is empty and `display` is missing. Safe mode
+follows three crash resets in a row (panic, watchdog, brownout), each within the first minute
+after start; it runs network, setup network, API, web UI and console only. A restart leaves it.
+
+### Board profile
+
+`GET /api/boards`:
+
+```json
+{"active": "ipstube_gen1", "stored": "", "safe_mode": false,
+ "boards": [{"id": "ipstube_gen1", "name": "IPSTube H401/H402 (Gen1, ESP32)"}]}
+```
+
+`stored` is empty while the build default is used. `PUT /api/board` with `{"id": "..."}` stores
+a profile of this chip (`400` otherwise); it applies after a restart.
 
 ### POST /api/system/factory-reset
 

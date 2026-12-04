@@ -36,6 +36,7 @@ export interface Status {
   board: string;
   face: string;
   uptime: number;
+  safe_mode?: { crashes: number }; // present only in safe mode (P5.3)
   display?: { width: number; height: number };
   time: { local: string; utc: number; source: string };
   wifi: WifiState;
@@ -64,6 +65,13 @@ export interface Network {
   ssid: string;
   rssi: number;
   open: boolean;
+}
+
+export interface Boards {
+  active: string;
+  stored: string;
+  safe_mode: boolean;
+  boards: { id: string; name: string }[];
 }
 
 export interface OtaState {
@@ -110,7 +118,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   status: () => request<Status>('GET', '/api/status'),
   system: () => request<SystemInfo>('GET', '/api/system'),
-  reboot: () => request<{ ok: boolean }>('POST', '/api/system/reboot'),
+  reboot: (safe = false) => request<{ ok: boolean }>('POST', `/api/system/reboot${safe ? '?safe=1' : ''}`),
+  boards: () => request<Boards>('GET', '/api/boards'),
+  setBoard: (id: string) => request<{ ok: boolean }>('PUT', '/api/board', { id }),
   factoryReset: (faces: boolean) =>
     request<{ ok: boolean }>('POST', '/api/system/factory-reset', { confirm: true, faces }),
   schema: () => request<SchemaItem[]>('GET', '/api/config/schema'),

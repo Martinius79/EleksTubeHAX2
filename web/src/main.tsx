@@ -3,6 +3,7 @@
 
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { api } from './api';
 import { FacesPage } from './pages/faces';
 import { FirmwarePage } from './pages/firmware';
 import { SettingsPage } from './pages/settings';
@@ -29,6 +30,10 @@ function App() {
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
+  const [safe, setSafe] = useState<{ crashes: number }>();
+  useEffect(() => {
+    api.status().then((st) => setSafe(st.safe_mode), () => undefined);
+  }, []);
   const page = PAGES.find((p) => p.path === path) ?? PAGES[0];
   const View = page.view;
   useEffect(() => {
@@ -47,6 +52,14 @@ function App() {
         </nav>
       </header>
       <main>
+        {safe && (
+          <div class="banner">
+            <strong>Safe mode</strong> –{' '}
+            {safe.crashes ? `the clock crashed ${safe.crashes} times in a row while starting` : 'requested'}. Displays and
+            buttons are off; network, this page and the console work. Check the board profile (Status page) or recent
+            settings, then restart.
+          </div>
+        )}
         <View />
       </main>
     </>

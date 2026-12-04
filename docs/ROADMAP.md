@@ -153,8 +153,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   successful boot + display init). REST `POST /api/ota`; the web UI page follows in P4.6.
 - [ ] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
   version check, opt-in auto update).
-- [ ] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
-  AP + web UI, peripherals off, offer profile selection.
+- [x] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
+  AP + web UI, peripherals off, offer profile selection (D-026).
 - [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
   choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
   "flash from the browser").
@@ -263,6 +263,19 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P5.3 done – Safe mode (`components/safemode`, D-026): crash counter in RTC memory
+  (pure logic host-tested), cleared after 60 s of running. Verified on the IPSTube: three
+  `crash yes` (new console command, also for P5.7) in a row log "crash reset 1 of 3", "2 of 3",
+  then "SAFE MODE (repeated crashes)"; the web UI shows a banner on every page, the status page
+  a board profile choice (`GET /api/boards`, `PUT /api/board`); `POST /api/system/reboot?safe=1`
+  forces it for tests, a plain restart leaves it. Heap in safe mode 169 KB free. **Bug found and
+  fixed in net:** switching to APSTA while the station was still connecting left the driver
+  stuck in "connecting" forever (no event, every further connect `ESP_ERR_WIFI_CONN`); now the
+  attempt is aborted and restarted after every mode change. Before the fix the clock was
+  unreachable in safe mode; after it the home network connects 8.6 s after start with the
+  setup network open. The same could have hit the normal setup network opening during a
+  reconnect.
 
 - 2026-12-04 – P5.6 done – Factory reset (`components/factory`, D-025): all settings to defaults,
   board profile kept, faces only on request. Mode button held from power-on: the displays count

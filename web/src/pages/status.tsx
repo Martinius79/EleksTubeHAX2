@@ -4,6 +4,7 @@
 import { useState } from 'preact/hooks';
 import { api, errorText } from '../api';
 import { duration, kib, Message, signal, useLoad } from '../util';
+import { BoardCard } from './board';
 
 const SOURCES: Record<string, string> = {
   ntp: 'internet (NTP)',
@@ -53,7 +54,7 @@ export function StatusPage() {
               {s.time.local.replace('T', ' ')} <small>({SOURCES[s.time.source] ?? s.time.source})</small>
             </dd>
             <dt>Clock face</dt>
-            <dd>{s.face}</dd>
+            <dd>{s.face || 'none (displays off)'}</dd>
             <dt>WiFi</dt>
             <dd>
               {s.wifi.state === 'connected'
@@ -97,6 +98,7 @@ export function StatusPage() {
           {note && <Message kind="info">{note}</Message>}
         </section>
       )}
+      <BoardCard />
     </>
   );
 }

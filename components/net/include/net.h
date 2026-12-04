@@ -75,6 +75,9 @@ int net_dns_answer(const uint8_t *query, size_t len, const uint8_t ip[4], uint8_
 /** Start WiFi with the current settings (needs NVS and cfg_init()). */
 esp_err_t net_start(void);
 
+/** Keep the setup network open regardless of `wifi.ap` (safe mode). Call before net_start(). */
+void net_force_ap(bool on);
+
 void net_get_status(net_status_t *out);
 
 /** Scan for access points (blocks ~2 s); `cb` is called per network, strongest first. */

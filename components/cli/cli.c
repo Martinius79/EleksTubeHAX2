@@ -406,6 +406,18 @@ static int cmd_factory_reset(int argc, char **argv)
     return 0;
 }
 
+/** Deliberate crash, to test safe mode (P5.3) and core dumps (P5.7). */
+static int cmd_crash(int argc, char **argv)
+{
+    if (argc != 2 || strcmp(argv[1], "yes") != 0) {
+        return usage("crash yes (deliberate panic, for testing safe mode and core dumps)");
+    }
+    printf("crashing\n");
+    vTaskDelay(pdMS_TO_TICKS(100));
+    abort();
+    return 0;
+}
+
 static int cmd_reboot(int argc, char **argv)
 {
     cfg_flush(); // do not lose settings changed in the last seconds
@@ -482,6 +494,7 @@ esp_err_t cli_start(void)
          .func = cmd_wifi},
         {.command = "heap", .help = "memory statistics", .func = cmd_heap},
         {.command = "reboot", .help = "save settings and restart", .func = cmd_reboot},
+        {.command = "crash", .help = "crash yes: deliberate panic (testing)", .func = cmd_crash},
         {.command = "factory-reset",
          .help = "factory-reset yes [faces]: all settings to defaults (with 'faces' also erase "
                  "the stored faces), then restart",

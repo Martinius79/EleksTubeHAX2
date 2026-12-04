@@ -31,5 +31,6 @@ void app_main(void)
     run_net_tests();
     run_api_tests();
     run_ota_tests();
+    run_safemode_tests();
     exit(UNITY_END());
 }

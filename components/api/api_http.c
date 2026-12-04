@@ -26,6 +26,7 @@
 #include "mdns.h"
 #include "net.h"
 #include "ota.h"
+#include "safemode.h"
 #include "storage.h"
 #include "timekeeping.h"
 #include "webui.h"
@@ -198,6 +199,10 @@ static esp_err_t get_status(httpd_req_t *req)
     cJSON_AddStringToObject(o, "board", board ? board->id : "");
     cJSON_AddStringToObject(o, "face", face);
     cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
+    if (safemode_active()) {
+        cJSON *sm = cJSON_AddObjectToObject(o, "safe_mode");
+        cJSON_AddNumberToObject(sm, "crashes", safemode_crashes());
+    }
     if (display_width()) {
         cJSON *d = cJSON_AddObjectToObject(o, "display");
         cJSON_AddNumberToObject(d, "width", display_width());
@@ -254,6 +259,13 @@ static esp_err_t post_reboot(httpd_req_t *req)
     if (!authorised(req)) {
         return ESP_OK;
     }
+    char query[32], safe[4] = "";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        httpd_query_key_value(query, "safe", safe, sizeof(safe));
+    }
+    if (strcmp(safe, "1") == 0) {
+        safemode_request(); // next start without displays (P5.3)
+    }
     if (schedule_reboot() != ESP_OK) {
         return send_error(req, "500 Internal Server Error", "no timer");
     }
@@ -285,6 +297,59 @@ static esp_err_t post_factory_reset(httpd_req_t *req)
     }
     if (err != ESP_OK) {
         return send_error(req, status_for(err), "factory reset failed");
+    }
+    return send_ok(req);
+}
+
+// --- board profile -----------------------------------------------------------------------------
+
+/** GET /api/boards: profiles for this chip, the active and the stored one. */
+static esp_err_t get_boards(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    const board_profile_t *active = board_get_active();
+    char stored[BOARD_ID_MAX_LEN] = "";
+    board_load_id(stored, sizeof(stored));
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "active", active ? active->id : "");
+    cJSON_AddStringToObject(o, "stored", stored);
+    cJSON_AddBoolToObject(o, "safe_mode", safemode_active());
+    cJSON *list = cJSON_AddArrayToObject(o, "boards");
+    for (size_t i = 0; i < board_profile_count(); i++) {
+        const board_profile_t *b = board_profile_at(i);
+        if (b->chip != board_current_chip()) {
+            continue;
+        }
+        cJSON *e = cJSON_CreateObject();
+        cJSON_AddStringToObject(e, "id", b->id);
+        cJSON_AddStringToObject(e, "name", b->name);
+        cJSON_AddItemToArray(list, e);
+    }
+    return send_json(req, "200 OK", o);
+}
+
+/** PUT /api/board {"id": "..."}: store the profile; it applies after a restart. */
+static esp_err_t put_board(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    char *body = read_body(req);
+    if (!body) {
+        return ESP_OK;
+    }
+    cJSON *o = cJSON_Parse(body);
+    free(body);
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(o, "id");
+    esp_err_t err = cJSON_IsString(id) ? board_save_id(id->valuestring) : ESP_ERR_INVALID_ARG;
+    cJSON_Delete(o);
+    if (err != ESP_OK) {
+        bool bad_id =
+            err == ESP_ERR_NOT_FOUND || err == ESP_ERR_NOT_SUPPORTED || err == ESP_ERR_INVALID_ARG;
+        return send_error(req, bad_id ? "400 Bad Request" : status_for(err),
+                          "unknown board profile for this chip");
     }
     return send_ok(req);
 }
@@ -695,6 +760,8 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/system", .method = HTTP_GET, .handler = get_system},
     {.uri = "/api/system/reboot", .method = HTTP_POST, .handler = post_reboot},
     {.uri = "/api/system/factory-reset", .method = HTTP_POST, .handler = post_factory_reset},
+    {.uri = "/api/boards", .method = HTTP_GET, .handler = get_boards},
+    {.uri = "/api/board", .method = HTTP_PUT, .handler = put_board},
     {.uri = "/api/ota", .method = HTTP_GET, .handler = get_ota},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = post_ota},
     {.uri = "/api/config", .method = HTTP_GET, .handler = get_config},
