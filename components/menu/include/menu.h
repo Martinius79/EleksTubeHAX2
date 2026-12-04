@@ -138,6 +138,9 @@ int menu_time_field(const menu_t *m);
 /** True while a clock face is being chosen (renderers show the face itself). */
 bool menu_choosing_face(const menu_t *m);
 
+/** False when OK has no effect on the selected entry (an information entry). */
+bool menu_can_ok(const menu_t *m);
+
 /** What the buttons do now: two short lines, e.g. "CLICK: NEXT" / "HOLD: OPEN". */
 void menu_hint(const menu_t *m, bool one_button, char line1[MENU_HINT], char line2[MENU_HINT]);
 

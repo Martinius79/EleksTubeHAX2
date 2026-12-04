@@ -56,9 +56,9 @@ uint16_t text_width(uint16_t h, size_t n);
 #define TEXT_LINE_MAX 24 // characters per wrapped line (+ NUL)
 
 /**
- * Break `s` into at most `max_lines` lines of at most `cols` characters: at spaces, after '-',
- * and inside a word only if it does not fit at all. Returns the number of lines; text that does
- * not fit is cut.
+ * Break `s` into at most `max_lines` lines of at most `cols` characters: at spaces, after '-' or
+ * '.' (IP addresses), and inside a word only if it does not fit at all. Returns the number of
+ * lines; text that does not fit is cut.
  */
 int text_wrap(const char *s, int cols, char lines[][TEXT_LINE_MAX + 1], int max_lines);
 

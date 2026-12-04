@@ -121,6 +121,7 @@ static void test_wrap(void)
     expect_wrap("Leading zero", 7, 1, "Leading");   // cut to max_lines
     expect_wrap("  a   b ", 5, 2, "a b");
     expect_wrap("", 5, 2, "");
+    expect_wrap("192.168.178.123", 9, 3, "192.168.|178.123");
 }
 
 static void test_marquee(void)

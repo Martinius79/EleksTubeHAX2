@@ -135,6 +135,7 @@ static void test_list_wraps_and_ends_with_exit(void)
     TEST_ASSERT_EQUAL_STRING("Exit", menu_label(&m, ROOT_EXIT));
     TEST_ASSERT_NULL(menu_item_at(&m, ROOT_EXIT));
     expect_hint(true, "CLICK: NEXT", "HOLD: EXIT");
+    TEST_ASSERT_TRUE(menu_can_ok(&m));
     act(MENU_ACT_NEXT);
     TEST_ASSERT_EQUAL(0, menu_selected(&m));
     go_to(ROOT_EXIT);
@@ -296,6 +297,7 @@ static void test_info_is_read_only(void)
     go_to(5);
     expect_value(5, "v1.2");
     expect_hint(true, "CLICK: NEXT", "");
+    TEST_ASSERT_FALSE(menu_can_ok(&m)); // no hold progress either
     act(MENU_ACT_OK);
     TEST_ASSERT_FALSE(m.editing);
     TEST_ASSERT_FALSE(menu_edit_span(&m, &(size_t){0}, &(size_t){0}));

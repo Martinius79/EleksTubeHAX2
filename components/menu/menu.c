@@ -397,6 +397,12 @@ bool menu_choosing_face(const menu_t *m)
     return m->editing && cur(m)->kind == MENU_FACE;
 }
 
+bool menu_can_ok(const menu_t *m)
+{
+    const menu_item_t *it = cur(m);
+    return m->editing || !it || it->kind != MENU_INFO;
+}
+
 void menu_hint(const menu_t *m, bool one_button, char line1[MENU_HINT], char line2[MENU_HINT])
 {
     const menu_item_t *it = cur(m);
@@ -409,7 +415,7 @@ void menu_hint(const menu_t *m, bool one_button, char line1[MENU_HINT], char lin
         verb = "OPEN";
     } else if (it->kind == MENU_BOOL) {
         verb = get_value(m, it) ? "OFF" : "ON";
-    } else if (it->kind == MENU_INFO) {
+    } else if (!menu_can_ok(m)) {
         verb = NULL;
     } else {
         verb = "EDIT";

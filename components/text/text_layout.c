@@ -30,12 +30,13 @@ static float stroke_for(uint16_t h)
 
 // --- wrap and marquee ------------------------------------------------------------------------
 
-/** Length of the next word: up to a space, or up to and including a '-'. */
+/** Length of the next word: up to a space, or up to and including a '-' or '.'. */
 static size_t token_len(const char *p)
 {
     size_t t = 0;
     while (p[t] && p[t] != ' ') {
-        if (p[t++] == '-') {
+        char c = p[t++];
+        if (c == '-' || c == '.') {
             break;
         }
     }

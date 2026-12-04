@@ -389,6 +389,9 @@ static int hold_progress(void)
     if (!s.one_button) {
         return -1; // OK is a click of its own button
     }
+    if (s.mode == MODE_MENU && !menu_can_ok(&s.menu)) {
+        return -1; // e.g. an information entry: holding does nothing
+    }
     uint32_t held = input_held_ms(INPUT_BTN_MODE);
     if (held < HOLD_SHOW_MS || held >= s.long_ms) {
         return -1;
@@ -402,7 +405,7 @@ static int block_h(int n, uint16_t h)
     return n ? (n - 1) * h * 13 / 10 + h : 0;
 }
 
-/** Length of the longest word (words end at spaces and after '-'). */
+/** Length of the longest word (words end at spaces and after '-' or '.', as in text_wrap). */
 static int longest_word(const char *text)
 {
     int best = 0, len = 0;
@@ -410,7 +413,7 @@ static int longest_word(const char *text)
         if (*p && *p != ' ') {
             len++;
         }
-        if (!*p || *p == ' ' || *p == '-') {
+        if (!*p || *p == ' ' || *p == '-' || *p == '.') {
             best = len > best ? len : best;
             len = 0;
         }
