@@ -122,8 +122,10 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P4.1** – `components/net`: WiFi STA with reconnect/backoff, status events, SNTP with
   up to three servers (+ optional DHCP server), settings live. The status icon on the display
   moved to P4.2.
-- [ ] **P4.2** – Provisioning: SoftAP + captive portal (DNS redirect) when no credentials;
-  Improv-WiFi over serial (for ESP Web Tools); WiFi status icon on the display.
+- [x] **P4.2** – Provisioning: SoftAP + captive portal (DNS redirect) when no credentials or
+  after 2 min offline, setup hint on the displays. Improv-WiFi over serial moved to P5.4 (only
+  needed by the web flasher); a permanent WiFi status icon needs compositing over the face
+  (P8.2).
 - [x] **P4.3** – mDNS `elekstube-<mac3>.local`, device ID scheme as in v1
   (`lower(name)-<last3MACbytes>`).
 - [ ] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
@@ -153,7 +155,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [ ] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
   AP + web UI, peripherals off, offer profile selection.
 - [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
-  choice before flashing, Improv WiFi afterwards (v1 TODO "flash from the browser").
+  choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
+  "flash from the browser").
 - [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update.
 - [ ] **P5.6** – Factory reset (long press at boot + API + console).
 - [ ] **P5.7** – Core dump partition + `/api/system/coredump` download.
@@ -258,6 +261,18 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P4.2 done – Setup network: opens without credentials or after 2 min without
+  connection (`wifi.ap` never / when needed / always, optional WPA2 `wifi.appass`), named like
+  the host name; the station keeps trying but pauses while phones are connected (channel scans
+  disturb them). DNS responder (pure, host-tested) answers every A query with 192.168.4.1;
+  page requests that arrive over the setup network for other hosts get a 302 to the WiFi page
+  (captive portal). Displays show "WiFi setup / join / password / open 192.168.4.1" for 10 s
+  every 30 s while it is open and the home network is not connected. Verified on the IPSTube
+  (installed via OTA, 1.09 MB in 20 s): `wifi.ap` = always opens it while the home connection
+  stays up, back to "when needed" closes it; heap 154 KB free with it open. Not verified: joining
+  it with a phone (the PC cannot scan without location permission) - to be checked by hand.
+  Improv moved to P5.4, the status icon to P8.2.
 
 - 2026-12-04 – P4.6 done – Web UI: one self-contained page, 34 KB / 13 KB gzip, embedded in the
   app (+14 KB), served for every GET outside `/api` with an ETag (304 on reload). Pages:

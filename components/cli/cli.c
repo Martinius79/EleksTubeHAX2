@@ -396,6 +396,10 @@ static int cmd_wifi(int argc, char **argv)
             }
             printf("\n");
         }
+        if (st.ap) {
+            printf("setup network \"%s\" open at http://%s/, %u client(s)\n", st.ap_ssid, NET_AP_IP,
+                   st.ap_clients);
+        }
         return 0;
     }
     if (strcmp(argv[1], "set") == 0 && (argc == 3 || argc == 4)) {
