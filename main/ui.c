@@ -1,0 +1,918 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// User interface: one task owns the displays and switches between
+//   CLOCK - time -> digits -> face glyphs
+//   NAME  - after a face change in the clock: hours and minutes in the new face plus its name
+//   MENU  - settings menu (components/menu), drawn as tiles or as a text strip (`menu.style`)
+// Night levels for displays and backlight are applied in every mode.
+//
+// Buttons in the clock:
+//   one button:   click = next face, double click = backlight on / off, hold = menu
+//   four buttons: LEFT / RIGHT = previous / next face, MODE = menu, POWER = backlight on / off
+// Menu buttons: see menu.h.
+
+#include "ui.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <sys/time.h>
+#include <time.h>
+
+#include "backlight.h"
+#include "board.h"
+#include "clock.h"
+#include "config.h"
+#include "display.h"
+#include "esp_app_desc.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "etf.h"
+#include "faceview.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "hwclock.h"
+#include "menu.h"
+#include "net.h"
+#include "text.h"
+#include "timekeeping.h"
+
+static const char *TAG = "ui";
+
+#define TICK_MS         50
+#define MARQUEE_STEP_MS 300
+#define HOLD_SHOW_MS    150 // a press shows the hold progress after this time
+#define MAX_FACES       48
+
+#define STYLE_STRIP 0
+#define STYLE_TILES 1
+
+typedef enum {
+    MODE_CLOCK,
+    MODE_NAME,
+    MODE_MENU,
+} ui_mode_t;
+
+typedef enum {
+    VIEW_NONE,
+    VIEW_CLOCK,
+    VIEW_PREVIEW,
+    VIEW_MENU,
+    VIEW_TIME,
+} ui_view_t;
+
+static struct {
+    QueueHandle_t events;
+    bool one_button;
+    uint16_t long_ms;
+    ui_mode_t mode;
+    ui_view_t view;
+    int style;
+    clock_night_t night;
+    char face[CFG_STR_MAX];
+    menu_t menu;
+    int64_t last_input_us;
+    int last_led_mode;
+    char faces[MAX_FACES][CFG_STR_MAX];
+    size_t face_count;
+    struct {
+        uint16_t text, dim, dark, edit; // RGB565, from the menu.* settings
+    } col;
+    // what the preview shows on its four face panels
+    bool preview_valid;
+    uint8_t preview_digits[4];
+} s;
+
+static bool cfg_bool(const char *key, bool def)
+{
+    bool v = def;
+    cfg_get_bool(key, &v);
+    return v;
+}
+
+static int cfg_int(const char *key, int def)
+{
+    int32_t v = def;
+    cfg_get_int(key, &v);
+    return (int)v;
+}
+
+static uint32_t now_ms(void)
+{
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
+
+static void local_now(struct tm *t)
+{
+    time_t now = time(NULL);
+    localtime_r(&now, t);
+}
+
+static uint16_t rgb565(int32_t rgb)
+{
+    return (uint16_t)(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
+}
+
+/** Menu colours from the settings (they may be changed at any time). */
+static void load_colors(void)
+{
+    int32_t text = cfg_int("menu.color", 0xFFA030), dim = cfg_int("menu.dim", 0xD08830);
+    s.col.text = rgb565(text);
+    s.col.dim = rgb565(dim);
+    s.col.dark = rgb565((dim >> 1) & 0x7F7F7F); // half of the secondary colour
+    s.col.edit = rgb565(cfg_int("menu.edit", 0xFFFFFF));
+}
+
+/** Blink phase of the field being changed: on for 70 % of the period, right after an input. */
+static bool blink_on(void)
+{
+    int period = cfg_int("menu.blink", 500);
+    if (period <= 0) {
+        return true;
+    }
+    int64_t since = (esp_timer_get_time() - s.last_input_us) / 1000;
+    return since % period < period * 7 / 10;
+}
+
+static void invalidate_all(void)
+{
+    faceview_invalidate();
+    text_invalidate();
+    s.preview_valid = false;
+}
+
+// --- levels and faces ------------------------------------------------------------------------
+
+static void update_levels(const struct tm *t)
+{
+    clock_night_cfg_t nc = {
+        .enabled = cfg_bool("night.on", false),
+        .start = cfg_int("night.start", 22 * 60),
+        .end = cfg_int("night.end", 7 * 60),
+        .day = {.display = (uint8_t)cfg_int("disp.bright", 255),
+                .backlight = (uint8_t)cfg_int("led.bright", 128)},
+        .night = {.display = (uint8_t)cfg_int("night.bright", 51),
+                  .backlight = (uint8_t)cfg_int("night.led", 26)},
+    };
+    clock_levels_t lv;
+    if (clock_night_update(&s.night, &nc, clock_minute_of_day(t), &lv)) {
+        ESP_LOGI(TAG, "%s: display %u, backlight %u", s.night.night ? "night" : "day", lv.display,
+                 lv.backlight);
+    }
+    backlight_set_level(lv.backlight);
+    bool redraw;
+    esp_err_t err = display_set_brightness(lv.display, cfg_bool("disp.hwdim", true), &redraw);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "brightness: %s", esp_err_to_name(err));
+    } else if (redraw) {
+        invalidate_all();
+    }
+}
+
+static void update_levels_now(void)
+{
+    struct tm t;
+    local_now(&t);
+    update_levels(&t);
+}
+
+/** Load the face of the settings if it changed. */
+static void update_face(void)
+{
+    char want[CFG_STR_MAX];
+    if (cfg_get_str("clock.face", want, sizeof(want)) == ESP_OK && strcmp(want, s.face) != 0) {
+        strlcpy(s.face, want, sizeof(s.face));
+        faceview_load(want); // on error the fallback stays until the setting changes
+        s.preview_valid = false;
+    }
+}
+
+static void collect_face(const char *name, void *ctx)
+{
+    if (s.face_count < MAX_FACES) {
+        strlcpy(s.faces[s.face_count++], name, CFG_STR_MAX);
+    }
+}
+
+static void refresh_faces(void)
+{
+    s.face_count = 0;
+    faceview_list(collect_face, NULL);
+}
+
+static const char *face_at(void *ctx, size_t index)
+{
+    return index < s.face_count ? s.faces[index] : NULL;
+}
+
+/** Position (1-based) of the face setting in the list, 0 if it is not there. */
+static size_t face_position(void)
+{
+    char name[CFG_STR_MAX] = "";
+    cfg_get_str("clock.face", name, sizeof(name));
+    for (size_t i = 0; i < s.face_count; i++) {
+        if (strcmp(s.faces[i], name) == 0) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+// --- menu items ------------------------------------------------------------------------------
+
+/** Brightness settings of the current period (day or night), so the change is visible. */
+static const char *period_key(bool display)
+{
+    if (s.night.night) {
+        return display ? "night.bright" : "night.led";
+    }
+    return display ? "disp.bright" : "led.bright";
+}
+
+static int32_t get_bright(void *ctx)
+{
+    return cfg_int(period_key(true), 255);
+}
+
+static esp_err_t set_bright(void *ctx, int32_t v)
+{
+    return cfg_set_int(period_key(true), v);
+}
+
+static int32_t get_led(void *ctx)
+{
+    return cfg_int(period_key(false), 128);
+}
+
+static esp_err_t set_led(void *ctx, int32_t v)
+{
+    return cfg_set_int(period_key(false), v);
+}
+
+static int32_t get_clock(void *ctx)
+{
+    struct tm t;
+    local_now(&t);
+    return t.tm_hour * 60 + t.tm_min;
+}
+
+static esp_err_t set_clock(void *ctx, int32_t v)
+{
+    struct tm t;
+    local_now(&t);
+    t.tm_hour = v / 60;
+    t.tm_min = v % 60;
+    t.tm_sec = 0;
+    t.tm_isdst = -1;
+    time_t utc = mktime(&t);
+    struct timeval tv = {.tv_sec = utc};
+    settimeofday(&tv, NULL);
+    tk_set_source(TK_SOURCE_MANUAL, utc);
+    esp_err_t err = hwclock_set(utc);
+    return err == ESP_ERR_NOT_SUPPORTED ? ESP_OK : err;
+}
+
+static void info_version(void *ctx, char *out, size_t size)
+{
+    snprintf(out, size, "%s", esp_app_get_description()->version);
+}
+
+static void info_faces(void *ctx, char *out, size_t size)
+{
+    snprintf(out, size, "%u", (unsigned)s.face_count);
+}
+
+static void info_memory(void *ctx, char *out, size_t size)
+{
+    snprintf(out, size, "%u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_8BIT) / 1024));
+}
+
+static void info_wifi(void *ctx, char *out, size_t size)
+{
+    net_status_t st;
+    net_get_status(&st);
+    if (st.state == NET_CONNECTED) {
+        snprintf(out, size, "%s", st.ip);
+    } else {
+        snprintf(out, size, "%s", net_state_name(st.state));
+    }
+}
+
+static const char *const LED_MODES[] = {"Off", "Constant", "Rainbow", "Pulse", "Breath"};
+static const char *const COLOR_NAMES[] = {"Orange", "Red",  "Yellow", "Green",
+                                          "Cyan",   "Blue", "Purple", "White"};
+static const int32_t COLOR_VALUES[] = {0xFF6000, 0xFF0000, 0xFFC000, 0x00FF00,
+                                       0x00FFFF, 0x0000FF, 0x8000FF, 0xFFFFFF};
+
+#define COUNT(a) ((uint8_t)(sizeof(a) / sizeof((a)[0])))
+
+static const menu_item_t ITEMS_LIGHT[] = {
+    {.label = "Effect",
+     .kind = MENU_CHOICE,
+     .key = "led.mode",
+     .names = LED_MODES,
+     .count = COUNT(LED_MODES)},
+    {.label = "Colour",
+     .kind = MENU_CHOICE,
+     .key = "led.color",
+     .names = COLOR_NAMES,
+     .values = COLOR_VALUES,
+     .count = COUNT(COLOR_NAMES)},
+    {.label = "Brightness",
+     .kind = MENU_INT,
+     .percent = true,
+     .min = 0,
+     .max = 100,
+     .step = 10,
+     .get = get_led,
+     .set = set_led},
+};
+
+static const menu_item_t ITEMS_NIGHT[] = {
+    {.label = "Night mode", .kind = MENU_BOOL, .key = "night.on"},
+    {.label = "Starts", .kind = MENU_TIME, .key = "night.start"},
+    {.label = "Ends", .kind = MENU_TIME, .key = "night.end"},
+    {.label = "Display brightness",
+     .kind = MENU_INT,
+     .percent = true,
+     .key = "night.bright",
+     .min = 10,
+     .max = 100,
+     .step = 10},
+    {.label = "Light brightness",
+     .kind = MENU_INT,
+     .percent = true,
+     .key = "night.led",
+     .min = 0,
+     .max = 100,
+     .step = 10},
+};
+
+static const menu_item_t ITEMS_DISPLAY[] = {
+    {.label = "Brightness",
+     .kind = MENU_INT,
+     .percent = true,
+     .min = 10,
+     .max = 100,
+     .step = 10,
+     .get = get_bright,
+     .set = set_bright},
+    {.label = "Night mode", .kind = MENU_SUB, .sub = ITEMS_NIGHT, .count = COUNT(ITEMS_NIGHT)},
+};
+
+static const menu_item_t ITEMS_TIME[] = {
+    {.label = "24 hours", .kind = MENU_BOOL, .key = "clock.24h"},
+    {.label = "Leading zero", .kind = MENU_BOOL, .key = "clock.lead0"},
+    {.label = "Set time", .kind = MENU_TIME, .get = get_clock, .set = set_clock},
+};
+
+static const menu_item_t ITEMS_SYSTEM[] = {
+    {.label = "WiFi", .kind = MENU_INFO, .info = info_wifi},
+    {.label = "Version", .kind = MENU_INFO, .info = info_version},
+    {.label = "Faces", .kind = MENU_INFO, .info = info_faces},
+    {.label = "Free memory", .kind = MENU_INFO, .info = info_memory},
+};
+
+static const menu_item_t ITEMS_ROOT[] = {
+    {.label = "Clock face", .kind = MENU_FACE},
+    {.label = "Light", .kind = MENU_SUB, .sub = ITEMS_LIGHT, .count = COUNT(ITEMS_LIGHT)},
+    {.label = "Display", .kind = MENU_SUB, .sub = ITEMS_DISPLAY, .count = COUNT(ITEMS_DISPLAY)},
+    {.label = "Time", .kind = MENU_SUB, .sub = ITEMS_TIME, .count = COUNT(ITEMS_TIME)},
+    {.label = "System", .kind = MENU_SUB, .sub = ITEMS_SYSTEM, .count = COUNT(ITEMS_SYSTEM)},
+};
+
+// --- drawing helpers -------------------------------------------------------------------------
+
+/** Hold progress 0..1000 while the button is held towards OK, -1 otherwise. */
+static int hold_progress(void)
+{
+    if (!s.one_button) {
+        return -1; // OK is a click of its own button
+    }
+    if (s.mode == MODE_MENU && !menu_can_ok(&s.menu)) {
+        return -1; // e.g. an information entry: holding does nothing
+    }
+    uint32_t held = input_held_ms(INPUT_BTN_MODE);
+    if (held < HOLD_SHOW_MS || held >= s.long_ms) {
+        return -1;
+    }
+    return (int)((held - HOLD_SHOW_MS) * 1000 / (s.long_ms - HOLD_SHOW_MS));
+}
+
+/** Height of n lines of characters of height h (line pitch 1.3 h). */
+static int block_h(int n, uint16_t h)
+{
+    return n ? (n - 1) * h * 13 / 10 + h : 0;
+}
+
+/** Length of the longest word (words end at spaces and after '-' or '.', as in text_wrap). */
+static int longest_word(const char *text)
+{
+    int best = 0, len = 0;
+    for (const char *p = text;; p++) {
+        if (*p && *p != ' ') {
+            len++;
+        }
+        if (!*p || *p == ' ' || *p == '-' || *p == '.') {
+            best = len > best ? len : best;
+            len = 0;
+        }
+        if (!*p) {
+            return best;
+        }
+    }
+}
+
+/**
+ * Character height for `text` in width x max_height, at most `max_lines` lines. Fewer lines win
+ * as long as the characters stay above 60 % of hmax, and words are only split if nothing else
+ * fits at hmin. Fills `lines` / *count for the chosen height.
+ */
+static uint16_t fit(const char *text, uint16_t width, int max_height, uint16_t hmax, uint16_t hmin,
+                    int max_lines, char lines[][TEXT_LINE_MAX + 1], int *count)
+{
+    int word = longest_word(text);
+    for (int allowed = 1; allowed <= max_lines; allowed++) {
+        uint16_t floor = allowed < max_lines ? hmax * 6 / 10 : hmin;
+        floor = floor < hmin ? hmin : floor;
+        for (uint16_t h = hmax; h >= floor && h >= 2; h -= 2) {
+            int cols = 1 + (width - text_cell_w(h)) / text_advance(h);
+            if (cols < word) {
+                continue; // would split a word
+            }
+            char probe[4][TEXT_LINE_MAX + 1];
+            int n = text_wrap(text, cols, probe, 4);
+            if (n <= allowed && block_h(n, h) <= max_height) {
+                *count = text_wrap(text, cols, lines, max_lines);
+                return h;
+            }
+        }
+    }
+    int cols = 1 + (width - text_cell_w(hmin)) / text_advance(hmin); // last resort
+    *count = text_wrap(text, cols, lines, max_lines);
+    return hmin;
+}
+
+static void lines_centred(text_scene_t *sc, uint16_t w, int y, uint16_t h, uint16_t color,
+                          char lines[][TEXT_LINE_MAX + 1], int n)
+{
+    for (int i = 0; i < n; i++) {
+        text_scene_text_centred(sc, w, y + i * h * 13 / 10, h, color, lines[i]);
+    }
+}
+
+/** One centred line with the characters [start, start + len) in another colour. */
+static void line_with_span(text_scene_t *sc, uint16_t w, int y, uint16_t h, const char *text,
+                           size_t start, size_t len, uint16_t color, uint16_t span_color)
+{
+    size_t n = strlen(text);
+    int x = ((int)w - (int)text_width(h, n)) / 2;
+    uint16_t adv = text_advance(h);
+    char part[TEXT_RUN + 1];
+    size_t cuts[] = {0, start, start + len, n};
+    for (int i = 0; i < 3; i++) {
+        size_t a = cuts[i] > n ? n : cuts[i], b = cuts[i + 1] > n ? n : cuts[i + 1];
+        if (b <= a) {
+            continue;
+        }
+        size_t k = b - a > TEXT_RUN ? TEXT_RUN : b - a;
+        memcpy(part, text + a, k);
+        part[k] = '\0';
+        text_scene_text(sc, x + (int)a * adv, y, h, i == 1 ? span_color : color, part);
+    }
+}
+
+static void show(int col, const text_scene_t *sc)
+{
+    esp_err_t err = text_scene_show(col, sc);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "panel %d: %s", col, esp_err_to_name(err));
+    }
+}
+
+static void progress_bar(text_scene_t *sc, uint16_t w, uint16_t h, int progress)
+{
+    if (progress >= 0) {
+        int bw = (w - 20) * progress / 1000;
+        text_scene_rect(sc, 10, h - 16, (uint16_t)(bw > 0 ? bw : 1), 6, s.col.edit);
+    }
+}
+
+/** Value text of entry i as shown: '>' opens a submenu, '<' is Back / Exit. */
+static void shown_value(size_t i, char value[MENU_VALUE])
+{
+    const menu_item_t *it = menu_item_at(&s.menu, i);
+    menu_value(&s.menu, i, value);
+    if (!it) {
+        strlcpy(value, "<", MENU_VALUE);
+    } else if (it->kind == MENU_SUB) {
+        strlcpy(value, ">", MENU_VALUE);
+    }
+}
+
+// --- tile view: one entry per panel ----------------------------------------------------------
+
+#define TILE_LABEL_Y   22
+#define TILE_VALUE_END 176 // value area ends here, the hint follows
+#define TILE_HINT_Y    184
+
+static void tile_entry(text_scene_t *sc, size_t i, bool selected, int progress)
+{
+    uint16_t w = display_width(), h = display_height();
+    const menu_t *m = &s.menu;
+    bool editing = selected && m->editing;
+    text_scene_clear(sc, 0x0000);
+    if (selected) {
+        text_scene_frame(sc, 2, 2, w - 4, h - 4, 3, editing ? s.col.edit : s.col.text);
+    }
+    char lines[3][TEXT_LINE_MAX + 1];
+    int n;
+    uint16_t lh = fit(menu_label(m, i), w - 20, 92, 28, 14, 3, lines, &n);
+    lines_centred(sc, w, TILE_LABEL_Y, lh, selected && !editing ? s.col.text : s.col.dim, lines, n);
+    int top = TILE_LABEL_Y + block_h(n, lh) + 12;
+
+    char value[MENU_VALUE];
+    shown_value(i, value);
+    uint16_t vh = fit(value, w - 20, TILE_VALUE_END - top, 44, 14, 2, lines, &n);
+    int vy = top + (TILE_VALUE_END - top - block_h(n, vh)) / 2;
+    size_t start, len;
+    if (editing && n == 1 && menu_edit_span(m, &start, &len)) {
+        line_with_span(sc, w, vy, vh, lines[0], start, len, s.col.dim, s.col.edit);
+    } else {
+        lines_centred(sc, w, vy, vh,
+                      editing    ? s.col.edit
+                      : selected ? s.col.text
+                                 : s.col.dim,
+                      lines, n);
+    }
+    if (selected) {
+        char h1[MENU_HINT], h2[MENU_HINT];
+        menu_hint(m, s.one_button, h1, h2);
+        text_scene_text_centred(sc, w, TILE_HINT_Y, 14, s.col.dim, h1);
+        text_scene_text_centred(sc, w, TILE_HINT_Y + 20, 14, s.col.dim, h2);
+        progress_bar(sc, w, h, progress);
+    }
+}
+
+static void tile_title(text_scene_t *sc)
+{
+    uint16_t w = display_width();
+    text_scene_clear(sc, 0x0000);
+    char lines[3][TEXT_LINE_MAX + 1];
+    int n;
+    uint16_t th = fit(menu_title(&s.menu), w - 20, 100, 30, 14, 3, lines, &n);
+    lines_centred(sc, w, 60, th, s.col.text, lines, n);
+    text_scene_rect(sc, 20, 60 + block_h(n, th) + 14, w - 40, 3, s.col.dark);
+}
+
+static void draw_tiles(void)
+{
+    const menu_t *m = &s.menu;
+    int first = m->depth ? 1 : 0; // a submenu shows its title on the leftmost panel
+    size_t slots = TEXT_PANELS - first;
+    size_t sel = menu_selected(m), count = menu_entries(m);
+    size_t top = sel < slots ? 0 : sel - slots + 1;
+    int progress = hold_progress();
+    text_scene_t sc;
+    if (first) {
+        tile_title(&sc);
+        show(0, &sc);
+    }
+    for (size_t k = 0; k < slots; k++) {
+        size_t i = top + k;
+        if (i < count) {
+            tile_entry(&sc, i, i == sel, progress);
+        } else {
+            text_scene_clear(&sc, 0x0000);
+        }
+        show(first + (int)k, &sc);
+    }
+}
+
+// --- strip view: label and value across the panels, one big character per panel ------------
+
+#define STRIP_H      92
+#define STRIP_TOP    20
+#define STRIP_BOTTOM 128
+
+static void draw_strip(void)
+{
+    const menu_t *m = &s.menu;
+    uint16_t w = display_width(), h = display_height();
+    size_t sel = menu_selected(m);
+    char value[MENU_VALUE];
+    shown_value(sel, value);
+    uint32_t t = now_ms();
+    char top[TEXT_PANELS + 1], bottom[TEXT_PANELS + 1];
+    text_marquee(menu_label(m, sel), TEXT_PANELS, t, MARQUEE_STEP_MS, top);
+    text_marquee(value, TEXT_PANELS, t, MARQUEE_STEP_MS, bottom);
+    // the edited part of a value that fits (centred like text_marquee() does)
+    size_t start = 0, len = 0, vlen = strlen(value);
+    bool span = m->editing && vlen <= TEXT_PANELS && menu_edit_span(m, &start, &len);
+    int pad = vlen <= TEXT_PANELS ? (int)(TEXT_PANELS - vlen) / 2 : 0;
+    int progress = hold_progress();
+    int cx = (w - text_cell_w(STRIP_H)) / 2;
+    for (int col = 0; col < TEXT_PANELS; col++) {
+        text_scene_t sc;
+        text_scene_clear(&sc, 0x0000);
+        char c[2] = {top[col], 0};
+        text_scene_text(&sc, cx, STRIP_TOP, STRIP_H, m->editing ? s.col.dim : s.col.text, c);
+        uint16_t vc = m->editing ? s.col.edit : s.col.dim;
+        if (span) {
+            int k = col - pad;
+            vc = k >= (int)start && k < (int)(start + len) ? s.col.edit : s.col.dim;
+        }
+        c[0] = bottom[col];
+        text_scene_text(&sc, cx, STRIP_BOTTOM, STRIP_H, vc, c);
+        if (progress >= 0) { // one bar across all panels
+            int fill = (int)w * (progress * TEXT_PANELS - col * 1000) / 1000;
+            fill = fill < 0 ? 0 : fill > w ? w : fill;
+            if (fill) {
+                text_scene_rect(&sc, 0, h - 8, (uint16_t)fill, 5, s.col.edit);
+            }
+        }
+        show(col, &sc);
+    }
+}
+
+// --- time editor: HH MM on four panels, the field being changed blinks ---------------------
+
+#define TIME_DIGIT_H 132
+#define TIME_DIGIT_Y 40
+
+static void draw_time_editor(int field)
+{
+    const menu_t *m = &s.menu;
+    uint16_t w = display_width(), h = display_height();
+    char value[MENU_VALUE];
+    menu_value(m, menu_selected(m), value); // "HH:MM"
+    const char digits[4] = {value[0], value[1], value[3], value[4]};
+    bool on = blink_on();
+    int cx = (w - text_cell_w(TIME_DIGIT_H)) / 2;
+    for (int col = 0; col < 4; col++) {
+        bool active = field == 0 ? col < 2 : col == field + 1;
+        text_scene_t sc;
+        text_scene_clear(&sc, 0x0000);
+        char c[2] = {digits[col], 0};
+        uint16_t color = active ? (on ? s.col.edit : s.col.dim) : s.col.dim;
+        text_scene_text(&sc, cx, TIME_DIGIT_Y, TIME_DIGIT_H, color, c);
+        if (active) { // a bar under the field, steady while the digit blinks
+            text_scene_rect(&sc, 16, TIME_DIGIT_Y + TIME_DIGIT_H + 18, w - 32, 6, s.col.edit);
+        }
+        if (col == 1) { // the colon between hours and minutes, at the panel edge
+            text_scene_rect(&sc, w - 8, TIME_DIGIT_Y + 38, 6, 6, s.col.dim);
+            text_scene_rect(&sc, w - 8, TIME_DIGIT_Y + TIME_DIGIT_H - 44, 6, 6, s.col.dim);
+        }
+        show(col, &sc);
+    }
+
+    static const char *const FIELD[] = {"Hours", "Tens of minutes", "Minutes"};
+    text_scene_t sc;
+    text_scene_clear(&sc, 0x0000);
+    char lines[3][TEXT_LINE_MAX + 1];
+    int n;
+    uint16_t lh = fit(menu_label(m, menu_selected(m)), w - 20, 80, 26, 14, 2, lines, &n);
+    lines_centred(&sc, w, 40, lh, s.col.text, lines, n);
+    uint16_t fh = fit(FIELD[field], w - 20, 70, 22, 14, 2, lines, &n);
+    lines_centred(&sc, w, 140, fh, s.col.edit, lines, n);
+    show(4, &sc);
+
+    text_scene_clear(&sc, 0x0000);
+    char h1[MENU_HINT], h2[MENU_HINT];
+    menu_hint(m, s.one_button, h1, h2);
+    text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
+    text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
+    progress_bar(&sc, w, h, hold_progress());
+    show(5, &sc);
+}
+
+// --- face preview: hours and minutes in the face, name and hint beside ----------------------
+
+static void draw_preview(bool in_menu)
+{
+    update_face();
+    struct tm t;
+    local_now(&t);
+    uint8_t digits[BOARD_NUM_DIGITS];
+    clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false), digits);
+    for (int col = 0; col < 4; col++) {
+        int d = BOARD_NUM_DIGITS - 1 - col; // column 0 = hours tens
+        if (s.preview_valid && s.preview_digits[col] == digits[d]) {
+            continue;
+        }
+        uint32_t code = digits[d] == CLOCK_BLANK ? ETF_CODE_BLANK : '0' + digits[d];
+        esp_err_t err = faceview_draw(DISPLAY_DIGIT(d), code);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "preview: %s", esp_err_to_name(err));
+        }
+        s.preview_digits[col] = digits[d];
+    }
+    s.preview_valid = true;
+
+    uint16_t w = display_width(), h = display_height();
+    text_scene_t sc;
+    text_scene_clear(&sc, 0x0000);
+    char line[TEXT_LINE_MAX + 1];
+    snprintf(line, sizeof(line), "%u / %u", (unsigned)face_position(), (unsigned)s.face_count);
+    text_scene_text_centred(&sc, w, 30, 16, s.col.dim, line);
+    char lines[3][TEXT_LINE_MAX + 1];
+    int n;
+    uint16_t vh = fit(s.face, w - 16, 150, 36, 14, 3, lines, &n);
+    lines_centred(&sc, w, 130 - block_h(n, vh) / 2, vh, s.col.text, lines, n);
+    show(4, &sc);
+
+    text_scene_clear(&sc, 0x0000);
+    char h1[MENU_HINT], h2[MENU_HINT];
+    if (in_menu) {
+        menu_hint(&s.menu, s.one_button, h1, h2);
+    } else {
+        strlcpy(h1, s.one_button ? "CLICK: NEXT" : "< > FACE", sizeof(h1));
+        strlcpy(h2, s.one_button ? "HOLD: MENU" : "MODE: MENU", sizeof(h2));
+    }
+    text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
+    text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
+    progress_bar(&sc, w, h, in_menu ? hold_progress() : -1);
+    show(5, &sc);
+}
+
+// --- modes -----------------------------------------------------------------------------------
+
+static void set_view(ui_view_t v)
+{
+    if (s.view != v) {
+        s.view = v;
+        invalidate_all();
+    }
+}
+
+static void enter_menu(void)
+{
+    refresh_faces(); // the list does not change while the menu is open
+    menu_env_t env = {.face_at = face_at};
+    menu_init(&s.menu, ITEMS_ROOT, COUNT(ITEMS_ROOT), &env);
+    s.mode = MODE_MENU;
+    input_set_max_clicks(1); // clicks act at once, nothing waits for a double click
+    ESP_LOGI(TAG, "menu");
+}
+
+static void enter_clock(void)
+{
+    s.mode = MODE_CLOCK;
+    input_set_max_clicks(s.one_button ? 2 : 1);
+    ESP_LOGI(TAG, "clock");
+}
+
+static void next_face(int dir)
+{
+    refresh_faces();
+    if (!s.face_count) {
+        return;
+    }
+    size_t pos = face_position();
+    size_t i = pos ? (pos - 1 + s.face_count + (size_t)dir) % s.face_count : 0;
+    cfg_set_str("clock.face", s.faces[i]);
+    ESP_LOGI(TAG, "face %s", s.faces[i]);
+    if (cfg_int("clock.namems", 2500) > 0) {
+        s.mode = MODE_NAME;
+    }
+}
+
+static void toggle_backlight(void)
+{
+    int mode = cfg_int("led.mode", 1);
+    if (mode != 0) {
+        s.last_led_mode = mode;
+    }
+    cfg_set_int("led.mode", mode ? 0 : (s.last_led_mode ? s.last_led_mode : 1));
+}
+
+static void clock_input(const input_event_t *ev)
+{
+    bool click = ev->type == INPUT_EV_CLICK, hold = ev->type == INPUT_EV_HOLD;
+    if (s.one_button) {
+        if (ev->button != INPUT_BTN_MODE) {
+            return;
+        }
+        if (hold) {
+            enter_menu();
+        } else if (click && ev->clicks == 1) {
+            next_face(+1);
+        } else if (click && ev->clicks == 2) {
+            toggle_backlight();
+        }
+        return;
+    }
+    if (ev->button == INPUT_BTN_MODE && (click || hold)) {
+        enter_menu();
+    } else if ((ev->button == INPUT_BTN_LEFT || ev->button == INPUT_BTN_RIGHT) && click) {
+        next_face(ev->button == INPUT_BTN_RIGHT ? +1 : -1);
+    } else if (ev->button == INPUT_BTN_POWER && click) {
+        toggle_backlight();
+    }
+}
+
+static void handle(const input_event_t *ev)
+{
+    s.last_input_us = esp_timer_get_time();
+    if (s.mode == MODE_MENU) {
+        if (menu_event(&s.menu, menu_action(ev, s.one_button)) == MENU_LEAVE) {
+            enter_clock();
+        }
+    } else {
+        clock_input(ev);
+    }
+    update_levels_now(); // brightness changes in the menu act at once
+}
+
+static void draw(bool new_second)
+{
+    load_colors();
+    if (s.mode == MODE_MENU && menu_choosing_face(&s.menu)) {
+        set_view(VIEW_PREVIEW);
+        draw_preview(true);
+    } else if (s.mode == MODE_MENU && menu_time_field(&s.menu) >= 0) {
+        set_view(VIEW_TIME);
+        draw_time_editor(menu_time_field(&s.menu));
+    } else if (s.mode == MODE_MENU) {
+        int style = cfg_int("menu.style", STYLE_TILES);
+        if (style != s.style) {
+            s.style = style;
+            invalidate_all();
+        }
+        set_view(VIEW_MENU);
+        if (style == STYLE_STRIP) {
+            draw_strip();
+        } else {
+            draw_tiles();
+        }
+    } else if (s.mode == MODE_NAME) {
+        set_view(VIEW_PREVIEW);
+        draw_preview(false);
+    } else {
+        bool fresh = s.view != VIEW_CLOCK;
+        set_view(VIEW_CLOCK);
+        if (new_second || fresh || s.face[0] == '\0') {
+            update_face();
+            struct tm t;
+            local_now(&t);
+            uint8_t digits[BOARD_NUM_DIGITS];
+            clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false), digits);
+            esp_err_t err = faceview_show(digits);
+            if (err != ESP_OK) {
+                ESP_LOGW(TAG, "draw: %s", esp_err_to_name(err));
+            }
+        }
+    }
+}
+
+static void ui_task(void *unused)
+{
+    time_t last = 0;
+    for (;;) {
+        input_event_t ev;
+        if (xQueueReceive(s.events, &ev, pdMS_TO_TICKS(TICK_MS)) == pdTRUE) {
+            handle(&ev);
+            while (xQueueReceive(s.events, &ev, 0) == pdTRUE) {
+                handle(&ev);
+            }
+        }
+        int64_t idle_ms = (esp_timer_get_time() - s.last_input_us) / 1000;
+        if (s.mode == MODE_MENU && idle_ms > cfg_int("menu.timeout", 30) * 1000LL) {
+            menu_cancel(&s.menu); // an unfinished change is undone
+            enter_clock();
+        } else if (s.mode == MODE_NAME && idle_ms > cfg_int("clock.namems", 2500)) {
+            enter_clock();
+        }
+        time_t now = time(NULL);
+        bool new_second = now != last;
+        if (new_second) {
+            last = now;
+            struct tm t;
+            localtime_r(&now, &t);
+            update_levels(&t);
+        }
+        draw(new_second);
+    }
+}
+
+void ui_input(const input_event_t *ev)
+{
+    if (s.events && xQueueSend(s.events, ev, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "input queue full");
+    }
+}
+
+esp_err_t ui_start(void)
+{
+    const board_profile_t *board = board_get_active();
+    s.one_button = !board || board->input.type == BOARD_INPUT_ONE_BUTTON;
+    const input_timing_t timing = INPUT_TIMING_DEFAULT;
+    s.long_ms = timing.long_ms;
+    s.style = -1;
+    s.events = xQueueCreate(8, sizeof(input_event_t));
+    if (!s.events) {
+        return ESP_ERR_NO_MEM;
+    }
+    enter_clock();
+    return xTaskCreate(ui_task, "ui", 6144, NULL, 4, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}
