@@ -119,10 +119,11 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 ## Phase 4 – Network, setup, REST & web UI 🔌
 
-- [ ] **P4.1** – `components/net`: WiFi STA with reconnect/backoff, status events, status icons
-  on the display.
+- [x] **P4.1** – `components/net`: WiFi STA with reconnect/backoff, status events, SNTP with
+  up to three servers (+ optional DHCP server), settings live. The status icon on the display
+  moved to P4.2.
 - [ ] **P4.2** – Provisioning: SoftAP + captive portal (DNS redirect) when no credentials;
-  Improv-WiFi over serial (for ESP Web Tools).
+  Improv-WiFi over serial (for ESP Web Tools); WiFi status icon on the display.
 - [ ] **P4.3** – mDNS `elekstube-<mac3>.local`, device ID scheme as in v1
   (`lower(name)-<last3MACbytes>`).
 - [ ] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
@@ -256,6 +257,18 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P4.1 done – WiFi STA on the IPSTube Gen1: credentials entered by the user on the
+  console (`wifi set`), connected after ~6 s from power-up, -62 dBm, stable. Free heap with WiFi
+  184 KB (minimum 159 KB, largest block 110 KB) - enough room for HTTP server and REST. Surprise:
+  SNTP never synced in the first build - lwIP's `sntp_setservername()` keeps only the pointer,
+  and the name lived on the stack of the event handler. Reworked: SNTP is configured in
+  `timekeeping` before the first connection, servers `time.ntp` / `time.ntp2`
+  (time.cloudflare.com) / `time.ntp3`, interval `time.ntp_min`, optional DHCP server
+  (`time.ntp_dhcp`, slot 0), every change applies at once; `time` lists the servers with their
+  reachability. First sync ~2 s after the IP address, clock then matched the PC to the second
+  (it had been ~100 s behind); in that run the answer came from the second server, so the
+  fallback works. Menu: no hold bar on information entries, IP address wraps at the dots.
 
 - 2026-12-04 – Phase 3 done (P3.6–P3.8, P8.1) – Menu accepted by the user after three rounds
   (night labels "Display brightness" / "Light brightness", '%' glyph was missing and showed
