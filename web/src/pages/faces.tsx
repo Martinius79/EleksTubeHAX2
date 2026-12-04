@@ -5,6 +5,7 @@ import { useState } from 'preact/hooks';
 import { api, errorText, uploadFace } from '../api';
 import { parseFaceFile } from '../settings';
 import { kib, Message, Progress, useLoad } from '../util';
+import { FaceCreator } from './face-create';
 
 const EMBEDDED = 'minimal'; // built into the firmware, cannot be deleted (D-021)
 const FS_RESERVE = 8 * 1024; // kept free by the firmware (api_http.c)
@@ -122,6 +123,15 @@ export function FacesPage() {
         <input type="file" accept=".etf" disabled={busy} onChange={onFile} />
         {progress !== undefined && <Progress value={progress} />}
       </section>
+      {status.data?.display && (
+        <FaceCreator
+          width={status.data.display.width}
+          height={status.data.display.height}
+          free={st?.mounted ? Math.max(0, st.total - st.used - FS_RESERVE) : undefined}
+          busy={busy}
+          onUploaded={() => faces.reload()}
+        />
+      )}
       {st && (
         <section class="card">
           <h2>Storage</h2>

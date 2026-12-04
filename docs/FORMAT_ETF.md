@@ -1,8 +1,9 @@
 # ETF – EleksTube Face format, version 1.0
 
 `.etf` is the container for one clock face: a set of glyphs (digits 0–9 plus optional extra
-glyphs) for one display size. It is written by `tools/etf` (Python) and the web UI (JS) and read
-by the firmware component `components/etf`. Decisions: D-006, D-020.
+glyphs) for one display size. It is written by `tools/etf` (Python) and the web UI
+(`web/src/etf.ts`) and read by the firmware component `components/etf`. All three are checked
+against the shared fixtures in `test/host/fixtures`. Decisions: D-006, D-020.
 
 Design goals: decode row by row into a small caller buffer (no full frame in RAM), lossless by
 default, small on flash, robust against corrupt or truncated files, simple to implement in C,

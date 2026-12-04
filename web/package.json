@@ -11,10 +11,12 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "pako": "^2.2.0",
     "preact": "^11.2.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
+    "@types/pako": "^2.0.4",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vite-plugin-singlefile": "^2.3.4"

@@ -4,7 +4,7 @@ Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick bo
 finished and note anything surprising under *Progress log*. Architecture decisions live in
 [DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
 
-**Current focus:** Phase 4 – network, setup, REST & web UI
+**Current focus:** Phase 5 – OTA, web flasher, robustness
 **Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
 **Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
 source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
@@ -137,7 +137,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   P5.1.
 - [x] **P4.6** – Web UI `web/` (Preact + Vite + TypeScript), responsive, gzip, embedded in the
   app (`components/webui`, updated with every firmware); built in CI.
-- [ ] **P4.7** – Face upload in the browser: canvas resize to the device size, JS `.etf`
+- [x] **P4.7** – Face upload in the browser: canvas resize to the device size, JS `.etf`
   encoder (decodes pixel-identical to Python; byte identity is impossible because DEFLATE
   output differs between zlib implementations), validated against `test/host/fixtures` in CI,
   preview, upload.
@@ -263,6 +263,22 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P4.7 done – Faces from images in the browser: `web/src/etf.ts` ports the Python
+  encoder (corner background, uniform crop, RAW / RLE / PAL8_RLE / DEFLATE565 / DEFLATE_PAL8,
+  smallest wins) plus a reader for the tests. DEFLATE comes from pako with `windowBits` 12
+  (`CompressionStream` cannot limit the distance); only its deflate module is bundled - the web
+  UI grows from 14 to 27 KB gzip. Node tests: every shared fixture gives the expected outcome and
+  pixels, JS re-encodes of the Python fixtures decode to the same canvases, all encodings round
+  trip with distances <= 4096. Re-encoding real facegen faces in JS gives identical pixels and
+  nearly identical files (nixie-glow 305772 bytes in both, minimal +16 bytes), 30-115 ms per
+  face. Faces page: pick images named by digit (`0.png`, `clock_7.bmp`, `colon.png`, ...),
+  shrink to fit and centre on the top-left colour like `etf.py`, preview in RGB565, name,
+  upload or download `.etf`. Checked on the IPSTube via Edge DevTools automation: 10 generated
+  200x400 PNGs -> 14 KB DEFLATE_PAL8 face, stored and accepted by the firmware's full check; a
+  JS-encoded face also drew correctly on the clock (`face bench` 17 / 104 ms). Browser scaling is
+  not Pillow's LANCZOS, so images that are not already panel-sized may differ slightly from
+  `etf.py --size`.
 
 - 2026-12-04 – P4.8 done – Face storage: `GET /api/faces` reports used / total bytes and whether
   the partition is mounted; uploads that do not fit (free space minus 8 KB for LittleFS) are

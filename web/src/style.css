@@ -253,3 +253,23 @@ button.link {
 code {
   font-size: 0.9em;
 }
+.glyphs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.glyphs figure {
+  margin: 0;
+  text-align: center;
+}
+.glyphs canvas {
+  display: block;
+  width: 3.4rem;
+  border: 1px solid var(--line);
+  image-rendering: auto;
+}
+.glyphs figcaption {
+  font-size: 0.8rem;
+  color: var(--muted);
+}

@@ -47,6 +47,7 @@ source.
 | espressif/cjson 1.7.19 (component registry, wraps cJSON by Dave Gamble) | MIT | https://components.espressif.com/components/espressif/cjson |
 | espressif/mdns 1.15.1 (component registry) | Apache-2.0 | https://components.espressif.com/components/espressif/mdns |
 | Preact 11 (web UI, bundled into the firmware) | MIT | https://github.com/preactjs/preact |
+| pako 2 (deflate part, web UI face encoder, bundled into the firmware) | MIT and Zlib | https://github.com/nodeca/pako |
 | Vite, @preact/preset-vite, vite-plugin-singlefile, TypeScript (web UI build tools only) | MIT / MIT / MIT / Apache-2.0 | https://vite.dev, https://github.com/preactjs/preset-vite, https://github.com/richardtallent/vite-plugin-singlefile, https://www.typescriptlang.org |
 | littlefs (bundled in joltwallet/littlefs) | BSD-3-Clause | https://github.com/littlefs-project/littlefs |
 | littlefs-python (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/jrast/littlefs-python |
