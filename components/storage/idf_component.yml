@@ -1,0 +1,5 @@
+dependencies:
+  joltwallet/littlefs:
+    version: "^1.23.3"
+    rules:
+      - if: "target != linux"

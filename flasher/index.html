@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EleksTubeHAX2 – install from the browser</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+    <script type="module" src="flasher.js"></script>
+  </head>
+  <body>
+    <header><b>EleksTubeHAX2</b> <span>web installer</span></header>
+    <main>
+      <section class="card">
+        <h1>Install the firmware</h1>
+        <p>
+          Installs EleksTubeHAX2 on your clock over USB, straight from this page. It needs Chrome or Edge on a
+          computer (Web Serial); phones and Firefox cannot do this.
+        </p>
+        <ol>
+          <li>Connect the clock to the computer with a USB <b>data</b> cable.</li>
+          <li>Choose your clock below and press <b>Install</b>, then pick its serial port.</li>
+          <li>
+            On a first install, let the installer <b>erase</b> the clock: the old firmware's settings and faces do not
+            fit the new layout. Updating EleksTubeHAX2 keeps settings and faces.
+          </li>
+        </ol>
+        <div class="field">
+          <label for="clock">Clock</label>
+          <select id="clock" disabled>
+            <option>loading…</option>
+          </select>
+        </div>
+        <p id="info" class="muted"></p>
+        <div id="install" hidden>
+          <esp-web-install-button id="button">
+            <button slot="activate" class="primary">Install</button>
+            <span slot="unsupported" class="msg error">This browser cannot talk to USB devices. Use Chrome or Edge on a computer.</span>
+            <span slot="not-allowed" class="msg error">The installer needs a secure connection (https).</span>
+          </esp-web-install-button>
+        </div>
+        <p id="error" class="msg error" hidden></p>
+      </section>
+      <section class="card">
+        <h2>After the install</h2>
+        <p>
+          The clock opens a WiFi network named <code>elekstube-xxxxxx</code>. Connect to it and open
+          <code>http://192.168.4.1/</code> to enter your home network. Afterwards the clock is at
+          <code>http://elekstube-xxxxxx.local/</code> (the same name) in your network; later updates run from its
+          Firmware page.
+        </p>
+        <p class="muted">
+          Clocks without a USB port that the computer recognises need the serial driver of their USB chip (CH340,
+          CP210x).
+        </p>
+      </section>
+    </main>
+    <footer>
+      <a href="https://github.com/Martinius79/EleksTubeHAX2">Source and releases</a> · GPL-3.0 ·
+      installer by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> (Apache-2.0)
+    </footer>
+  </body>
+</html>

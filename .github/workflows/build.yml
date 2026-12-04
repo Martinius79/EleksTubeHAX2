@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds every firmware variant (variants/*.sdkconfig) and checks the Python tools.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call: # used by release.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  variants:
+    name: List variants
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          list=$(python3 -c "import json,pathlib; print(json.dumps(sorted(p.stem for p in pathlib.Path('variants').glob('*.sdkconfig'))))")
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          echo "Variants: $list"
+
+  web:
+    name: Web UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Type check and build
+        run: npm run build
+      - name: Size
+        run: |
+          raw=$(stat -c%s dist/index.html)
+          gz=$(gzip -9 -c dist/index.html | wc -c)
+          echo "Web UI: $raw bytes, $gz bytes gzip" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          retention-days: 14
+          if-no-files-found: error
+          path: web/dist
+
+  firmware:
+    name: Firmware ${{ matrix.variant }}
+    needs: [variants, web]
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(needs.variants.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # git describe -> app version
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: web/dist   # embedded by components/webui
+
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh" > /dev/null
+          python tools/build.py "${{ matrix.variant }}" -- build merge-bin
+
+      - name: Size summary
+        shell: bash
+        run: |
+          d="build/${{ matrix.variant }}"
+          app=$(stat -c%s "$d/elekstubehax2.bin")
+          boot=$(stat -c%s "$d/bootloader/bootloader.bin")
+          {
+            echo "### ${{ matrix.variant }}"
+            echo "| Image | Bytes |"
+            echo "|---|---|"
+            echo "| app | $app |"
+            echo "| bootloader | $boot |"
+            echo
+            echo '```'
+            head -1 "$d/flash_args"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fw-${{ matrix.variant }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            build/${{ matrix.variant }}/merged-binary.bin
+            build/${{ matrix.variant }}/elekstubehax2.bin
+            build/${{ matrix.variant }}/elekstubehax2.elf
+            build/${{ matrix.variant }}/bootloader/bootloader.bin
+            build/${{ matrix.variant }}/partition_table/partition-table.bin
+            build/${{ matrix.variant }}/ota_data_initial.bin
+            build/${{ matrix.variant }}/flash_args
+
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh" > /dev/null
+          python tools/host_test.py
+
+  python-tools:
+    name: Tools & style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - run: pip install -r tools/requirements.txt
+      - name: clang-format check
+        run: |
+          files=$(git ls-files '*.c' '*.h' '*.cpp' '*.hpp' | grep -v '/third_party/' || true)
+          [ -z "$files" ] || clang-format --dry-run -Werror $files
+      - name: Compile check
+        run: python -m compileall -q tools
+      - name: Python unit tests
+        run: python -m unittest discover -s test/tools -v
+      - name: Build all built-in faces (.etf + size report)
+        run: |
+          python tools/facegen/facegen.py build -o out/faces | tee -a "$GITHUB_STEP_SUMMARY"
+          for preset in $(python -c "import sys; sys.path.insert(0, 'tools/facegen'); import facegen; print(' '.join(facegen.PRESETS))"); do
+            python tools/facegen/facegen.py render $preset -o out/faces/preview-$preset --montage
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: faces
+          retention-days: 14
+          path: out/faces
+
+  # Single required status check for the main ruleset - independent of the variant count.
+  ci-ok:
+    name: CI ok
+    if: always()
+    needs: [web, firmware, host-tests, python-tools]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs succeeded
+        run: |
+          echo '${{ toJSON(needs) }}'
+          [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false" ]
