@@ -8,6 +8,11 @@ command `wifi` shows it.
 Implementation: `components/api`. Decisions: D-008 (REST is the primary interface), D-023
 (authentication).
 
+## Web UI
+
+Every `GET` outside `/api` returns the web UI (P4.6, `web/`): one gzip-compressed page embedded
+in the firmware, so it is updated together with it. It uses only the endpoints below.
+
 ## Authentication
 
 Without a password (setting `api.pass` empty, the default) every request is accepted. With a
@@ -54,7 +59,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` 
 
 ```json
 {"name": "IPSTube H401/H402 (Gen1, ESP32)", "version": "a1b2c3d", "board": "ipstube_gen1",
- "face": "nixie-glow", "uptime": 3600,
+ "face": "nixie-glow", "uptime": 3600, "display": {"width": 135, "height": 240},
  "time": {"local": "2026-12-04T10:15:00", "utc": 1796379300, "source": "ntp"},
  "wifi": {"state": "connected", "ssid": "Home", "ip": "192.168.1.20",
           "host": "elekstube-a1b2c3", "rssi": -62, "retries": 0, "reason": 0}}

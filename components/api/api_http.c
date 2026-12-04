@@ -12,6 +12,7 @@
 #include "board.h"
 #include "cJSON.h"
 #include "config.h"
+#include "display.h"
 #include "esp_app_desc.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -25,6 +26,7 @@
 #include "ota.h"
 #include "storage.h"
 #include "timekeeping.h"
+#include "webui.h"
 
 static const char *TAG = "api";
 
@@ -190,6 +192,11 @@ static esp_err_t get_status(httpd_req_t *req)
     cJSON_AddStringToObject(o, "board", board ? board->id : "");
     cJSON_AddStringToObject(o, "face", face);
     cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
+    if (display_width()) {
+        cJSON *d = cJSON_AddObjectToObject(o, "display");
+        cJSON_AddNumberToObject(d, "width", display_width());
+        cJSON_AddNumberToObject(d, "height", display_height());
+    }
     add_time(o);
     add_wifi(o);
     return send_json(req, "200 OK", o);
@@ -515,6 +522,35 @@ static esp_err_t post_wifi(httpd_req_t *req)
     return send_ok(req);
 }
 
+// --- web UI ----------------------------------------------------------------------------------
+
+/**
+ * GET of every path outside /api: the single-page web UI (gzip, revalidated via ETag = build).
+ * Unknown /api paths get a JSON 404 instead.
+ */
+static esp_err_t get_page(httpd_req_t *req)
+{
+    if (strncmp(req->uri, "/api/", 5) == 0 || strcmp(req->uri, "/api") == 0) {
+        return send_error(req, "404 Not Found", "no such endpoint");
+    }
+    char etag[24], match[24] = "";
+    char sha[9];
+    esp_app_get_elf_sha256(sha, sizeof(sha));
+    snprintf(etag, sizeof(etag), "\"%s\"", sha);
+    httpd_resp_set_hdr(req, "ETag", etag);
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    if (httpd_req_get_hdr_value_str(req, "If-None-Match", match, sizeof(match)) == ESP_OK &&
+        strcmp(match, etag) == 0) {
+        httpd_resp_set_status(req, "304 Not Modified");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    size_t size;
+    const uint8_t *page = webui_page(&size);
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    return httpd_resp_send(req, (const char *)page, (ssize_t)size);
+}
+
 // --- server ----------------------------------------------------------------------------------
 
 static const httpd_uri_t ROUTES[] = {
@@ -532,6 +568,7 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/wifi", .method = HTTP_GET, .handler = get_wifi},
     {.uri = "/api/wifi", .method = HTTP_POST, .handler = post_wifi},
     {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = get_scan},
+    {.uri = "/*", .method = HTTP_GET, .handler = get_page}, // last: catches everything else
 };
 
 esp_err_t api_start(void)

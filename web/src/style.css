@@ -1,0 +1,248 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+:root {
+  --bg: #121212;
+  --card: #1e1e1e;
+  --text: #e8e8e8;
+  --muted: #9a9a9a;
+  --line: #333;
+  --accent: #ffa030;
+  --accent-text: #1a1000;
+  --ok: #5fc36b;
+  --error: #ff6b6b;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f4f4;
+    --card: #fff;
+    --text: #1d1d1d;
+    --muted: #666;
+    --line: #ddd;
+    --accent: #c66a00;
+    --accent-text: #fff;
+    --ok: #2e7d32;
+    --error: #c62828;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-weight: 700;
+  color: var(--accent);
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+nav a {
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+nav a.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0 0 0.75rem;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+small {
+  color: var(--muted);
+}
+.field {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) 1.2fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--line);
+}
+.field:first-of-type {
+  border-top: 0;
+}
+@media (max-width: 34rem) {
+  .field {
+    grid-template-columns: 1fr;
+    gap: 0.3rem;
+  }
+  dl {
+    grid-template-columns: 1fr;
+  }
+  dd {
+    margin-bottom: 0.4rem;
+  }
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+input[type='text'],
+input[type='password'],
+input[type='number'],
+input[type='time'],
+input:not([type]),
+select {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+input[type='checkbox'] {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--accent);
+  justify-self: start;
+}
+input[type='color'] {
+  width: 3.5rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+}
+output {
+  min-width: 3.5rem;
+  text-align: right;
+}
+button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+button.danger:not(:disabled) {
+  color: var(--error);
+}
+button.small {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.9rem;
+}
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+}
+.list {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+}
+.list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--line);
+}
+.list li.active > span:first-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  background: var(--bg);
+}
+.msg {
+  margin: 0.5rem 0;
+}
+.msg.ok {
+  color: var(--ok);
+}
+.msg.error {
+  color: var(--error);
+}
+.progress {
+  height: 0.6rem;
+  margin: 0.75rem 0 0.25rem;
+  background: var(--line);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+code {
+  font-size: 0.9em;
+}
