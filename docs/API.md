@@ -37,6 +37,8 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` 
 | GET | `/api/status` | Name, version, board, active face, uptime, time, WiFi |
 | GET | `/api/system` | Version, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
 | POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s) |
+| GET | `/api/ota` | Firmware slots, versions and update state |
+| POST | `/api/ota` | Firmware update (app image as the body), then restart |
 | GET | `/api/config` | All settings as an object key → value (secrets left out) |
 | PATCH | `/api/config` | Change settings |
 | GET | `/api/config/schema` | All settings with type, value, default, limits and help |
@@ -47,7 +49,6 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` 
 | POST | `/api/wifi` | Store network credentials and connect |
 | GET | `/api/wifi/scan` | Networks in range (takes ~2 s) |
 
-Planned: `/api/ota` (firmware update, Phase 5).
 
 ### GET /api/status
 
@@ -62,6 +63,38 @@ Planned: `/api/ota` (firmware update, Phase 5).
 `time.source`: `none`, `rtc`, `ntp` or `manual`. `wifi.state`: `off`, `not set up`,
 `connecting` or `connected`; `reason` is the last disconnect reason of ESP-IDF
 (`wifi_err_reason_t`).
+
+### Firmware update
+
+`POST /api/ota` with the app image of the **same image variant** as the body
+(`build/<variant>/elekstubehax2.bin`, `Content-Type: application/octet-stream`):
+
+```sh
+curl -X POST --data-binary @build/esp32-8MB-dio/elekstubehax2.bin http://<host>/api/ota
+```
+
+The first 288 bytes are checked before anything is written: project, chip and flash settings
+(mode, speed, size) must match the running firmware, so an image for another variant is refused
+with `400`. The image goes into the other app slot and is verified (checksum and SHA-256) at the
+end; on success the answer is `{"ok": true, "version": "...", "restarting": true}` and the clock
+restarts after ~0.5 s. Only one update runs at a time (`409` otherwise). Writing ~1 MB takes
+about half a minute on the IPSTube.
+
+The new firmware confirms itself once display, clock and REST API have run for 30 s. If it
+resets before that (crash, watchdog, power loss), the bootloader starts the previous firmware
+again. This needs a bootloader built with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`
+(`rollback_supported`); the bootloader itself is only replaced over USB.
+
+`GET /api/ota`:
+
+```json
+{"running": "ota_1", "version": "a1b2c3d", "state": "pending", "other": "ota_0",
+ "other_version": "9f8e7d6", "rollback_possible": true, "rollback_supported": true,
+ "busy": false}
+```
+
+`state`: `valid` or `pending` (not confirmed yet). `other_version` is empty if the other slot
+holds no valid firmware.
 
 ### GET /api/config, PATCH /api/config
 

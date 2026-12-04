@@ -22,6 +22,7 @@
 #include "faceview.h"
 #include "mdns.h"
 #include "net.h"
+#include "ota.h"
 #include "storage.h"
 #include "timekeeping.h"
 
@@ -223,19 +224,103 @@ static void reboot_now(void *arg)
     esp_restart();
 }
 
+/** Restart after REBOOT_DELAY, so the answer can leave first. */
+static esp_err_t schedule_reboot(void)
+{
+    static esp_timer_handle_t timer;
+    const esp_timer_create_args_t args = {.callback = reboot_now, .name = "api_reboot"};
+    if (!timer) {
+        ESP_RETURN_ON_ERROR(esp_timer_create(&args, &timer), TAG, "timer");
+    }
+    esp_timer_stop(timer); // fails harmlessly if not running
+    return esp_timer_start_once(timer, REBOOT_DELAY * 1000);
+}
+
 static esp_err_t post_reboot(httpd_req_t *req)
 {
     if (!authorised(req)) {
         return ESP_OK;
     }
-    static esp_timer_handle_t timer;
-    const esp_timer_create_args_t args = {.callback = reboot_now, .name = "api_reboot"};
-    if (!timer && esp_timer_create(&args, &timer) != ESP_OK) {
+    if (schedule_reboot() != ESP_OK) {
         return send_error(req, "500 Internal Server Error", "no timer");
     }
-    esp_timer_start_once(timer, REBOOT_DELAY * 1000);
     ESP_LOGI(TAG, "reboot requested");
     return send_ok(req);
+}
+
+// --- firmware update -------------------------------------------------------------------------
+
+static esp_err_t get_ota(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    ota_status_t st;
+    ota_get_status(&st);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "running", st.running);
+    cJSON_AddStringToObject(o, "version", st.version);
+    cJSON_AddStringToObject(o, "state", st.state);
+    cJSON_AddStringToObject(o, "other", st.other);
+    cJSON_AddStringToObject(o, "other_version", st.other_version);
+    cJSON_AddBoolToObject(o, "rollback_possible", st.rollback_possible);
+    cJSON_AddBoolToObject(o, "rollback_supported", st.rollback_supported);
+    cJSON_AddBoolToObject(o, "busy", st.busy);
+    return send_json(req, "200 OK", o);
+}
+
+/** POST /api/ota: the body is the app image (<project>.bin of the same variant). */
+static esp_err_t post_ota(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    char msg[96] = "";
+    esp_err_t err = req->content_len ? ota_begin(req->content_len) : ESP_ERR_INVALID_SIZE;
+    if (err != ESP_OK) {
+        return send_error(req, err == ESP_ERR_INVALID_STATE ? "409 Conflict" : status_for(err),
+                          err == ESP_ERR_INVALID_STATE ? "an update is already running"
+                                                       : "missing or too large image");
+    }
+    char *buf = malloc(UPLOAD_CHUNK);
+    size_t got = 0;
+    err = buf ? ESP_OK : ESP_ERR_NO_MEM;
+    int64_t t0 = esp_timer_get_time();
+    while (err == ESP_OK && got < req->content_len) {
+        size_t want = req->content_len - got;
+        int n = httpd_req_recv(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
+            continue;
+        }
+        if (n <= 0) {
+            err = ESP_ERR_TIMEOUT;
+            break;
+        }
+        got += (size_t)n;
+        err = ota_write(buf, (size_t)n, msg, sizeof(msg));
+    }
+    free(buf);
+    if (err != ESP_OK) {
+        ota_abort();
+        if (err == ESP_ERR_TIMEOUT) {
+            return ESP_FAIL; // connection lost: close it
+        }
+        return send_error(req, status_for(err), msg[0] ? msg : esp_err_to_name(err));
+    }
+    char version[33];
+    err = ota_finish(version, sizeof(version), msg, sizeof(msg));
+    if (err != ESP_OK) {
+        return send_error(req, "400 Bad Request", msg);
+    }
+    ESP_LOGI(TAG, "firmware %s received in %lld ms, restarting", version,
+             (long long)((esp_timer_get_time() - t0) / 1000));
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", true);
+    cJSON_AddStringToObject(o, "version", version);
+    cJSON_AddBoolToObject(o, "restarting", true);
+    err = send_json(req, "200 OK", o);
+    schedule_reboot();
+    return err;
 }
 
 // --- config ----------------------------------------------------------------------------------
@@ -436,6 +521,8 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/status", .method = HTTP_GET, .handler = get_status},
     {.uri = "/api/system", .method = HTTP_GET, .handler = get_system},
     {.uri = "/api/system/reboot", .method = HTTP_POST, .handler = post_reboot},
+    {.uri = "/api/ota", .method = HTTP_GET, .handler = get_ota},
+    {.uri = "/api/ota", .method = HTTP_POST, .handler = post_ota},
     {.uri = "/api/config", .method = HTTP_GET, .handler = get_config},
     {.uri = "/api/config", .method = HTTP_PATCH, .handler = patch_config},
     {.uri = "/api/config/schema", .method = HTTP_GET, .handler = get_schema},

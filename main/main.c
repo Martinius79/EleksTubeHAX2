@@ -18,11 +18,14 @@
 #include "input.h"
 #include "net.h"
 #include "nvs_flash.h"
+#include "ota.h"
 #include "storage.h"
 #include "timekeeping.h"
 #include "ui.h"
 
 static const char *TAG = "main";
+
+#define OTA_CONFIRM_MS 30000 // a new firmware must run this long without a reset
 
 static void init_nvs(void)
 {
@@ -100,6 +103,7 @@ void app_main(void)
     }
     tk_init();
     const board_profile_t *board = board_get_active();
+    bool healthy = false; // display, clock and REST API started (confirms a new firmware)
 
     check_builtin_faces();
     esp_err_t st_err = storage_mount();
@@ -130,15 +134,23 @@ void app_main(void)
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "display / clock start failed: %s", esp_err_to_name(err));
         }
+        healthy = err == ESP_OK;
     }
     esp_err_t net_err = net_start();
     if (net_err != ESP_OK) {
         ESP_LOGW(TAG, "network: %s", esp_err_to_name(net_err));
+        healthy = false;
     } else {
         esp_err_t api_err = api_start();
         if (api_err != ESP_OK) {
             ESP_LOGW(TAG, "REST API: %s", esp_err_to_name(api_err));
         }
+        healthy = healthy && api_err == ESP_OK;
+    }
+    if (healthy) {
+        // a new firmware is kept once display, clock and REST API run for a while (P5.1);
+        // without confirmation the next reset returns to the previous firmware
+        ota_confirm_after(OTA_CONFIRM_MS);
     }
     esp_err_t cli_err = cli_start();
     if (cli_err != ESP_OK) {

@@ -30,5 +30,6 @@ void app_main(void)
     run_menu_tests();
     run_net_tests();
     run_api_tests();
+    run_ota_tests();
     exit(UNITY_END());
 }
