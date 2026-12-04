@@ -146,8 +146,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 ## Phase 5 – OTA, web flasher, robustness 🔌
 
-- [ ] **P5.1** – OTA via web upload (`esp_ota_ops`) with app rollback (mark valid after
-  successful boot + display init).
+- [x] **P5.1** – OTA via web upload (`esp_ota_ops`) with app rollback (mark valid after
+  successful boot + display init). REST `POST /api/ota`; the web UI page follows in P4.6.
 - [ ] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
   version check, opt-in auto update).
 - [ ] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
@@ -258,6 +258,18 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P5.1 done – Firmware update over WiFi with rollback, verified on the IPSTube.
+  The rollback bootloader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, +80 bytes, 21 % headroom
+  left) went on once over USB together with the app; from now on updates need no download
+  mode. Upload of the 1.05 MB app: 27.7 s (~38 KB/s, flash erase/write bound), restart into
+  `ota_1` as `pending`, `valid` after the 30 s confirmation. Rollback: second update into
+  `ota_0`, reboot via API before the 30 s -> back on `ota_1`, `ota_0` marked invalid. Refused
+  before writing anything: ESP32-S3 image ("built for another chip"), bootloader and `.etf`
+  files ("not a firmware image"). Consequence for USB flashing: after an OTA the clock may run
+  from `ota_1`, so a USB app flash must also write `ota_data_initial.bin` at 0xE000.
+  Follow-ups: a power cut in the first 30 s after an update also rolls back (wanted);
+  progress display on the clock during an update would be nice (P4.6 shows it in the browser).
 
 - 2026-12-04 – P4.3, P4.5 done (D-023) – mDNS: the PC resolves `elekstube-d24b00.local` right
   after boot; the name follows `dev.name` at once (DHCP host name from the next connection).
