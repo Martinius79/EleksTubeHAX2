@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Network: WiFi station with automatic reconnect (growing delay, see net_backoff_ms()), host
-// name, and SNTP once the first IP address arrives. Settings: wifi.on, wifi.ssid, wifi.pass;
+// name, and SNTP (tk_sntp_init) from the first IP address on. Settings: wifi.on, wifi.ssid, wifi.pass;
 // changes take effect at once. Provisioning without credentials follows in P4.2.
 
 #pragma once

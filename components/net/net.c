@@ -27,8 +27,7 @@ static struct {
     portMUX_TYPE lock;
     esp_netif_t *netif;
     esp_timer_handle_t retry;
-    bool want;         // connect when possible (wifi.on and an SSID)
-    bool sntp_started; // SNTP runs from the first connection on
+    bool want; // connect when possible (wifi.on and an SSID)
     net_status_t st;
 } s = {.lock = portMUX_INITIALIZER_UNLOCKED};
 
@@ -167,17 +166,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         s.st.reason = 0;
         portEXIT_CRITICAL(&s.lock);
         ESP_LOGI(TAG, "connected, %s", s.st.host);
-        bool ntp = true;
-        cfg_get_bool("time.ntp_on", &ntp);
-        if (ntp && !s.sntp_started) {
-            char server[CFG_STR_MAX] = "pool.ntp.org";
-            cfg_get_str("time.ntp", server, sizeof(server));
-            esp_err_t err = tk_sntp_start(server);
-            s.sntp_started = err == ESP_OK;
-            if (err != ESP_OK) {
-                ESP_LOGW(TAG, "SNTP: %s", esp_err_to_name(err));
-            }
-        }
+        tk_sntp_network_up();
     }
 }
 
@@ -186,6 +175,10 @@ esp_err_t net_start(void)
     ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif");
     esp_err_t err = esp_event_loop_create_default();
     ESP_RETURN_ON_FALSE(err == ESP_OK || err == ESP_ERR_INVALID_STATE, err, TAG, "event loop");
+    err = tk_sntp_init(); // before the first connection, so a server from DHCP is accepted
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "SNTP: %s", esp_err_to_name(err));
+    }
     s.netif = esp_netif_create_default_wifi_sta();
     ESP_RETURN_ON_FALSE(s.netif, ESP_ERR_NO_MEM, TAG, "sta netif");
     make_host_name(s.st.host, sizeof(s.st.host));

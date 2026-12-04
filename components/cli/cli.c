@@ -183,10 +183,23 @@ static void print_time(void)
     printf("local %s, UTC %s, source %s\n", a, b, tk_source_name(tk_source()));
 }
 
+/** Active NTP servers with the reachability of their last eight requests (octal, as in ntpq). */
+static void print_ntp(void)
+{
+    for (int i = 0; i < CONFIG_LWIP_SNTP_MAX_SERVERS; i++) {
+        char name[64];
+        unsigned reach;
+        if (tk_sntp_server(i, name, sizeof(name), &reach)) {
+            printf("ntp %d: %s, reach %03o\n", i, name, reach & 0xFF);
+        }
+    }
+}
+
 static int cmd_time(int argc, char **argv)
 {
     if (argc == 1) {
         print_time();
+        print_ntp();
         return 0;
     }
     if (strcmp(argv[1], "set") == 0 && argc >= 3) {

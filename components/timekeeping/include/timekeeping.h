@@ -56,8 +56,25 @@ bool tk_time_plausible(time_t t);
 /** Called after every successful SNTP sync (e.g. to write the time to the RTC). */
 void tk_set_sync_hook(void (*hook)(time_t utc));
 
-/** Start SNTP with the given server (chips only; needs a running network interface). */
-esp_err_t tk_sntp_start(const char *server);
+// --- SNTP (chips only) ---------------------------------------------------------------------
+
+#define TK_NTP_SERVERS 3 // time.ntp, time.ntp2, time.ntp3
+
+/**
+ * Configure SNTP from the settings (time.ntp_on, time.ntp*, time.ntp_min, time.ntp_dhcp) and
+ * follow their changes. Needs esp_netif_init(); SNTP runs from tk_sntp_network_up() on.
+ */
+esp_err_t tk_sntp_init(void);
+
+/** The network is up: start SNTP (once; later connections need nothing). */
+void tk_sntp_network_up(void);
+
+/**
+ * Server in lwIP slot `index` (0 .. CONFIG_LWIP_SNTP_MAX_SERVERS - 1): name or address and the
+ * reachability bits of the last eight requests. False if the slot is empty or SNTP is not
+ * running.
+ */
+bool tk_sntp_server(int index, char *name, size_t size, unsigned *reach);
 
 #ifdef __cplusplus
 }
