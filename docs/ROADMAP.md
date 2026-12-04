@@ -4,7 +4,7 @@ Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick bo
 finished and note anything surprising under *Progress log*. Architecture decisions live in
 [DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
 
-**Current focus:** Phase 5 – OTA, web flasher, robustness
+**Current focus:** Phase 6 – Home Assistant (implemented, waits for a test with a broker); P5.9 after a multi-day run
 **Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
 **Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
 source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
@@ -270,6 +270,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-04 – P6.1–P6.4 implemented, not ticked yet – `components/mqtt_ha` (D-028,
+  `docs/MQTT.md`): `espressif/mqtt` client, settings `mqtt.*` (off by default, web UI group,
+  console `mqtt`), discovery for 2 lights (template schema), face select, 3 switches, 2
+  diagnostic sensors; one retained state topic with batched updates; commands -> settings patch ->
+  `api_config_patch()`. Host tests cover discovery, state and every command through the real
+  patch path. On the IPSTube only the client lifecycle is verified (on -> unreachable broker
+  reported, off -> client gone, heap back to ~150 KB); there is no broker in this network yet.
+  Ticks follow after a test with Home Assistant. App +33 KB; `esp32c3-4MB` now has only 10 %
+  (148 KB) of its slot left – the 4 MB layout needs a look before Phase 7 (P7.9).
 - 2026-12-04 – P5.4 done (first deployment with the first release) – Web installer in
   `flasher/` (plain HTML/JS, ESP Web Tools 10.5.2 vendored from npm, no CDN): choose the clock
   (`flasher/clocks.json`, unsupported models listed but disabled), install the factory image plus

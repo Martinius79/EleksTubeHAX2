@@ -21,6 +21,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hwclock.h"
+#include "mqtt_ha.h"
 #include "net.h"
 #include "sdkconfig.h"
 #include "storage.h"
@@ -445,6 +446,21 @@ static int cmd_coredump(int argc, char **argv)
     return 0;
 }
 
+/** MQTT / Home Assistant connection (Phase 6). */
+static int cmd_mqtt(int argc, char **argv)
+{
+    (void)argv;
+    if (argc != 1) {
+        return usage("mqtt (settings: mqtt.on, mqtt.url, mqtt.user, mqtt.pass via 'config set')");
+    }
+    mqtt_ha_status_t st;
+    mqtt_ha_get_status(&st);
+    printf("state %s, %u commands%s%s", st.state, (unsigned)st.commands, st.error[0] ? ", " : "",
+           st.error);
+    putchar(10);
+    return 0;
+}
+
 /** Firmware update from GitHub Releases (P5.2): state, check, install. */
 static int cmd_update(int argc, char **argv)
 {
@@ -569,6 +585,7 @@ esp_err_t cli_start(void)
         {.command = "coredump",
          .help = "coredump [erase]: summary of the last crash",
          .func = cmd_coredump},
+        {.command = "mqtt", .help = "MQTT / Home Assistant state", .func = cmd_mqtt},
         {.command = "update",
          .help = "update [check | install]: firmware from GitHub Releases",
          .func = cmd_update},

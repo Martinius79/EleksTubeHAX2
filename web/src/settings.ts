@@ -30,6 +30,7 @@ export const GROUPS: [prefix: string, title: string][] = [
   ['dev', 'Device'],
   ['api', 'Access'],
   ['menu', 'On-device menu'],
+  ['mqtt', 'Home Assistant (MQTT)'],
   ['upd', 'Firmware updates'],
 ];
 
@@ -105,6 +106,12 @@ export const META: Record<string, Meta> = {
   'menu.edit': { label: 'Colour while editing', widget: color, advanced: true },
   'menu.blink': { label: 'Blink period while editing', unit: 'ms', advanced: true },
   'menu.timeout': { label: 'Close after inactivity', unit: 's', advanced: true },
+  'mqtt.on': { label: 'Connect to an MQTT broker' },
+  'mqtt.url': { label: 'Broker (mqtt://host or mqtts://host:port)' },
+  'mqtt.user': { label: 'User name' },
+  'mqtt.pass': { label: 'Password', widget: { kind: 'password' } },
+  'mqtt.base': { label: 'Topic base', advanced: true },
+  'mqtt.disc': { label: 'Home Assistant discovery prefix (empty: none)', advanced: true },
   'upd.mode': {
     label: 'Online updates',
     widget: {

@@ -17,6 +17,7 @@
 #include "faceview.h"
 #include "hwclock.h"
 #include "input.h"
+#include "mqtt_ha.h"
 #include "net.h"
 #include "nvs_flash.h"
 #include "ota.h"
@@ -172,6 +173,12 @@ void app_main(void)
             ESP_LOGW(TAG, "REST API: %s", esp_err_to_name(api_err));
         }
         healthy = healthy && api_err == ESP_OK;
+    }
+    if (!safe && net_err == ESP_OK) {
+        esp_err_t mq_err = mqtt_ha_start(faceview_list); // Home Assistant, if mqtt.on (Phase 6)
+        if (mq_err != ESP_OK) {
+            ESP_LOGW(TAG, "MQTT: %s", esp_err_to_name(mq_err));
+        }
     }
     update_init(!safe); // daily release check if upd.mode asks for it (P5.2)
     // a new firmware is kept once display, clock, REST API and WiFi run (P5.1); otherwise it
