@@ -151,13 +151,17 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 - [x] **P5.1** – OTA via web upload (`esp_ota_ops`) with app rollback (mark valid after
   successful boot + display init). REST `POST /api/ota`; the web UI page follows in P4.6.
-- [ ] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
-  version check, opt-in auto update).
+- [x] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
+  version check, opt-in auto update), D-027.
 - [x] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
   AP + web UI, peripherals off, offer profile selection (D-026).
-- [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
-  choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
-  "flash from the browser").
+- [x] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, clock
+  choice before flashing (v1 TODO "flash from the browser"). Split off:
+  - [ ] **P5.4b** – Improv WiFi over serial after flashing (moved here from P4.2). Needs the
+    console UART to recognise Improv frames, i.e. an own input loop instead of the linenoise REPL
+    (loses line editing / history) – decide first. Until then WiFi is set up via the setup network.
+  - [ ] **P5.4c** – Board profile chosen in the installer for variants shared by several clocks
+    (an NVS image with `board/profile` per clock, flashed on new installs) – with Phase 7.
 - [x] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
   per flash size a storage image with the default faces (`tools/storage_image.py --default`);
   the ELF files are kept with the release (needed to decode core dumps, P5.7). The Pages
@@ -266,6 +270,29 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-04 – P5.4 done (first deployment with the first release) – Web installer in
+  `flasher/` (plain HTML/JS, ESP Web Tools 10.5.2 vendored from npm, no CDN): choose the clock
+  (`flasher/clocks.json`, unsupported models listed but disabled), install the factory image plus
+  the storage image with the default faces. `tools/flasher_site.py` builds the site from the
+  release files and copies the images next to the manifests (release downloads have no CORS
+  headers); `release.yml` publishes it to GitHub Pages on releases that are no pre-release – the
+  repository needs Settings > Pages > Source "GitHub Actions" once. Local dry run: one variant =
+  34 files, 3.9 MB. Improv (P5.4b) and per-clock board profiles (P5.4c) split off. Found on the
+  way: the P5.7 core dump summary used the Xtensa backtrace fields, so `esp32c3-4MB` did not build
+  (fixed: RISC-V shows no backtrace, the dump decodes with the ELF). App sizes: 4 MB variants have
+  12 % (C3) to 19 % (S2) of their 1.5 MB slot left – watch it.
+- 2026-12-04 – P5.2 done (install from a real release still to be tested) – New component
+  `update`: reads `manifest.json` of the newest release, compares `git describe` versions (tag,
+  rc, commits after the tag; development builds are never replaced automatically), streams the
+  app image of its variant through the `ota` component while hashing it (PSA SHA-256 against the
+  manifest). REST `/api/update` (+ `/check`, `/install`), console `update`, card on the firmware
+  page, settings `upd.mode` (off by default) and `upd.repo` (GitHub `owner/name` or a base URL for
+  self-hosting). Surprise: `esp_http_client_set_redirection()` keeps the transport of the first
+  scheme, so an http -> https redirect sent plain TCP to port 443; every redirect now gets a new
+  client. Verified on the IPSTube: TLS to github.com and GitHub Pages, redirect chains (301 + 302,
+  http -> https), 404 without a release; free heap during the TLS check drops to ~84 KB. Not yet
+  run on hardware: download + install, because there is no release yet (first tag, or a local
+  test server with `upd.repo` pointing at it). App image now 1.29 MB.
 - 2026-12-04 – P5.8 setup done, multi-day run started – `tools/longrun.py record` polls
   `/api/status` + `/api/system` every 60 s into `samples.jsonl`, detects resets by the uptime
   drop, downloads core dumps, optionally logs the console with timestamps (`--serial`, without

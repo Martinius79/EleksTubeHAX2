@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Release (P5.5): a pushed tag v* builds every variant (build.yml), the storage images with the
-# default faces, collects the files with tools/release_assets.py and publishes a GitHub release.
-# Run by hand (workflow_dispatch) it only builds and uploads the files as an artifact.
+# default faces, collects the files with tools/release_assets.py and publishes a GitHub release;
+# a release that is no pre-release also updates the web installer on GitHub Pages (P5.4, needs
+# Settings > Pages > Source "GitHub Actions"). Run by hand (workflow_dispatch) it only builds and
+# uploads the files as artifacts (release files and the installer site).
 name: Release
 
 on:
@@ -46,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the release
+    outputs:
+      version: ${{ steps.collect.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,12 +66,14 @@ jobs:
           name: storage
           path: out/storage
       - name: Collect
+        id: collect
         shell: bash
         run: |
           mkdir -p build
           for d in artifacts/fw-*; do mv "$d" "build/${d#artifacts/fw-}"; done
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then version="${GITHUB_REF_NAME}"; else version="$(git describe --tags --always --dirty)"; fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           python tools/release_assets.py --version "$version" --build build --storage out/storage -o dist/release
           {
             echo "### Release files ($version)"
@@ -90,3 +96,43 @@ jobs:
           flags=(--title "$VERSION" --generate-notes --verify-tag)
           case "$VERSION" in *-*) flags+=(--prerelease) ;; esac # v1.2.0-beta.1
           gh release create "$VERSION" dist/release/* "${flags[@]}"
+
+  pages:
+    name: Web installer site
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: flasher/package-lock.json
+      - run: npm ci --prefix flasher
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-${{ needs.release.outputs.version }}
+          path: dist/release
+      - run: python tools/flasher_site.py --release dist/release -o _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy-pages:
+    name: Publish the web installer
+    needs: [release, pages]
+    # releases only, not pre-releases (v1.2.0-beta.1) or manual runs
+    if: github.ref_type == 'tag' && !contains(needs.release.outputs.version, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

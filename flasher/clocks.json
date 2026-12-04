@@ -1,0 +1,16 @@
+{
+  "_comment": "Clock models of the web flasher (P5.4): image variant and whether a board profile exists. Keep in step with the board profiles (components/board) and ROADMAP Phase 7.",
+  "clocks": [
+    {"name": "IPSTube H401 / H402 (Gen1)", "variant": "esp32-8MB-dio", "supported": true},
+    {"name": "IPSTube S3", "variant": "esp32s3-8MB", "supported": false},
+    {"name": "EleksTube (original)", "variant": "esp32-4MB", "supported": false},
+    {"name": "EleksTube Gen2", "variant": "esp32-4MB", "supported": false},
+    {"name": "PunkCyber / RGB Glow Tube", "variant": "esp32-4MB", "supported": false},
+    {"name": "NovelLife SE", "variant": "esp32-4MB", "supported": false},
+    {"name": "DEsign", "variant": "esp32-4MB", "supported": false},
+    {"name": "Xunfeng", "variant": "esp32s2-4MB", "supported": false},
+    {"name": "MarvelTubes", "variant": "esp32s2-16MB", "supported": false},
+    {"name": "MarvelTubes Gen2", "variant": "esp32-16MB", "supported": false},
+    {"name": "MarvelTubes Mini", "variant": "esp32c3-4MB", "supported": false}
+  ]
+}
