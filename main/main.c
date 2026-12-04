@@ -15,6 +15,7 @@
 #include "faceview.h"
 #include "hwclock.h"
 #include "input.h"
+#include "net.h"
 #include "nvs_flash.h"
 #include "storage.h"
 #include "timekeeping.h"
@@ -128,6 +129,10 @@ void app_main(void)
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "display / clock start failed: %s", esp_err_to_name(err));
         }
+    }
+    esp_err_t net_err = net_start();
+    if (net_err != ESP_OK) {
+        ESP_LOGW(TAG, "network: %s", esp_err_to_name(net_err));
     }
     esp_err_t cli_err = cli_start();
     if (cli_err != ESP_OK) {

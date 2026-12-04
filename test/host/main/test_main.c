@@ -28,5 +28,6 @@ void app_main(void)
     run_cli_tests();
     run_text_tests();
     run_menu_tests();
+    run_net_tests();
     exit(UNITY_END());
 }

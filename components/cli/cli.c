@@ -18,6 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hwclock.h"
+#include "net.h"
 #include "sdkconfig.h"
 #include "storage.h"
 #include "timekeeping.h"
@@ -71,7 +72,11 @@ static void print_item(const cfg_item_t *it)
     int32_t v;
     if (it->type == CFG_TYPE_STR) {
         cfg_get_str(it->key, buf, sizeof(buf));
-        printf("  %-13s = \"%s\"", it->key, buf);
+        if (it->secret) {
+            printf("  %-13s = %s", it->key, buf[0] ? "(set)" : "(not set)");
+        } else {
+            printf("  %-13s = \"%s\"", it->key, buf);
+        }
     } else {
         cfg_get_int(it->key, &v);
         if (it->type == CFG_TYPE_BOOL) {
@@ -355,6 +360,50 @@ static int cmd_reboot(int argc, char **argv)
     return 0;
 }
 
+// --- wifi ------------------------------------------------------------------------------------
+
+static void print_ap(const char *ssid, int8_t rssi, bool open, void *ctx)
+{
+    printf("  %4d dBm  %s%s\n", rssi, ssid[0] ? ssid : "(hidden)", open ? "  (open)" : "");
+}
+
+static int cmd_wifi(int argc, char **argv)
+{
+    if (argc == 1 || strcmp(argv[1], "status") == 0) {
+        net_status_t st;
+        net_get_status(&st);
+        printf("state %s, host %s\n", net_state_name(st.state), st.host);
+        if (st.ssid[0]) {
+            printf("network \"%s\"", st.ssid);
+            if (st.state == NET_CONNECTED) {
+                printf(", ip %s, %d dBm", st.ip, st.rssi);
+            } else if (st.retries) {
+                printf(", %lu failed attempts, last reason %u", (unsigned long)st.retries,
+                       st.reason);
+            }
+            printf("\n");
+        }
+        return 0;
+    }
+    if (strcmp(argv[1], "set") == 0 && (argc == 3 || argc == 4)) {
+        esp_err_t err = cfg_set_str("wifi.pass", argc == 4 ? argv[3] : "");
+        if (err == ESP_OK) {
+            err = cfg_set_str("wifi.ssid", argv[2]); // the change of the SSID reconnects
+        }
+        if (err == ESP_OK) {
+            err = cfg_set_bool("wifi.on", true);
+        }
+        return report(err);
+    }
+    if (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "off") == 0) {
+        return report(cfg_set_bool("wifi.on", strcmp(argv[1], "on") == 0));
+    }
+    if (strcmp(argv[1], "scan") == 0) {
+        return report(net_scan(print_ap, NULL));
+    }
+    return usage("wifi [status | set <ssid> [password] | on | off | scan]");
+}
+
 esp_err_t cli_start(void)
 {
     const esp_console_cmd_t cmds[] = {
@@ -367,6 +416,10 @@ esp_err_t cli_start(void)
         {.command = "face",
          .help = "face [list | set <name> | bench | test | put <name> <size> | rm <name>]",
          .func = cmd_face},
+        {.command = "wifi",
+         .help = "wifi [status | set <ssid> [password] | on | off | scan] (quote names with "
+                 "spaces)",
+         .func = cmd_wifi},
         {.command = "heap", .help = "memory statistics", .func = cmd_heap},
         {.command = "reboot", .help = "save settings and restart", .func = cmd_reboot},
     };

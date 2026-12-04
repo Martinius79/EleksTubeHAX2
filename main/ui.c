@@ -33,6 +33,7 @@
 #include "freertos/task.h"
 #include "hwclock.h"
 #include "menu.h"
+#include "net.h"
 #include "text.h"
 #include "timekeeping.h"
 
@@ -286,6 +287,17 @@ static void info_memory(void *ctx, char *out, size_t size)
     snprintf(out, size, "%u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_8BIT) / 1024));
 }
 
+static void info_wifi(void *ctx, char *out, size_t size)
+{
+    net_status_t st;
+    net_get_status(&st);
+    if (st.state == NET_CONNECTED) {
+        snprintf(out, size, "%s", st.ip);
+    } else {
+        snprintf(out, size, "%s", net_state_name(st.state));
+    }
+}
+
 static const char *const LED_MODES[] = {"Off", "Constant", "Rainbow", "Pulse", "Breath"};
 static const char *const COLOR_NAMES[] = {"Orange", "Red",  "Yellow", "Green",
                                           "Cyan",   "Blue", "Purple", "White"};
@@ -355,6 +367,7 @@ static const menu_item_t ITEMS_TIME[] = {
 };
 
 static const menu_item_t ITEMS_SYSTEM[] = {
+    {.label = "WiFi", .kind = MENU_INFO, .info = info_wifi},
     {.label = "Version", .kind = MENU_INFO, .info = info_version},
     {.label = "Faces", .kind = MENU_INFO, .info = info_faces},
     {.label = "Free memory", .kind = MENU_INFO, .info = info_memory},

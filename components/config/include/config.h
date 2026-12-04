@@ -40,6 +40,7 @@ typedef struct {
     const char *def_str; // STR default
     uint8_t max_len;     // STR: max length without NUL (< CFG_STR_MAX)
     const char *help;
+    bool secret; // never shown (passwords): console and REST print only whether it is set
 } cfg_item_t;
 
 /** Storage backend (NVS on the chips, memory for host tests). All values are int32 or str. */
