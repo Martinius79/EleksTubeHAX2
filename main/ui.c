@@ -150,8 +150,8 @@ static void update_levels(const struct tm *t)
         .end = cfg_int("night.end", 7 * 60),
         .day = {.display = (uint8_t)cfg_int("disp.bright", 255),
                 .backlight = (uint8_t)cfg_int("led.bright", 128)},
-        .night = {.display = (uint8_t)cfg_int("night.bright", 40),
-                  .backlight = (uint8_t)cfg_int("night.led", 20)},
+        .night = {.display = (uint8_t)cfg_int("night.bright", 51),
+                  .backlight = (uint8_t)cfg_int("night.led", 26)},
     };
     clock_levels_t lv;
     if (clock_night_update(&s.night, &nc, clock_minute_of_day(t), &lv)) {
@@ -320,14 +320,14 @@ static const menu_item_t ITEMS_NIGHT[] = {
     {.label = "Night mode", .kind = MENU_BOOL, .key = "night.on"},
     {.label = "Starts", .kind = MENU_TIME, .key = "night.start"},
     {.label = "Ends", .kind = MENU_TIME, .key = "night.end"},
-    {.label = "Display",
+    {.label = "Display brightness",
      .kind = MENU_INT,
      .percent = true,
      .key = "night.bright",
      .min = 10,
      .max = 100,
      .step = 10},
-    {.label = "Light",
+    {.label = "Light brightness",
      .kind = MENU_INT,
      .percent = true,
      .key = "night.led",

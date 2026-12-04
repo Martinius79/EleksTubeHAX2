@@ -40,7 +40,7 @@ static int lit(const uint8_t *img)
 
 static void test_charset_for_the_menu(void)
 {
-    const char *need = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-+./<>? ";
+    const char *need = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-+./<>?% ";
     for (const char *c = need; *c; c++) {
         const char msg[2] = {*c, 0};
         TEST_ASSERT_TRUE_MESSAGE(text_has_glyph(*c), msg);
@@ -51,7 +51,7 @@ static void test_charset_for_the_menu(void)
 
 static void test_every_glyph_is_drawn_inside_the_cell(void)
 {
-    const char *all = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-+./<>?";
+    const char *all = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-+./<>?%";
     for (const char *c = all; *c; c++) {
         const char msg[2] = {*c, 0};
         uint8_t *img = render(*c);
