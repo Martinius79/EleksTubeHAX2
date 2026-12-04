@@ -364,6 +364,35 @@ static esp_err_t patch_config(httpd_req_t *req)
     return send_text_json(req, api_config_json(false));
 }
 
+// --- time zones ------------------------------------------------------------------------------
+
+/** GET /api/timezones: {"version": "...", "zones": [...]} (sent in chunks, ~8 KB). */
+static esp_err_t get_timezones(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    char buf[512];
+    int n = snprintf(buf, sizeof(buf), "{\"version\":\"%s\",\"zones\":[", tz_version());
+    for (size_t i = 0; i < tz_count(); i++) {
+        const char *z = tz_name_at(i);
+        if (n + strlen(z) + 4 > sizeof(buf)) {
+            if (httpd_resp_send_chunk(req, buf, n) != ESP_OK) {
+                return ESP_FAIL;
+            }
+            n = 0;
+        }
+        n += snprintf(buf + n, sizeof(buf) - n, "%s\"%s\"", i ? "," : "", z);
+    }
+    n += snprintf(buf + n, sizeof(buf) - n, "]}");
+    if (httpd_resp_send_chunk(req, buf, n) != ESP_OK) {
+        return ESP_FAIL;
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 // --- faces -----------------------------------------------------------------------------------
 
 static void add_face(const char *name, void *ctx)
@@ -590,6 +619,7 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/config", .method = HTTP_PATCH, .handler = patch_config},
     {.uri = "/api/config/schema", .method = HTTP_GET, .handler = get_schema},
     {.uri = "/api/faces", .method = HTTP_GET, .handler = get_faces},
+    {.uri = "/api/timezones", .method = HTTP_GET, .handler = get_timezones},
     {.uri = FACES_PREFIX "*", .method = HTTP_PUT, .handler = put_face},
     {.uri = FACES_PREFIX "*", .method = HTTP_DELETE, .handler = delete_face},
     {.uri = "/api/wifi", .method = HTTP_GET, .handler = get_wifi},

@@ -47,6 +47,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` 
 | GET | `/api/config` | All settings as an object key → value (secrets left out) |
 | PATCH | `/api/config` | Change settings |
 | GET | `/api/config/schema` | All settings with type, value, default, limits and help |
+| GET | `/api/timezones` | Known time zone names (for `time.tz`) and the tzdata version |
 | GET | `/api/faces` | Available faces, active face and the `clock.face` setting |
 | PUT | `/api/faces/<name>` | Upload a face (`.etf` file as the body) |
 | DELETE | `/api/faces/<name>` | Delete a face |
@@ -120,7 +121,8 @@ curl -X PATCH -d '{"disp.bright": 128, "clock.24h": false}' http://<host>/api/co
 curl -X PATCH -d '{"time.ntp": null}' http://<host>/api/config      # back to the default
 ```
 
-Settings take effect at once; they are written to flash 3 s after the last change.
+Settings take effect at once; they are written to flash 3 s after the last change. `time.tz`
+must be one of the names from `GET /api/timezones` (`{"version": "2026a", "zones": [...]}`).
 
 ### GET /api/config/schema
 

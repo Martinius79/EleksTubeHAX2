@@ -10,6 +10,7 @@
 #include "api.h"
 #include "cJSON.h"
 #include "config.h"
+#include "timekeeping.h"
 
 static const char *type_name(cfg_type_t type)
 {
@@ -141,6 +142,9 @@ static esp_err_t check(const cfg_item_t *it, const cJSON *v, char *msg, size_t s
                 return fail(ESP_ERR_INVALID_ARG, msg, size,
                             "%s: expected a string of at most %u characters", it->key,
                             (unsigned)it->max_len);
+            }
+            if (strcmp(it->key, "time.tz") == 0 && !tz_posix(v->valuestring)) {
+                return fail(ESP_ERR_INVALID_ARG, msg, size, "%s: unknown time zone", it->key);
             }
             return ESP_OK;
     }

@@ -10,6 +10,7 @@ export type Widget =
   | { kind: 'minutes' } // minutes after midnight, shown as HH:MM
   | { kind: 'choice'; options: [number, string][] }
   | { kind: 'face' } // name of a clock face
+  | { kind: 'timezone' } // IANA name from /api/timezones
   | { kind: 'password' };
 
 export interface Meta {
@@ -62,7 +63,7 @@ export const META: Record<string, Meta> = {
   },
   'led.color': { label: 'Colour', widget: color },
   'led.bright': { label: 'Brightness', widget: percent },
-  'time.tz': { label: 'Time zone (IANA name, e.g. Europe/Berlin)' },
+  'time.tz': { label: 'Time zone', widget: { kind: 'timezone' } },
   'time.ntp_on': { label: 'Set the time from the internet (NTP)' },
   'time.ntp': { label: 'NTP server' },
   'time.ntp2': { label: 'Second NTP server', advanced: true },
@@ -132,4 +133,15 @@ export function fromClock(s: string): number {
 export function parseFaceFile(file: string): { name: string; size?: string } | undefined {
   const m = /^([a-z0-9-]{1,31})(?:_(\d+x\d+))?\.etf$/i.exec(file);
   return m ? { name: m[1].toLowerCase(), size: m[2] } : undefined;
+}
+
+/** Group IANA zone names by their region ("Europe/Berlin" -> "Europe"); others under "Other". */
+export function zonesByRegion(zones: string[]): [string, string[]][] {
+  const map = new Map<string, string[]>();
+  for (const z of zones) {
+    const region = z.includes('/') ? z.slice(0, z.indexOf('/')) : 'Other';
+    if (!map.has(region)) map.set(region, []);
+    map.get(region)!.push(z);
+  }
+  return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
 }

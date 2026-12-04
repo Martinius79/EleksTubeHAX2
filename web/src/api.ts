@@ -121,6 +121,7 @@ export const api = {
   setWifi: (ssid: string, password: string) =>
     request<{ ok: boolean }>('POST', '/api/wifi', { ssid, password }),
   ota: () => request<OtaState>('GET', '/api/ota'),
+  timezones: () => request<{ version: string; zones: string[] }>('GET', '/api/timezones'),
 };
 
 /**

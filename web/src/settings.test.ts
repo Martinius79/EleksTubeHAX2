@@ -9,6 +9,7 @@ import {
   groupOf,
   metaOf,
   parseFaceFile,
+  zonesByRegion,
   toClock,
   toHexColor,
   toPercent,
@@ -48,4 +49,13 @@ test('face file names', () => {
   assert.deepEqual(parseFaceFile('My-Face.etf'), { name: 'my-face', size: undefined });
   assert.equal(parseFaceFile('face.png'), undefined);
   assert.equal(parseFaceFile('bad name_135x240.etf'), undefined);
+});
+
+test('time zones grouped by region', () => {
+  const g = zonesByRegion(['Europe/Berlin', 'America/New_York', 'UTC', 'Europe/Paris', 'America/Argentina/Salta']);
+  assert.deepEqual(g, [
+    ['America', ['America/New_York', 'America/Argentina/Salta']],
+    ['Europe', ['Europe/Berlin', 'Europe/Paris']],
+    ['Other', ['UTC']],
+  ]);
 });

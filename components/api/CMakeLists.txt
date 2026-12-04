@@ -3,7 +3,7 @@
 if(IDF_TARGET STREQUAL "linux")
     idf_component_register(SRCS "api_config.c"
                            INCLUDE_DIRS "include"
-                           PRIV_REQUIRES config)
+                           PRIV_REQUIRES config timekeeping)
 else()
     idf_component_register(SRCS "api_config.c" "api_http.c"
                            INCLUDE_DIRS "include"

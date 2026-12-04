@@ -128,8 +128,9 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   (P8.2).
 - [x] **P4.3** – mDNS `elekstube-<mac3>.local`, device ID scheme as in v1
   (`lower(name)-<last3MACbytes>`).
-- [ ] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
-  `face`, `reboot`, `bench` (v1 TODO "config via serial terminal").
+- [x] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
+  `face`, `reboot`, `bench` (v1 TODO "config via serial terminal"). Grown with the phases:
+  also `tz`, `time`, `heap`, `face put/rm/test`; UART, USB-Serial-JTAG or USB-CDC by sdkconfig.
 - [x] **P4.5** – REST API (`esp_http_server`): `/api/status`, `/api/config` (GET/PATCH,
   schema), `/api/faces` (list/upload/delete; select via `clock.face`), `/api/wifi`,
   `/api/system`. Spec in `docs/API.md`. Auth: optional password (D-023). `/api/ota` moved to
@@ -143,8 +144,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [ ] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
   present (fallback `minimal` is already embedded, D-021); ship `nixie-glow` in the initial
   storage image.
-- [ ] **P4.9** – Timezone: picker in the web UI + optional one-shot/weekly IP geolocation
-  (ip-api.com, returns IANA name).
+- [x] **P4.9** – Timezone: picker in the web UI (`/api/timezones`, grouped by region) and the
+  browser's own zone with one click; IP geolocation dropped (D-024).
 
 ## Phase 5 – OTA, web flasher, robustness 🔌
 

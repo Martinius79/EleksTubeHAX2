@@ -11,6 +11,7 @@ import {
   groupOf,
   metaOf,
   toClock,
+  zonesByRegion,
   toHexColor,
   toPercent,
 } from '../settings';
@@ -22,11 +23,13 @@ function Field({
   item,
   value,
   faces,
+  zones,
   onChange,
 }: {
   item: SchemaItem;
   value: Value | null | undefined;
   faces: string[];
+  zones: string[];
   onChange: (v: Value | null) => void;
 }) {
   const meta = metaOf(item.key, item.help);
@@ -91,6 +94,30 @@ function Field({
         ))}
       </select>
     );
+  } else if (w.kind === 'timezone') {
+    const browser = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const known = zones.includes(String(value));
+    input = (
+      <span class="stack">
+        <select id={id} value={String(value)} onChange={(e) => onChange(str(e))}>
+          {!known && <option value={String(value)}>{String(value)}</option>}
+          {zonesByRegion(zones).map(([region, list]) => (
+            <optgroup label={region} key={region}>
+              {list.map((z) => (
+                <option value={z} key={z}>
+                  {z.slice(z.indexOf('/') + 1).replace(/_/g, ' ')}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        {browser && browser !== value && zones.includes(browser) && (
+          <button type="button" class="small" onClick={() => onChange(browser)}>
+            Use this device's zone ({browser})
+          </button>
+        )}
+      </span>
+    );
   } else if (item.type === 'int') {
     input = (
       <span class="row">
@@ -114,6 +141,7 @@ function Field({
 export function SettingsPage() {
   const schema = useLoad(api.schema);
   const faces = useLoad(api.faces);
+  const zones = useLoad(api.timezones);
   const [changes, setChanges] = useState<Changes>({});
   const [advanced, setAdvanced] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string }>();
@@ -174,6 +202,7 @@ export function SettingsPage() {
               key={item.key}
               item={item}
               faces={faces.data?.faces ?? []}
+              zones={zones.data?.zones ?? []}
               value={item.key in changes ? changes[item.key] : item.value}
               onChange={(v) => {
                 const next = { ...changes };
