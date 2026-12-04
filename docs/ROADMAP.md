@@ -263,6 +263,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-04 – P4.9, P4.4 done – Time zone picker: `/api/timezones` streams the built-in list
+  (tzdata 2026f, 597 zones) as chunked JSON; the settings page groups it by region and offers
+  the browser's own zone with one click (no IP geolocation, D-024). `PATCH /api/config`
+  refuses unknown zones (`Mars/Olympus` -> 400 "time.tz: unknown time zone", host-tested and
+  checked on the IPSTube via OTA). Field grid uses `minmax(0, ...)` so long select options
+  cannot widen narrow screens. Headless Edge on Windows cannot render below ~500 px width, so
+  phone layouts are checked at 600 px.
+
 - 2026-12-04 – P4.2 done – Setup network: opens without credentials or after 2 min without
   connection (`wifi.ap` never / when needed / always, optional WPA2 `wifi.appass`), named like
   the host name; the station keeps trying but pauses while phones are connected (channel scans

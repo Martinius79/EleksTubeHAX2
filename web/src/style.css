@@ -98,7 +98,7 @@ small {
 }
 .field {
   display: grid;
-  grid-template-columns: minmax(10rem, 1fr) 1.2fr;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.2fr);
   align-items: center;
   gap: 0.75rem;
   padding: 0.45rem 0;
@@ -109,7 +109,7 @@ small {
 }
 @media (max-width: 34rem) {
   .field {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.3rem;
   }
   dl {
@@ -143,6 +143,7 @@ input[type='time'],
 input:not([type]),
 select {
   width: 100%;
+  min-width: 0;
   padding: 0.4rem 0.55rem;
   background: var(--bg);
   border: 1px solid var(--line);
