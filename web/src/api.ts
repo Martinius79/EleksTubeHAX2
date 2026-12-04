@@ -57,6 +57,7 @@ export interface Faces {
   active: string;
   setting: string;
   faces: string[];
+  storage?: { mounted: boolean; total: number; used: number };
 }
 
 export interface Network {
@@ -116,6 +117,7 @@ export const api = {
   faces: () => request<Faces>('GET', '/api/faces'),
   deleteFace: (name: string) =>
     request<{ ok: boolean }>('DELETE', `/api/faces/${encodeURIComponent(name)}`),
+  formatStorage: () => request<{ ok: boolean }>('POST', '/api/storage/format', { confirm: true }),
   wifi: () => request<WifiState>('GET', '/api/wifi'),
   scan: () => request<Network[]>('GET', '/api/wifi/scan'),
   setWifi: (ssid: string, password: string) =>

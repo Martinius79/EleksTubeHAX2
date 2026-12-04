@@ -34,6 +34,7 @@ static const char *TAG = "api";
 #define BODY_MAX     4096                           // JSON request bodies
 #define FACE_MAX     (1024 * 1024)                  // largest face upload
 #define UPLOAD_TMP   STORAGE_BASE "/api_upload.tmp" // own name: the console may upload too
+#define FS_RESERVE   (8 * 1024) // kept free on the storage for LittleFS metadata
 #define UPLOAD_CHUNK 2048
 #define REBOOT_DELAY 500 // ms, lets the answer leave first
 #define FACES_PREFIX "/api/faces/"
@@ -412,7 +413,22 @@ static esp_err_t get_faces(httpd_req_t *req)
     cJSON_AddStringToObject(o, "active", active);
     cJSON_AddStringToObject(o, "setting", setting);
     faceview_list(add_face, cJSON_AddArrayToObject(o, "faces"));
+    storage_info_t st;
+    storage_get_info(&st);
+    cJSON *j = cJSON_AddObjectToObject(o, "storage");
+    cJSON_AddBoolToObject(j, "mounted", st.mounted);
+    cJSON_AddNumberToObject(j, "total", (double)st.total);
+    cJSON_AddNumberToObject(j, "used", (double)st.used);
     return send_json(req, "200 OK", o);
+}
+
+/** Bytes an upload may use: free space minus a reserve for the file system itself. */
+static size_t upload_room(void)
+{
+    storage_info_t st;
+    storage_get_info(&st);
+    size_t free_bytes = st.total > st.used ? st.total - st.used : 0;
+    return free_bytes > FS_RESERVE ? free_bytes - FS_RESERVE : 0;
 }
 
 /** Face name from the URI /api/faces/<name> (no query string); false if missing or too long. */
@@ -438,6 +454,17 @@ static esp_err_t put_face(httpd_req_t *req)
     }
     if (req->content_len == 0 || req->content_len > FACE_MAX) {
         return send_error(req, "400 Bad Request", "file missing or too large");
+    }
+    storage_info_t st;
+    storage_get_info(&st);
+    if (!st.mounted) {
+        return send_error(req, "503 Service Unavailable", "storage not available - format it");
+    }
+    if (req->content_len > upload_room()) {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "not enough space (%u KB free)",
+                 (unsigned)(upload_room() / 1024));
+        return send_error(req, "507 Insufficient Storage", msg);
     }
     char *buf = malloc(UPLOAD_CHUNK);
     FILE *f = buf ? fopen(UPLOAD_TMP, "wb") : NULL;
@@ -483,6 +510,31 @@ static esp_err_t delete_face(httpd_req_t *req)
     }
     esp_err_t err = faceview_remove(name);
     return err == ESP_OK ? send_ok(req) : send_error(req, status_for(err), "cannot delete");
+}
+
+/** POST /api/storage/format {"confirm": true}: erase all stored faces. */
+static esp_err_t post_format(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    char *body = read_body(req);
+    if (!body) {
+        return ESP_OK;
+    }
+    cJSON *o = cJSON_Parse(body);
+    free(body);
+    bool confirmed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "confirm"));
+    cJSON_Delete(o);
+    if (!confirmed) {
+        return send_error(req, "400 Bad Request", "send {\"confirm\": true} to erase all faces");
+    }
+    esp_err_t err = faceview_with_files_closed(storage_format);
+    if (err != ESP_OK) {
+        return send_error(req, status_for(err), "format failed");
+    }
+    ESP_LOGW(TAG, "storage formatted");
+    return send_ok(req);
 }
 
 // --- wifi ------------------------------------------------------------------------------------
@@ -622,6 +674,7 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/timezones", .method = HTTP_GET, .handler = get_timezones},
     {.uri = FACES_PREFIX "*", .method = HTTP_PUT, .handler = put_face},
     {.uri = FACES_PREFIX "*", .method = HTTP_DELETE, .handler = delete_face},
+    {.uri = "/api/storage/format", .method = HTTP_POST, .handler = post_format},
     {.uri = "/api/wifi", .method = HTTP_GET, .handler = get_wifi},
     {.uri = "/api/wifi", .method = HTTP_POST, .handler = post_wifi},
     {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = get_scan},

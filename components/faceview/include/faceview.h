@@ -35,6 +35,13 @@ esp_err_t faceview_install(const char *tmp_path, const char *name);
 /** Delete a face; if it is the active one the fallback is shown. */
 esp_err_t faceview_remove(const char *name);
 
+/**
+ * Run `op` (e.g. formatting the storage) while no face file is open: a stored active face is
+ * swapped for the embedded one and loaded again afterwards (the embedded one stays if it is gone).
+ * Drawing waits meanwhile. Returns the result of `op`.
+ */
+esp_err_t faceview_with_files_closed(esp_err_t (*op)(void));
+
 /** Draw one glyph (Unicode code, e.g. '7' or ETF_CODE_BLANK) on the selected digits. */
 esp_err_t faceview_draw(uint8_t digits, uint32_t code);
 

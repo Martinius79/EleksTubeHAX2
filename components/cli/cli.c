@@ -355,6 +355,29 @@ static int cmd_face(int argc, char **argv)
     return usage("face [list | set <name> | bench | test | put <name> <size> | rm <name>]");
 }
 
+static int cmd_storage(int argc, char **argv)
+{
+    if (argc == 3 && strcmp(argv[1], "format") == 0 && strcmp(argv[2], "yes") == 0) {
+        esp_err_t err = faceview_with_files_closed(storage_format);
+        if (err == ESP_OK) {
+            printf("formatted - all stored faces are gone\n");
+        }
+        return report(err);
+    }
+    if (argc != 1) {
+        return usage("storage [format yes]");
+    }
+    storage_info_t st;
+    storage_get_info(&st);
+    if (!st.mounted) {
+        printf("storage: not mounted (unreadable or never formatted) - storage format yes\n");
+        return 1;
+    }
+    printf("storage: %u of %u KB used, %u KB free\n", (unsigned)(st.used / 1024),
+           (unsigned)(st.total / 1024), (unsigned)((st.total - st.used) / 1024));
+    return 0;
+}
+
 // --- system ----------------------------------------------------------------------------------
 
 static int cmd_heap(int argc, char **argv)
@@ -433,6 +456,9 @@ esp_err_t cli_start(void)
         {.command = "face",
          .help = "face [list | set <name> | bench | test | put <name> <size> | rm <name>]",
          .func = cmd_face},
+        {.command = "storage",
+         .help = "storage [format yes] (format erases all stored faces)",
+         .func = cmd_storage},
         {.command = "wifi",
          .help = "wifi [status | set <ssid> [password] | on | off | scan] (quote names with "
                  "spaces)",

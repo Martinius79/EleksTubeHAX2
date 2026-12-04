@@ -32,7 +32,7 @@ other setting.
 ## Errors
 
 Errors carry a status code and `{"error": "<message>"}`: `400` invalid request or value, `401`
-password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` storage full,
+password required, `404` unknown setting or face, `503` WiFi busy (scan) or storage not mounted, `507` storage full,
 `500` other.
 
 ## Endpoints
@@ -51,6 +51,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` 
 | GET | `/api/faces` | Available faces, active face and the `clock.face` setting |
 | PUT | `/api/faces/<name>` | Upload a face (`.etf` file as the body) |
 | DELETE | `/api/faces/<name>` | Delete a face |
+| POST | `/api/storage/format` | Erase all stored faces (`{"confirm": true}`) |
 | GET | `/api/wifi` | WiFi state |
 | POST | `/api/wifi` | Store network credentials and connect |
 | GET | `/api/wifi/scan` | Networks in range (takes ~2 s) |
@@ -143,21 +144,32 @@ An array with one entry per setting:
 `GET /api/faces`:
 
 ```json
-{"active": "nixie-glow", "setting": "nixie-glow", "faces": ["minimal", "nixie-glow", "vfd"]}
+{"active": "nixie-glow", "setting": "nixie-glow", "faces": ["minimal", "nixie-glow", "vfd"],
+ "storage": {"mounted": true, "total": 1966080, "used": 1040384}}
 ```
+
+`storage` is the face storage in bytes; `mounted` is false when the partition is unreadable
+(never formatted or damaged) - then only the embedded face exists until it is formatted.
 
 The embedded face `minimal` is always listed and cannot be replaced or deleted. To switch
 faces, set `clock.face` via `PATCH /api/config`.
 
 `PUT /api/faces/<name>` with the `.etf` file for the panel size of this clock as the body
 (`Content-Type: application/octet-stream`, at most 1 MB). The file is checked before it replaces
-a face of the same name; the answer is `201` with `{"ok": true}`.
+a face of the same name; the answer is `201` with `{"ok": true}`. Uploads that do not fit into
+the free space (minus 8 KB kept for the file system) are refused up front with `507`; the
+upload needs room for the new file while a face of the same name still exists.
 
 ```sh
 curl -X PUT --data-binary @nixie-glow_135x240.etf http://<host>/api/faces/nixie-glow
 ```
 
 `DELETE /api/faces/<name>` removes a face; if it was active, the embedded face is shown.
+
+`POST /api/storage/format` with `{"confirm": true}` erases the storage partition and mounts the
+empty file system (also repairs an unreadable one). Every stored face is gone; the embedded face
+is shown. Without the confirmation the answer is `400`. The console offers the same as
+`storage format yes`.
 
 ### WiFi
 

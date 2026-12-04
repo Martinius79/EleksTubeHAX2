@@ -4,9 +4,10 @@
 import { useState } from 'preact/hooks';
 import { api, errorText, uploadFace } from '../api';
 import { parseFaceFile } from '../settings';
-import { Message, Progress, useLoad } from '../util';
+import { kib, Message, Progress, useLoad } from '../util';
 
 const EMBEDDED = 'minimal'; // built into the firmware, cannot be deleted (D-021)
+const FS_RESERVE = 8 * 1024; // kept free by the firmware (api_http.c)
 
 export function FacesPage() {
   const faces = useLoad(api.faces);
@@ -46,12 +47,28 @@ export function FacesPage() {
       setMsg({ kind: 'error', text: `This file is for ${parsed.size} panels, this clock has ${panel}.` });
       return;
     }
+    const st = faces.data?.storage;
+    if (st && !st.mounted) {
+      setMsg({ kind: 'error', text: 'The storage is not available - format it first (below).' });
+      return;
+    }
+    if (st && file.size > st.total - st.used - FS_RESERVE) {
+      const room = Math.max(0, st.total - st.used - FS_RESERVE);
+      setMsg({ kind: 'error', text: `Not enough space: the file has ${kib(file.size)}, ${kib(room)} are free. Delete a face first.` });
+      return;
+    }
     setProgress(0);
     run(() => uploadFace(parsed.name, file, setProgress), `Face "${parsed.name}" uploaded.`);
   }
 
+  function format() {
+    if (!confirm('Erase the storage? All uploaded faces are deleted; the built-in face stays.')) return;
+    run(() => api.formatStorage(), 'Storage formatted.');
+  }
+
   if (faces.error) return <Message kind="error">{faces.error}</Message>;
   const f = faces.data;
+  const st = f?.storage;
   return (
     <>
       <section class="card">
@@ -85,6 +102,17 @@ export function FacesPage() {
             ))}
           </ul>
         )}
+        {st?.mounted && (
+          <>
+            <Progress value={st.total ? st.used / st.total : 0} />
+            <small>
+              Storage: {kib(st.used)} of {kib(st.total)} used, {kib(Math.max(0, st.total - st.used))} free
+            </small>
+          </>
+        )}
+        {st && !st.mounted && (
+          <Message kind="error">The storage cannot be read (never formatted or damaged). Only the built-in face is available.</Message>
+        )}
       </section>
       <section class="card">
         <h2>Upload a face</h2>
@@ -94,6 +122,18 @@ export function FacesPage() {
         <input type="file" accept=".etf" disabled={busy} onChange={onFile} />
         {progress !== undefined && <Progress value={progress} />}
       </section>
+      {st && (
+        <section class="card">
+          <h2>Storage</h2>
+          <p>
+            Formatting erases every uploaded face{st.mounted ? '' : ' and makes the storage usable again'}. The built-in
+            face always stays.
+          </p>
+          <button class="danger" disabled={busy} onClick={format}>
+            Format storage
+          </button>
+        </section>
+      )}
       {msg && <Message kind={msg.kind}>{msg.text}</Message>}
     </>
   );

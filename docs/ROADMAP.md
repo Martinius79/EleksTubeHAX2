@@ -141,9 +141,9 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   encoder (decodes pixel-identical to Python; byte identity is impossible because DEFLATE
   output differs between zlib implementations), validated against `test/host/fixtures` in CI,
   preview, upload.
-- [ ] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
+- [x] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
   present (fallback `minimal` is already embedded, D-021); ship `nixie-glow` in the initial
-  storage image.
+  storage image (`tools/storage_image.py --default`; attaching it to releases is part of P5.5).
 - [x] **P4.9** – Timezone: picker in the web UI (`/api/timezones`, grouped by region) and the
   browser's own zone with one click; IP geolocation dropped (D-024).
 
@@ -158,7 +158,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
   choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
   "flash from the browser").
-- [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update.
+- [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
+  per flash size a storage image with the default faces (`tools/storage_image.py --default`).
 - [ ] **P5.6** – Factory reset (long press at boot + API + console).
 - [ ] **P5.7** – Core dump partition + `/api/system/coredump` download.
 - [ ] **P5.8** 🔌 – Long-run test setup: serial log capture with timestamps, periodic heap /
@@ -262,6 +263,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P4.8 done – Face storage: `GET /api/faces` reports used / total bytes and whether
+  the partition is mounted; uploads that do not fit (free space minus 8 KB for LittleFS) are
+  refused before any byte is written (`507 not enough space (896 KB free)` for a 1 MB file on the
+  IPSTube, 1016 of 1920 KB used). Explicit format via `POST /api/storage/format`
+  (`{"confirm": true}`), console `storage format yes` and a button on the faces page; it runs
+  with the active face file closed (`faceview_with_files_closed`) and also mounts a partition that
+  was unreadable at boot. `/storage/faces` is created on mount. `tools/storage_image.py
+  --default` renders `nixie-glow` in both panel sizes into the image (fits the 896 KB partition of
+  the 4 MB layout, tested). Formatting was not run on the clock (it would delete the uploaded
+  faces) - to be tried by hand.
 
 - 2026-12-04 – P4.9, P4.4 done – Time zone picker: `/api/timezones` streams the built-in list
   (tzdata 2026f, 597 zones) as chunked JSON; the settings page groups it by region and offers
