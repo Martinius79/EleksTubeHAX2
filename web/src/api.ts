@@ -111,6 +111,8 @@ export const api = {
   status: () => request<Status>('GET', '/api/status'),
   system: () => request<SystemInfo>('GET', '/api/system'),
   reboot: () => request<{ ok: boolean }>('POST', '/api/system/reboot'),
+  factoryReset: (faces: boolean) =>
+    request<{ ok: boolean }>('POST', '/api/system/factory-reset', { confirm: true, faces }),
   schema: () => request<SchemaItem[]>('GET', '/api/config/schema'),
   patch: (changes: Record<string, Value | null>) =>
     request<Record<string, Value>>('PATCH', '/api/config', changes),

@@ -21,6 +21,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "faceview.h"
+#include "factory.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
 #include "net.h"
@@ -257,6 +258,34 @@ static esp_err_t post_reboot(httpd_req_t *req)
         return send_error(req, "500 Internal Server Error", "no timer");
     }
     ESP_LOGI(TAG, "reboot requested");
+    return send_ok(req);
+}
+
+/** POST /api/system/factory-reset {"confirm": true, "faces": false}: defaults, then restart. */
+static esp_err_t post_factory_reset(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    char *body = read_body(req);
+    if (!body) {
+        return ESP_OK;
+    }
+    cJSON *o = cJSON_Parse(body);
+    free(body);
+    bool confirmed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "confirm"));
+    bool faces = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "faces"));
+    cJSON_Delete(o);
+    if (!confirmed) {
+        return send_error(req, "400 Bad Request", "send {\"confirm\": true} to reset all settings");
+    }
+    esp_err_t err = factory_reset(faces);
+    if (err == ESP_OK) {
+        err = schedule_reboot();
+    }
+    if (err != ESP_OK) {
+        return send_error(req, status_for(err), "factory reset failed");
+    }
     return send_ok(req);
 }
 
@@ -665,6 +694,7 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/status", .method = HTTP_GET, .handler = get_status},
     {.uri = "/api/system", .method = HTTP_GET, .handler = get_system},
     {.uri = "/api/system/reboot", .method = HTTP_POST, .handler = post_reboot},
+    {.uri = "/api/system/factory-reset", .method = HTTP_POST, .handler = post_factory_reset},
     {.uri = "/api/ota", .method = HTTP_GET, .handler = get_ota},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = post_ota},
     {.uri = "/api/config", .method = HTTP_GET, .handler = get_config},

@@ -15,6 +15,7 @@
 #include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "faceview.h"
+#include "factory.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hwclock.h"
@@ -389,6 +390,22 @@ static int cmd_heap(int argc, char **argv)
     return 0;
 }
 
+static int cmd_factory_reset(int argc, char **argv)
+{
+    bool faces = argc == 3 && strcmp(argv[2], "faces") == 0;
+    if (argc < 2 || strcmp(argv[1], "yes") != 0 || (argc == 3 && !faces) || argc > 3) {
+        return usage("factory-reset yes [faces]");
+    }
+    esp_err_t err = factory_reset(faces);
+    if (err != ESP_OK) {
+        return report(err);
+    }
+    printf("settings reset%s - restarting\n", faces ? ", faces erased" : "");
+    vTaskDelay(pdMS_TO_TICKS(200)); // let the text leave the UART
+    esp_restart();
+    return 0;
+}
+
 static int cmd_reboot(int argc, char **argv)
 {
     cfg_flush(); // do not lose settings changed in the last seconds
@@ -465,6 +482,10 @@ esp_err_t cli_start(void)
          .func = cmd_wifi},
         {.command = "heap", .help = "memory statistics", .func = cmd_heap},
         {.command = "reboot", .help = "save settings and restart", .func = cmd_reboot},
+        {.command = "factory-reset",
+         .help = "factory-reset yes [faces]: all settings to defaults (with 'faces' also erase "
+                 "the stored faces), then restart",
+         .func = cmd_factory_reset},
     };
     esp_console_repl_t *repl = NULL;
     esp_console_repl_config_t repl_cfg = ESP_CONSOLE_REPL_CONFIG_DEFAULT();

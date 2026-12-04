@@ -160,7 +160,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   "flash from the browser").
 - [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
   per flash size a storage image with the default faces (`tools/storage_image.py --default`).
-- [ ] **P5.6** – Factory reset (long press at boot + API + console).
+- [x] **P5.6** – Factory reset (long press at boot + API + console), D-025.
 - [ ] **P5.7** – Core dump partition + `/api/system/coredump` download.
 - [ ] **P5.8** 🔌 – Long-run test setup: serial log capture with timestamps, periodic heap /
   uptime / reset-reason / WiFi stats over console or REST, crash + core dump collection.
@@ -263,6 +263,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P5.6 done – Factory reset (`components/factory`, D-025): all settings to defaults,
+  board profile kept, faces only on request. Mode button held from power-on: the displays count
+  down 10 s ("Factory reset / keep holding / release to cancel"), button events are swallowed
+  meanwhile. Also `POST /api/system/factory-reset` (`{"confirm": true}`), console
+  `factory-reset yes [faces]` and a button on the status page. Installed via OTA; the console
+  refuses calls without `yes`. Not run on the clock (it would erase the WiFi credentials while
+  nobody is there to enter them again) - the button countdown and a real reset are to be tried
+  by hand.
 
 - 2026-12-04 – P4.7 done – Faces from images in the browser: `web/src/etf.ts` ports the Python
   encoder (corner background, uniform crop, RAW / RLE / PAL8_RLE / DEFLATE565 / DEFLATE_PAL8,

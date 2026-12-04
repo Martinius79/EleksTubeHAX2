@@ -42,6 +42,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 | GET | `/api/status` | Name, version, board, active face, uptime, time, WiFi |
 | GET | `/api/system` | Version, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
 | POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s) |
+| POST | `/api/system/factory-reset` | All settings to defaults, then restart (`{"confirm": true, "faces": false}`) |
 | GET | `/api/ota` | Firmware slots, versions and update state |
 | POST | `/api/ota` | Firmware update (app image as the body), then restart |
 | GET | `/api/config` | All settings as an object key → value (secrets left out) |
@@ -70,6 +71,13 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 `time.source`: `none`, `rtc`, `ntp` or `manual`. `wifi.state`: `off`, `not set up`,
 `connecting` or `connected`; `reason` is the last disconnect reason of ESP-IDF
 (`wifi_err_reason_t`).
+
+### POST /api/system/factory-reset
+
+Body `{"confirm": true}` resets every setting to its default (WiFi credentials and the password
+included) and restarts after ~0.5 s; the clock then opens its setup network. `"faces": true`
+also erases the stored faces. The board profile is kept (D-025). Without the confirmation the
+answer is `400`. Without network access: hold the mode button from power-on for 10 s.
 
 ### Firmware update
 

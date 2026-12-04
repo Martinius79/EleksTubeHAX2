@@ -16,6 +16,7 @@ export function StatusPage() {
   const status = useLoad(api.status, 5000);
   const system = useLoad(api.system, 15000);
   const [note, setNote] = useState('');
+  const [wipeFaces, setWipeFaces] = useState(false);
   const s = status.data;
   const y = system.data;
 
@@ -24,6 +25,17 @@ export function StatusPage() {
     try {
       await api.reboot();
       setNote('Restarting - the page reconnects in a few seconds.');
+    } catch (e) {
+      setNote(errorText(e));
+    }
+  }
+
+  async function factoryReset() {
+    const what = wipeFaces ? 'all settings, the WiFi credentials and the uploaded faces' : 'all settings and the WiFi credentials';
+    if (!confirm(`Factory reset: ${what} are erased and the clock restarts. Afterwards it opens its setup network. Continue?`)) return;
+    try {
+      await api.factoryReset(wipeFaces);
+      setNote('Reset done, restarting. Join the setup network of the clock to configure it again.');
     } catch (e) {
       setNote(errorText(e));
     }
@@ -72,7 +84,16 @@ export function StatusPage() {
               {kib(y.heap.free)} <small>(lowest {kib(y.heap.minimum)}, largest block {kib(y.heap.largest)})</small>
             </dd>
           </dl>
-          <button onClick={restart}>Restart</button>
+          <div class="row">
+            <button onClick={restart}>Restart</button>
+            <button class="danger" onClick={factoryReset}>
+              Factory reset
+            </button>
+            <label class="row">
+              <input type="checkbox" checked={wipeFaces} onChange={(e) => setWipeFaces((e.target as HTMLInputElement).checked)} />
+              <small>also erase uploaded faces</small>
+            </label>
+          </div>
           {note && <Message kind="info">{note}</Message>}
         </section>
       )}
