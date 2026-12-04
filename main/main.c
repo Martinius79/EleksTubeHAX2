@@ -9,6 +9,7 @@
 #include "display.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
+#include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -119,6 +120,13 @@ void app_main(void)
     const board_profile_t *board = safe ? NULL : board_get_active();
     bool healthy = false; // display, clock and REST API started (confirms a new firmware)
 
+    size_t dump_addr, dump_size;
+    if (esp_core_dump_image_get(&dump_addr, &dump_size) == ESP_OK) {
+        ESP_LOGW(TAG,
+                 "crash report of an earlier run stored (%u bytes): console 'coredump', "
+                 "GET /api/system/coredump",
+                 (unsigned)dump_size);
+    }
     check_builtin_faces();
     esp_err_t st_err = storage_mount();
     if (st_err != ESP_OK) {

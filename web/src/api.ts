@@ -52,6 +52,7 @@ export interface SystemInfo {
   uptime: number;
   reset_reason: number;
   heap: { free: number; minimum: number; largest: number };
+  coredump?: { size: number; reason?: string; task?: string; pc?: string; backtrace?: string; elf_sha256?: string };
 }
 
 export interface Faces {
@@ -120,6 +121,7 @@ export const api = {
   system: () => request<SystemInfo>('GET', '/api/system'),
   reboot: (safe = false) => request<{ ok: boolean }>('POST', `/api/system/reboot${safe ? '?safe=1' : ''}`),
   boards: () => request<Boards>('GET', '/api/boards'),
+  deleteCoredump: () => request<{ ok: boolean }>('DELETE', '/api/system/coredump'),
   setBoard: (id: string) => request<{ ok: boolean }>('PUT', '/api/board', { id }),
   factoryReset: (faces: boolean) =>
     request<{ ok: boolean }>('POST', '/api/system/factory-reset', { confirm: true, faces }),

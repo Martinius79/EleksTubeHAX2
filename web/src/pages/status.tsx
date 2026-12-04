@@ -85,6 +85,25 @@ export function StatusPage() {
               {kib(y.heap.free)} <small>(lowest {kib(y.heap.minimum)}, largest block {kib(y.heap.largest)})</small>
             </dd>
           </dl>
+          {y.coredump && (
+            <div class="crash">
+              <strong>Crash report stored</strong>
+              <small>
+                {y.coredump.reason ?? 'crash'}
+                {y.coredump.task ? ` in task ${y.coredump.task}` : ''}
+                {y.coredump.pc ? ` at ${y.coredump.pc}` : ''} ({kib(y.coredump.size)}, firmware ELF {y.coredump.elf_sha256 ?? '?'})
+              </small>
+              {y.coredump.backtrace && <code>{y.coredump.backtrace}</code>}
+              <div class="row">
+                <a href="/api/system/coredump" download>
+                  Download
+                </a>
+                <button class="small" onClick={() => api.deleteCoredump().then(system.reload, (e) => setNote(errorText(e)))}>
+                  Delete
+                </button>
+              </div>
+            </div>
+          )}
           <div class="row">
             <button onClick={restart}>Restart</button>
             <button class="danger" onClick={factoryReset}>

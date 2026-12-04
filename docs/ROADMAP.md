@@ -159,9 +159,10 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
   "flash from the browser").
 - [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
-  per flash size a storage image with the default faces (`tools/storage_image.py --default`).
+  per flash size a storage image with the default faces (`tools/storage_image.py --default`);
+  the ELF files are kept with the release (needed to decode core dumps, P5.7).
 - [x] **P5.6** – Factory reset (long press at boot + API + console), D-025.
-- [ ] **P5.7** – Core dump partition + `/api/system/coredump` download.
+- [x] **P5.7** – Core dump partition + `/api/system/coredump` download.
 - [ ] **P5.8** 🔌 – Long-run test setup: serial log capture with timestamps, periodic heap /
   uptime / reset-reason / WiFi stats over console or REST, crash + core dump collection.
   *Done when* a clock can run unattended for days and a report shows resets and heap trend.
@@ -263,6 +264,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P5.7 done – Core dumps (ELF, the only format in IDF 6) go to the existing 64 KB
+  `coredump` partition. Verified on the IPSTube with `crash yes`: 19.6 KB written in 0.3 s;
+  after the restart the log points to it, `/api/system` and the console `coredump` show reason,
+  task, PC and backtrace, the status page shows it with Download / Delete.
+  `GET /api/system/coredump` (raw flash format) decodes with `esp_coredump info_corefile -t raw`
+  and the build's ELF to the exact line (`cli.c:451 cmd_crash`). App +17 KB, free heap after
+  boot ~148 KB. Release builds must keep their ELF files (P5.5).
 
 - 2026-12-04 – P5.3 done – Safe mode (`components/safemode`, D-026): crash counter in RTC memory
   (pure logic host-tested), cleared after 60 s of running. Verified on the IPSTube: three

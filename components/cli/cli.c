@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Serial console commands (see cli.h).
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #include "cli.h"
 #include "config.h"
 #include "esp_console.h"
+#include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "faceview.h"
@@ -406,6 +408,38 @@ static int cmd_factory_reset(int argc, char **argv)
     return 0;
 }
 
+/** Core dump of the last crash (P5.7): summary, or erase it. */
+static int cmd_coredump(int argc, char **argv)
+{
+    if (argc == 2 && strcmp(argv[1], "erase") == 0) {
+        return report(esp_core_dump_image_erase());
+    }
+    if (argc != 1) {
+        return usage("coredump [erase]");
+    }
+    size_t addr = 0, size = 0;
+    if (esp_core_dump_image_get(&addr, &size) != ESP_OK) {
+        printf("no core dump stored\n");
+        return 0;
+    }
+    printf("core dump: %u bytes at 0x%x (download: GET /api/system/coredump)\n", (unsigned)size,
+           (unsigned)addr);
+    char reason[96];
+    if (esp_core_dump_get_panic_reason(reason, sizeof(reason)) == ESP_OK) {
+        printf("reason: %s\n", reason);
+    }
+    esp_core_dump_summary_t *sum = malloc(sizeof(*sum));
+    if (sum && esp_core_dump_get_summary(sum) == ESP_OK) {
+        printf("task %s, PC 0x%08" PRIx32 ", backtrace:", sum->exc_task, sum->exc_pc);
+        for (uint32_t i = 0; i < sum->exc_bt_info.depth && i < 16; i++) {
+            printf(" 0x%08" PRIx32, sum->exc_bt_info.bt[i]);
+        }
+        printf("\n");
+    }
+    free(sum);
+    return 0;
+}
+
 /** Deliberate crash, to test safe mode (P5.3) and core dumps (P5.7). */
 static int cmd_crash(int argc, char **argv)
 {
@@ -494,6 +528,9 @@ esp_err_t cli_start(void)
          .func = cmd_wifi},
         {.command = "heap", .help = "memory statistics", .func = cmd_heap},
         {.command = "reboot", .help = "save settings and restart", .func = cmd_reboot},
+        {.command = "coredump",
+         .help = "coredump [erase]: summary of the last crash",
+         .func = cmd_coredump},
         {.command = "crash", .help = "crash yes: deliberate panic (testing)", .func = cmd_crash},
         {.command = "factory-reset",
          .help = "factory-reset yes [faces]: all settings to defaults (with 'faces' also erase "

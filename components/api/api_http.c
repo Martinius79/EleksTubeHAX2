@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // HTTP server and the REST handlers (chips), see docs/API.md.
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,9 +16,11 @@
 #include "display.h"
 #include "esp_app_desc.h"
 #include "esp_check.h"
+#include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_partition.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "faceview.h"
@@ -213,6 +216,83 @@ static esp_err_t get_status(httpd_req_t *req)
     return send_json(req, "200 OK", o);
 }
 
+/** Summary of a stored core dump (P5.7) as "coredump": {...}; nothing if there is none. */
+static void add_coredump(cJSON *o)
+{
+    size_t addr = 0, size = 0;
+    if (esp_core_dump_image_get(&addr, &size) != ESP_OK) {
+        return;
+    }
+    cJSON *c = cJSON_AddObjectToObject(o, "coredump");
+    cJSON_AddNumberToObject(c, "size", (double)size);
+    char text[16 * 11 + 1];
+    if (esp_core_dump_get_panic_reason(text, sizeof(text)) == ESP_OK) {
+        cJSON_AddStringToObject(c, "reason", text);
+    }
+    esp_core_dump_summary_t *sum = malloc(sizeof(*sum));
+    if (sum && esp_core_dump_get_summary(sum) == ESP_OK) {
+        cJSON_AddStringToObject(c, "task", sum->exc_task);
+        snprintf(text, sizeof(text), "0x%08" PRIx32, sum->exc_pc);
+        cJSON_AddStringToObject(c, "pc", text);
+        size_t n = 0;
+        text[0] = '\0';
+        for (uint32_t i = 0; i < sum->exc_bt_info.depth && i < 16; i++) {
+            n += snprintf(text + n, sizeof(text) - n, "%s0x%08" PRIx32, i ? " " : "",
+                          sum->exc_bt_info.bt[i]);
+        }
+        cJSON_AddStringToObject(c, "backtrace", text);
+        snprintf(text, sizeof(text), "%.16s", (const char *)sum->app_elf_sha256);
+        cJSON_AddStringToObject(c, "elf_sha256", text);
+    }
+    free(sum);
+}
+
+/** GET /api/system/coredump: the stored core dump as it is in flash ("raw" format). */
+static esp_err_t get_coredump(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    size_t addr = 0, size = 0;
+    const esp_partition_t *part = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
+    if (!part || esp_core_dump_image_get(&addr, &size) != ESP_OK || addr < part->address) {
+        return send_error(req, "404 Not Found", "no core dump stored");
+    }
+    char *buf = malloc(UPLOAD_CHUNK);
+    if (!buf) {
+        return send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    char disposition[80];
+    snprintf(disposition, sizeof(disposition), "attachment; filename=\"coredump-%s.bin\"",
+             esp_app_get_description()->version);
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Content-Disposition", disposition);
+    esp_err_t err = ESP_OK;
+    for (size_t done = 0; err == ESP_OK && done < size;) {
+        size_t n = size - done < UPLOAD_CHUNK ? size - done : UPLOAD_CHUNK;
+        err = esp_partition_read(part, addr - part->address + done, buf, n);
+        if (err == ESP_OK) {
+            err = httpd_resp_send_chunk(req, buf, (ssize_t)n);
+        }
+        done += n;
+    }
+    free(buf);
+    if (err != ESP_OK) {
+        return ESP_FAIL; // headers are out: close the connection
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+static esp_err_t delete_coredump(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    esp_err_t err = esp_core_dump_image_erase();
+    return err == ESP_OK ? send_ok(req) : send_error(req, status_for(err), "cannot erase");
+}
+
 static esp_err_t get_system(httpd_req_t *req)
 {
     if (!authorised(req)) {
@@ -233,6 +313,7 @@ static esp_err_t get_system(httpd_req_t *req)
     cJSON_AddNumberToObject(heap, "free", heap_caps_get_free_size(MALLOC_CAP_8BIT));
     cJSON_AddNumberToObject(heap, "minimum", heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
     cJSON_AddNumberToObject(heap, "largest", heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    add_coredump(o);
     return send_json(req, "200 OK", o);
 }
 
@@ -761,6 +842,8 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/system/reboot", .method = HTTP_POST, .handler = post_reboot},
     {.uri = "/api/system/factory-reset", .method = HTTP_POST, .handler = post_factory_reset},
     {.uri = "/api/boards", .method = HTTP_GET, .handler = get_boards},
+    {.uri = "/api/system/coredump", .method = HTTP_GET, .handler = get_coredump},
+    {.uri = "/api/system/coredump", .method = HTTP_DELETE, .handler = delete_coredump},
     {.uri = "/api/board", .method = HTTP_PUT, .handler = put_board},
     {.uri = "/api/ota", .method = HTTP_GET, .handler = get_ota},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = post_ota},

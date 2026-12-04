@@ -280,3 +280,19 @@ code {
   border-radius: 10px;
   color: var(--error);
 }
+.crash {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--error);
+  background: var(--bg);
+}
+.crash code {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.crash a {
+  color: var(--accent);
+}

@@ -42,6 +42,8 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 | GET | `/api/status` | Name, version, board, active face, uptime, time, WiFi |
 | GET | `/api/system` | Version, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
 | POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s); `?safe=1`: into safe mode |
+| GET | `/api/system/coredump` | Core dump of the last crash (raw flash format, `404` if none) |
+| DELETE | `/api/system/coredump` | Erase the stored core dump |
 | GET | `/api/boards` | Board profiles for this chip, the active and the stored one |
 | PUT | `/api/board` | Store the board profile (`{"id": "..."}`), applies after a restart |
 | POST | `/api/system/factory-reset` | All settings to defaults, then restart (`{"confirm": true, "faces": false}`) |
@@ -90,6 +92,25 @@ after start; it runs network, setup network, API, web UI and console only. A res
 
 `stored` is empty while the build default is used. `PUT /api/board` with `{"id": "..."}` stores
 a profile of this chip (`400` otherwise); it applies after a restart.
+
+### Crash reports (core dump)
+
+After a crash the firmware stores a core dump (P5.7). `GET /api/system` then contains
+
+```json
+"coredump": {"size": 19584, "reason": "abort() was called at PC 0x400e7c2f on core 0",
+             "task": "console_repl", "pc": "0x4008c145", "backtrace": "0x4008c145 0x4008c111 ...",
+             "elf_sha256": "133ad8a07..."}
+```
+
+`GET /api/system/coredump` downloads it as stored in flash; decode it with the ELF file of the
+same build (`elf_sha256` identifies it):
+
+```sh
+python -m esp_coredump info_corefile -t raw -c coredump.bin build/<variant>/elekstubehax2.elf
+```
+
+`DELETE /api/system/coredump` erases it (the next crash overwrites it anyway).
 
 ### POST /api/system/factory-reset
 
