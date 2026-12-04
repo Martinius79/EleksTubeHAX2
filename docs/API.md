@@ -1,0 +1,132 @@
+# REST API
+
+HTTP on port 80 of the clock, JSON bodies (`Content-Type: application/json`) unless noted. The
+clock is found as `<host>.local` via mDNS (service `_http._tcp`); the host name is
+`lower(dev.name)-<last 3 MAC bytes>`, `elekstube-<mac3>` while `dev.name` is empty. The console
+command `wifi` shows it.
+
+Implementation: `components/api`. Decisions: D-008 (REST is the primary interface), D-023
+(authentication).
+
+## Authentication
+
+Without a password (setting `api.pass` empty, the default) every request is accepted. With a
+password, every `/api` request needs HTTP Basic authentication; the user name is ignored:
+
+```sh
+curl -u admin:PASSWORD http://elekstube-a1b2c3.local/api/status
+```
+
+A missing or wrong password is answered with `401` and `WWW-Authenticate: Basic`. The clock
+serves plain HTTP: the password protects against changes from other devices in the home
+network, not against someone who can read its traffic.
+
+Secret settings (`wifi.pass`, `api.pass`) are never returned. They can be written like any
+other setting.
+
+## Errors
+
+Errors carry a status code and `{"error": "<message>"}`: `400` invalid request or value, `401`
+password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` storage full,
+`500` other.
+
+## Endpoints
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/status` | Name, version, board, active face, uptime, time, WiFi |
+| GET | `/api/system` | Version, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
+| POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s) |
+| GET | `/api/config` | All settings as an object key → value (secrets left out) |
+| PATCH | `/api/config` | Change settings |
+| GET | `/api/config/schema` | All settings with type, value, default, limits and help |
+| GET | `/api/faces` | Available faces, active face and the `clock.face` setting |
+| PUT | `/api/faces/<name>` | Upload a face (`.etf` file as the body) |
+| DELETE | `/api/faces/<name>` | Delete a face |
+| GET | `/api/wifi` | WiFi state |
+| POST | `/api/wifi` | Store network credentials and connect |
+| GET | `/api/wifi/scan` | Networks in range (takes ~2 s) |
+
+Planned: `/api/ota` (firmware update, Phase 5).
+
+### GET /api/status
+
+```json
+{"name": "IPSTube H401/H402 (Gen1, ESP32)", "version": "a1b2c3d", "board": "ipstube_gen1",
+ "face": "nixie-glow", "uptime": 3600,
+ "time": {"local": "2026-12-04T10:15:00", "utc": 1796379300, "source": "ntp"},
+ "wifi": {"state": "connected", "ssid": "Home", "ip": "192.168.1.20",
+          "host": "elekstube-a1b2c3", "rssi": -62, "retries": 0, "reason": 0}}
+```
+
+`time.source`: `none`, `rtc`, `ntp` or `manual`. `wifi.state`: `off`, `not set up`,
+`connecting` or `connected`; `reason` is the last disconnect reason of ESP-IDF
+(`wifi_err_reason_t`).
+
+### GET /api/config, PATCH /api/config
+
+`GET` returns every setting except secrets:
+
+```json
+{"dev.name": "", "wifi.on": true, "wifi.ssid": "Home", "time.tz": "Europe/Berlin",
+ "clock.24h": true, "disp.bright": 255, "...": "..."}
+```
+
+`PATCH` takes an object with the settings to change; `null` sets a setting back to its default.
+Types must match: `true`/`false` for bool, a whole number within the limits for int, a string
+up to `max_len` for str. All values are checked before anything is changed: if one is invalid,
+nothing is changed and the error names the key. The answer is the complete object as for `GET`.
+
+```sh
+curl -X PATCH -d '{"disp.bright": 128, "clock.24h": false}' http://<host>/api/config
+curl -X PATCH -d '{"time.ntp": null}' http://<host>/api/config      # back to the default
+```
+
+Settings take effect at once; they are written to flash 3 s after the last change.
+
+### GET /api/config/schema
+
+An array with one entry per setting:
+
+```json
+[{"key": "disp.bright", "type": "int", "value": 255, "default": 255, "min": 0, "max": 255,
+  "help": "Display brightness"},
+ {"key": "wifi.pass", "type": "str", "secret": true, "set": true, "max_len": 63,
+  "help": "WiFi password"}]
+```
+
+`type` is `bool`, `int` or `str`. Secrets have `secret` and `set` instead of `value` and
+`default`.
+
+### Faces
+
+`GET /api/faces`:
+
+```json
+{"active": "nixie-glow", "setting": "nixie-glow", "faces": ["minimal", "nixie-glow", "vfd"]}
+```
+
+The embedded face `minimal` is always listed and cannot be replaced or deleted. To switch
+faces, set `clock.face` via `PATCH /api/config`.
+
+`PUT /api/faces/<name>` with the `.etf` file for the panel size of this clock as the body
+(`Content-Type: application/octet-stream`, at most 1 MB). The file is checked before it replaces
+a face of the same name; the answer is `201` with `{"ok": true}`.
+
+```sh
+curl -X PUT --data-binary @nixie-glow_135x240.etf http://<host>/api/faces/nixie-glow
+```
+
+`DELETE /api/faces/<name>` removes a face; if it was active, the embedded face is shown.
+
+### WiFi
+
+`GET /api/wifi` returns the `wifi` object of `/api/status`. `GET /api/wifi/scan` returns the
+networks, strongest first:
+
+```json
+[{"ssid": "Home", "rssi": -58, "open": false}]
+```
+
+`POST /api/wifi` with `{"ssid": "Home", "password": "..."}` stores the credentials (password
+optional for open networks) and connects; the clock may change its IP address.

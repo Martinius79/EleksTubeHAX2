@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // EleksTubeHAX2 - firmware entry point.
 
+#include "api.h"
 #include "backlight.h"
 #include "board.h"
 #include "cli.h"
@@ -133,6 +134,11 @@ void app_main(void)
     esp_err_t net_err = net_start();
     if (net_err != ESP_OK) {
         ESP_LOGW(TAG, "network: %s", esp_err_to_name(net_err));
+    } else {
+        esp_err_t api_err = api_start();
+        if (api_err != ESP_OK) {
+            ESP_LOGW(TAG, "REST API: %s", esp_err_to_name(api_err));
+        }
     }
     esp_err_t cli_err = cli_start();
     if (cli_err != ESP_OK) {

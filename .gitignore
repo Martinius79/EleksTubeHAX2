@@ -89,5 +89,5 @@ __pycache__/
 # Local-only notes (see AGENTS.md)
 .local/
 
-# Host test project: no managed components to pin
+# Host test project: managed components come from the firmware manifests, not pinned here
 test/host/dependencies.lock*

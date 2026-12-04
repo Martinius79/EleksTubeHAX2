@@ -17,6 +17,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "mdns.h"
 #include "timekeeping.h"
 
 static const char *TAG = "net";
@@ -28,6 +29,7 @@ static struct {
     esp_netif_t *netif;
     esp_timer_handle_t retry;
     bool want; // connect when possible (wifi.on and an SSID)
+    bool mdns; // mDNS responder running
     net_status_t st;
 } s = {.lock = portMUX_INITIALIZER_UNLOCKED};
 
@@ -133,8 +135,33 @@ static void apply(void)
     schedule(was_active ? 500 : 10); // after a disconnect, let it finish first
 }
 
+/** Announce the host name via mDNS (<host>.local) and as the DHCP host name (P4.3). */
+static void set_host_name(void)
+{
+    char host[sizeof(s.st.host)];
+    make_host_name(host, sizeof(host));
+    portENTER_CRITICAL(&s.lock);
+    strlcpy(s.st.host, host, sizeof(s.st.host));
+    portEXIT_CRITICAL(&s.lock);
+    esp_netif_set_hostname(s.netif, host); // DHCP uses it from the next connection on
+    if (s.mdns) {
+        esp_err_t err = mdns_hostname_set(host);
+        if (err == ESP_OK) {
+            err = mdns_instance_name_set(host);
+        }
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "mDNS name: %s", esp_err_to_name(err));
+        }
+    }
+    ESP_LOGI(TAG, "host name %s", host);
+}
+
 static void on_setting(const char *key, void *arg)
 {
+    if (strcmp(key, "dev.name") == 0) {
+        set_host_name();
+        return;
+    }
     if (strcmp(key, "wifi.on") == 0 || strcmp(key, "wifi.ssid") == 0 ||
         strcmp(key, "wifi.pass") == 0) {
         apply();
@@ -181,8 +208,12 @@ esp_err_t net_start(void)
     }
     s.netif = esp_netif_create_default_wifi_sta();
     ESP_RETURN_ON_FALSE(s.netif, ESP_ERR_NO_MEM, TAG, "sta netif");
-    make_host_name(s.st.host, sizeof(s.st.host));
-    esp_netif_set_hostname(s.netif, s.st.host);
+    err = mdns_init();
+    s.mdns = err == ESP_OK;
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "mDNS: %s", esp_err_to_name(err));
+    }
+    set_host_name();
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&init), TAG, "wifi init");
@@ -196,7 +227,6 @@ esp_err_t net_start(void)
     ESP_RETURN_ON_ERROR(esp_timer_create(&targs, &s.retry), TAG, "timer");
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "mode");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "start");
-    ESP_LOGI(TAG, "host name %s", s.st.host);
     cfg_subscribe(on_setting, NULL);
     apply();
     return ESP_OK;

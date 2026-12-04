@@ -1,4 +1,14 @@
 dependencies:
+  espressif/cjson:
+    component_hash: e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.7.19~2
   espressif/led_strip:
     component_hash: 027f68f2b57b0dca1d68dff6cc1139d9093825aa808c2bc3ca42bb2ce530fce9
     dependencies:
@@ -9,6 +19,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 3.1.1
+  espressif/mdns:
+    component_hash: 2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.15.1
   idf:
     source:
       type: idf
@@ -24,8 +44,10 @@ dependencies:
       type: service
     version: 1.23.3
 direct_dependencies:
+- espressif/cjson
 - espressif/led_strip
+- espressif/mdns
 - joltwallet/littlefs
-manifest_hash: 8b0875178a4d0b7a353adcb1b09a5375bd5d93332e82f73e886794a1f3d11bbe
+manifest_hash: 09b2dadc7fd5047810f5f6ed1874fe6b503a9447a08f26ef56f39286804a87e4
 target: esp32
 version: 3.0.0

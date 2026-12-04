@@ -44,6 +44,8 @@ source.
 | ESP-IDF | Apache-2.0 | https://github.com/espressif/esp-idf |
 | espressif/led_strip 3.1.1 (component registry) | Apache-2.0 | https://components.espressif.com/components/espressif/led_strip |
 | joltwallet/littlefs 1.23.3 (component registry) | MIT | https://github.com/joltwallet/esp_littlefs |
+| espressif/cjson 1.7.19 (component registry, wraps cJSON by Dave Gamble) | MIT | https://components.espressif.com/components/espressif/cjson |
+| espressif/mdns 1.15.1 (component registry) | Apache-2.0 | https://components.espressif.com/components/espressif/mdns |
 | littlefs (bundled in joltwallet/littlefs) | BSD-3-Clause | https://github.com/littlefs-project/littlefs |
 | littlefs-python (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/jrast/littlefs-python |
 | pyserial (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/pyserial/pyserial |
