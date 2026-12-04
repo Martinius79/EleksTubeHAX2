@@ -124,13 +124,14 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   moved to P4.2.
 - [ ] **P4.2** – Provisioning: SoftAP + captive portal (DNS redirect) when no credentials;
   Improv-WiFi over serial (for ESP Web Tools); WiFi status icon on the display.
-- [ ] **P4.3** – mDNS `elekstube-<mac3>.local`, device ID scheme as in v1
+- [x] **P4.3** – mDNS `elekstube-<mac3>.local`, device ID scheme as in v1
   (`lower(name)-<last3MACbytes>`).
 - [ ] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
   `face`, `reboot`, `bench` (v1 TODO "config via serial terminal").
-- [ ] **P4.5** – REST API (`esp_http_server`): `/api/status`, `/api/config` (GET/PATCH),
-  `/api/faces` (list/upload/delete/select), `/api/wifi`, `/api/ota`, `/api/system`.
-  Spec in `docs/API.md` (OpenAPI optional). Auth: optional password (D-011, open).
+- [x] **P4.5** – REST API (`esp_http_server`): `/api/status`, `/api/config` (GET/PATCH,
+  schema), `/api/faces` (list/upload/delete; select via `clock.face`), `/api/wifi`,
+  `/api/system`. Spec in `docs/API.md`. Auth: optional password (D-023). `/api/ota` moved to
+  P5.1.
 - [ ] **P4.6** – Web UI `web/` (Preact + Vite + TypeScript), responsive, gzip, served from a
   dedicated partition or embedded; built in CI.
 - [ ] **P4.7** – Face upload in the browser: canvas resize to the device size, JS `.etf`
@@ -257,6 +258,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P4.3, P4.5 done (D-023) – mDNS: the PC resolves `elekstube-d24b00.local` right
+  after boot; the name follows `dev.name` at once (DHCP host name from the next connection).
+  REST API checked on the IPSTube over WiFi with curl: status, system, config (GET, PATCH with
+  type / range / unknown-key errors 400 / 404 and nothing applied, `null` resets), schema
+  (32 settings, secrets only as `set`), faces (17 KB upload in 0.6 s, garbage rejected with
+  400, delete), WiFi scan (2.4 s, 3 networks), password: 401 without / with a wrong password,
+  200 with it, removed again via PATCH `null`. Heap with HTTP server and mDNS: 163 KB free,
+  minimum 140 KB, largest block 110 KB. App 1.04 MB (+82 KB for cJSON, mDNS, httpd; 66 % of
+  the slot free). New managed components espressif/cjson 1.7.19 and espressif/mdns 1.15.1
+  (NOTICE). Small follow-up: deleting the embedded `minimal` answers 404, 400 would be clearer.
 
 - 2026-12-04 – P4.1 done – WiFi STA on the IPSTube Gen1: credentials entered by the user on the
   console (`wifi set`), connected after ~6 s from power-up, -62 dBm, stable. Free heap with WiFi
