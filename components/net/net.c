@@ -17,19 +17,30 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "lwip/sockets.h"
 #include "mdns.h"
 #include "timekeeping.h"
 
 static const char *TAG = "net";
 
-#define SCAN_MAX 20
+#define SCAN_MAX       20
+#define AP_CHECK_MS    2000
+#define AP_MAX_CLIENTS 4
+#define AP_RETRY_MS    15000 // connection attempts while someone uses the setup network
+#define DNS_PORT       53
 
 static struct {
     portMUX_TYPE lock;
     esp_netif_t *netif;
     esp_timer_handle_t retry;
-    bool want; // connect when possible (wifi.on and an SSID)
-    bool mdns; // mDNS responder running
+    bool want;  // connect when possible (wifi.on and an SSID)
+    bool force; // next attempt even while the setup network is in use (new settings)
+    bool mdns;  // mDNS responder running
+    esp_netif_t *ap_netif;
+    esp_timer_handle_t ap_timer;
+    int64_t offline_since_us; // last connection lost (or start)
+    TaskHandle_t dns_task;
     net_status_t st;
 } s = {.lock = portMUX_INITIALIZER_UNLOCKED};
 
@@ -89,6 +100,12 @@ static void schedule(uint32_t ms)
 
 static void on_retry(void *arg)
 {
+    if (s.want && s.st.ap_clients && !s.force) {
+        // connection attempts scan all channels, which disturbs phones on the setup network
+        schedule(AP_RETRY_MS);
+        return;
+    }
+    s.force = false;
     if (s.want) {
         esp_err_t err = esp_wifi_connect();
         if (err != ESP_OK) {
@@ -131,6 +148,7 @@ static void apply(void)
         return;
     }
     set_state(NET_CONNECTING);
+    s.force = true;
     ESP_LOGI(TAG, "connecting to \"%s\"", s.st.ssid);
     schedule(was_active ? 500 : 10); // after a disconnect, let it finish first
 }
@@ -156,6 +174,114 @@ static void set_host_name(void)
     ESP_LOGI(TAG, "host name %s", host);
 }
 
+// --- setup network (P4.2) --------------------------------------------------------------------
+
+/** Answers every DNS query on the setup network with the clock's address (captive portal). */
+static void dns_task(void *arg)
+{
+    int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(DNS_PORT)};
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (sock < 0 || bind(sock, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        ESP_LOGE(TAG, "DNS socket failed");
+        if (sock >= 0) {
+            close(sock);
+        }
+        s.dns_task = NULL;
+        vTaskDelete(NULL);
+        return;
+    }
+    struct in_addr ap_ip;
+    inet_aton(NET_AP_IP, &ap_ip);
+    uint8_t ip[4];
+    memcpy(ip, &ap_ip.s_addr, 4); // network byte order
+    uint8_t query[256], answer[300];
+    for (;;) {
+        struct sockaddr_in from;
+        socklen_t from_len = sizeof(from);
+        int n = recvfrom(sock, query, sizeof(query), 0, (struct sockaddr *)&from, &from_len);
+        if (n <= 0 || !s.st.ap || from.sin_addr.s_addr == htonl(INADDR_LOOPBACK)) {
+            continue;
+        }
+        if ((from.sin_addr.s_addr & htonl(0xFFFFFF00)) != (ap_ip.s_addr & htonl(0xFFFFFF00))) {
+            continue; // only clients of the setup network
+        }
+        int len = net_dns_answer(query, (size_t)n, ip, answer, sizeof(answer));
+        if (len > 0) {
+            sendto(sock, answer, (size_t)len, 0, (struct sockaddr *)&from, from_len);
+        }
+    }
+}
+
+static void ap_open(void)
+{
+    if (!s.ap_netif) {
+        s.ap_netif = esp_netif_create_default_wifi_ap(); // 192.168.4.1 with DHCP server
+        if (!s.ap_netif) {
+            ESP_LOGE(TAG, "setup network: no netif");
+            return;
+        }
+    }
+    wifi_config_t ac = {0};
+    strlcpy((char *)ac.ap.ssid, s.st.host, sizeof(ac.ap.ssid));
+    ac.ap.ssid_len = (uint8_t)strlen((const char *)ac.ap.ssid);
+    ac.ap.channel = 1;
+    ac.ap.max_connection = AP_MAX_CLIENTS;
+    ac.ap.authmode = WIFI_AUTH_OPEN;
+    cfg_get_str("wifi.appass", (char *)ac.ap.password, sizeof(ac.ap.password));
+    if (strlen((const char *)ac.ap.password) >= 8) {
+        ac.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    } else if (ac.ap.password[0]) {
+        ESP_LOGW(TAG, "wifi.appass shorter than 8 characters - setup network stays open");
+        ac.ap.password[0] = '\0';
+    }
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_APSTA);
+    if (err == ESP_OK) {
+        err = esp_wifi_set_config(WIFI_IF_AP, &ac);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "setup network: %s", esp_err_to_name(err));
+        esp_wifi_set_mode(WIFI_MODE_STA);
+        return;
+    }
+    portENTER_CRITICAL(&s.lock);
+    s.st.ap = true;
+    strlcpy(s.st.ap_ssid, (const char *)ac.ap.ssid, sizeof(s.st.ap_ssid));
+    s.st.ap_clients = 0;
+    portEXIT_CRITICAL(&s.lock);
+    if (!s.dns_task) {
+        xTaskCreate(dns_task, "dns", 3072, NULL, 3, &s.dns_task);
+    }
+    ESP_LOGI(TAG, "setup network \"%s\" open (%s), http://%s/", s.st.ap_ssid,
+             ac.ap.authmode == WIFI_AUTH_OPEN ? "no password" : "WPA2", NET_AP_IP);
+}
+
+static void ap_close(void)
+{
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    portENTER_CRITICAL(&s.lock);
+    s.st.ap = false;
+    s.st.ap_clients = 0;
+    portEXIT_CRITICAL(&s.lock);
+    ESP_LOGI(TAG, "setup network closed");
+}
+
+/** Open or close the setup network according to wifi.ap and the connection state. */
+static void on_ap_check(void *arg)
+{
+    int32_t mode = NET_AP_AUTO;
+    bool on = true;
+    cfg_get_int("wifi.ap", &mode);
+    cfg_get_bool("wifi.on", &on);
+    uint32_t offline_ms = (uint32_t)((esp_timer_get_time() - s.offline_since_us) / 1000);
+    bool want = net_ap_wanted((net_ap_mode_t)mode, on, s.st.state, offline_ms);
+    if (want && !s.st.ap) {
+        ap_open();
+    } else if (!want && s.st.ap) {
+        ap_close();
+    }
+}
+
 static void on_setting(const char *key, void *arg)
 {
     if (strcmp(key, "dev.name") == 0) {
@@ -165,6 +291,8 @@ static void on_setting(const char *key, void *arg)
     if (strcmp(key, "wifi.on") == 0 || strcmp(key, "wifi.ssid") == 0 ||
         strcmp(key, "wifi.pass") == 0) {
         apply();
+    } else if (strcmp(key, "wifi.appass") == 0 && s.st.ap) {
+        ap_close(); // reopened with the new password by the next check
     }
 }
 
@@ -179,6 +307,9 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         uint32_t attempt = s.st.retries++;
         s.st.reason = d->reason;
         portEXIT_CRITICAL(&s.lock);
+        if (s.st.state == NET_CONNECTED) {
+            s.offline_since_us = esp_timer_get_time();
+        }
         set_state(NET_CONNECTING);
         uint32_t ms = net_backoff_ms(attempt);
         ESP_LOGI(TAG, "not connected (reason %u), next try in %lu s", d->reason,
@@ -194,6 +325,12 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         portEXIT_CRITICAL(&s.lock);
         ESP_LOGI(TAG, "connected, %s", s.st.host);
         tk_sntp_network_up();
+        on_ap_check(NULL); // close the setup network at once
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
+        s.st.ap_clients++;
+        ESP_LOGI(TAG, "setup network: %u client(s)", s.st.ap_clients);
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STADISCONNECTED) {
+        s.st.ap_clients = s.st.ap_clients ? s.st.ap_clients - 1 : 0;
     }
 }
 
@@ -223,12 +360,22 @@ esp_err_t net_start(void)
         "events");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL),
                         TAG, "events");
+    ESP_RETURN_ON_ERROR(
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STACONNECTED, on_event, NULL), TAG,
+        "events");
+    ESP_RETURN_ON_ERROR(
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STADISCONNECTED, on_event, NULL), TAG,
+        "events");
     const esp_timer_create_args_t targs = {.callback = on_retry, .name = "wifi_retry"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&targs, &s.retry), TAG, "timer");
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "mode");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "start");
     cfg_subscribe(on_setting, NULL);
+    s.offline_since_us = esp_timer_get_time();
     apply();
+    const esp_timer_create_args_t aargs = {.callback = on_ap_check, .name = "wifi_ap"};
+    ESP_RETURN_ON_ERROR(esp_timer_create(&aargs, &s.ap_timer), TAG, "timer");
+    ESP_RETURN_ON_ERROR(esp_timer_start_periodic(s.ap_timer, AP_CHECK_MS * 1000), TAG, "timer");
     return ESP_OK;
 }
 

@@ -61,6 +61,14 @@ export function WifiPage() {
                 </dd>
               </>
             )}
+            {w.ap && (
+              <>
+                <dt>Setup network</dt>
+                <dd>
+                  {w.ap_ssid} <small>(open at 192.168.4.1, {w.ap_clients} connected)</small>
+                </dd>
+              </>
+            )}
             {w.state === 'connecting' && w.retries > 0 && (
               <>
                 <dt>Attempts</dt>

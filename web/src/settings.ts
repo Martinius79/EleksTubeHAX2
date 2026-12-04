@@ -72,6 +72,19 @@ export const META: Record<string, Meta> = {
   'wifi.on': { label: 'WiFi enabled' },
   'wifi.ssid': { label: 'Network', advanced: true },
   'wifi.pass': { label: 'Password', widget: { kind: 'password' }, advanced: true },
+  'wifi.ap': {
+    label: 'Setup network',
+    widget: {
+      kind: 'choice',
+      options: [
+        [1, 'When needed (no connection)'],
+        [2, 'Always'],
+        [0, 'Never'],
+      ],
+    },
+    advanced: true,
+  },
+  'wifi.appass': { label: 'Setup network password (8+ characters)', widget: { kind: 'password' }, advanced: true },
   'dev.name': { label: 'Device name (also the network name)' },
   'api.pass': { label: 'Password for this page and the API', widget: { kind: 'password' } },
   'menu.style': {

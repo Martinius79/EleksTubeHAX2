@@ -43,6 +43,8 @@ static const char *TAG = "ui";
 #define MARQUEE_STEP_MS 300
 #define HOLD_SHOW_MS    150 // a press shows the hold progress after this time
 #define MAX_FACES       48
+#define SETUP_PERIOD_S  30 // while the setup network is open: the hint every 30 s ...
+#define SETUP_SHOW_S    10 // ... for 10 s, the clock in between
 
 #define STYLE_STRIP 0
 #define STYLE_TILES 1
@@ -59,6 +61,7 @@ typedef enum {
     VIEW_PREVIEW,
     VIEW_MENU,
     VIEW_TIME,
+    VIEW_SETUP,
 } ui_view_t;
 
 static struct {
@@ -95,6 +98,16 @@ static int cfg_int(const char *key, int def)
     int32_t v = def;
     cfg_get_int(key, &v);
     return (int)v;
+}
+
+/** True if the secret string setting `key` is set (its value is not needed). */
+static bool cfg_set_secret(const char *key)
+{
+    char v[CFG_STR_MAX] = "";
+    cfg_get_str(key, v, sizeof(v));
+    bool set = v[0] != '\0';
+    memset(v, 0, sizeof(v));
+    return set;
 }
 
 static uint32_t now_ms(void)
@@ -735,6 +748,45 @@ static void draw_preview(bool in_menu)
     show(5, &sc);
 }
 
+// --- WiFi setup hint (P4.2) --------------------------------------------------------------------
+
+static bool setup_due(void)
+{
+    net_status_t st;
+    net_get_status(&st);
+    return st.ap && st.state != NET_CONNECTED && time(NULL) % SETUP_PERIOD_S < SETUP_SHOW_S;
+}
+
+/** One panel of the setup hint: a small caption and a large, fitted text. */
+static void setup_panel(int col, const char *caption, const char *text, uint16_t color)
+{
+    uint16_t w = display_width();
+    text_scene_t sc;
+    text_scene_clear(&sc, 0x0000);
+    if (caption[0]) {
+        text_scene_text_centred(&sc, w, 40, 16, s.col.dim, caption);
+    }
+    char lines[3][TEXT_LINE_MAX + 1];
+    int n;
+    uint16_t h = fit(text, w - 16, 140, 34, 14, 3, lines, &n);
+    lines_centred(&sc, w, 130 - block_h(n, h) / 2, h, color, lines, n);
+    show(col, &sc);
+}
+
+static void draw_setup(void)
+{
+    net_status_t st;
+    net_get_status(&st);
+    char clients[24];
+    snprintf(clients, sizeof(clients), "%u connected", st.ap_clients);
+    setup_panel(0, "", "WiFi setup", s.col.text);
+    setup_panel(1, "1. join", st.ap_ssid, s.col.edit);
+    setup_panel(2, "password", cfg_set_secret("wifi.appass") ? "see notes" : "none", s.col.text);
+    setup_panel(3, "2. open", NET_AP_IP, s.col.edit);
+    setup_panel(4, "home network", st.ssid[0] ? st.ssid : "not set", s.col.text);
+    setup_panel(5, "setup network", clients, s.col.dim);
+}
+
 // --- modes -----------------------------------------------------------------------------------
 
 static void set_view(ui_view_t v)
@@ -848,6 +900,9 @@ static void draw(bool new_second)
     } else if (s.mode == MODE_NAME) {
         set_view(VIEW_PREVIEW);
         draw_preview(false);
+    } else if (setup_due()) {
+        set_view(VIEW_SETUP);
+        draw_setup();
     } else {
         bool fresh = s.view != VIEW_CLOCK;
         set_view(VIEW_CLOCK);

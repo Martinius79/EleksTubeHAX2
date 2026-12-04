@@ -21,6 +21,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "faceview.h"
+#include "lwip/sockets.h"
 #include "mdns.h"
 #include "net.h"
 #include "ota.h"
@@ -175,6 +176,9 @@ static void add_wifi(cJSON *o)
     cJSON_AddNumberToObject(w, "rssi", st.rssi);
     cJSON_AddNumberToObject(w, "retries", st.retries);
     cJSON_AddNumberToObject(w, "reason", st.reason);
+    cJSON_AddBoolToObject(w, "ap", st.ap);
+    cJSON_AddStringToObject(w, "ap_ssid", st.ap_ssid);
+    cJSON_AddNumberToObject(w, "ap_clients", st.ap_clients);
 }
 
 static esp_err_t get_status(httpd_req_t *req)
@@ -528,10 +532,33 @@ static esp_err_t post_wifi(httpd_req_t *req)
  * GET of every path outside /api: the single-page web UI (gzip, revalidated via ETag = build).
  * Unknown /api paths get a JSON 404 instead.
  */
+/** True if the request came in over the setup network (local address = NET_AP_IP). */
+static bool via_setup_network(httpd_req_t *req)
+{
+    struct sockaddr_storage local;
+    socklen_t len = sizeof(local);
+    if (getsockname(httpd_req_to_sockfd(req), (struct sockaddr *)&local, &len) != 0 ||
+        local.ss_family != AF_INET) {
+        return false;
+    }
+    struct in_addr ap;
+    inet_aton(NET_AP_IP, &ap);
+    return ((struct sockaddr_in *)&local)->sin_addr.s_addr == ap.s_addr;
+}
+
 static esp_err_t get_page(httpd_req_t *req)
 {
     if (strncmp(req->uri, "/api/", 5) == 0 || strcmp(req->uri, "/api") == 0) {
         return send_error(req, "404 Not Found", "no such endpoint");
+    }
+    char host[64] = "";
+    httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    if (strcmp(host, NET_AP_IP) != 0 && via_setup_network(req)) {
+        // captive portal: phones probe some well-known page; send them to the WiFi setup
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://" NET_AP_IP "/#/wifi");
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        return httpd_resp_send(req, NULL, 0);
     }
     char etag[24], match[24] = "";
     char sha[9];

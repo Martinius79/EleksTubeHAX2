@@ -25,6 +25,9 @@ export interface WifiState {
   rssi: number;
   retries: number;
   reason: number;
+  ap: boolean; // setup network open
+  ap_ssid: string;
+  ap_clients: number;
 }
 
 export interface Status {
