@@ -132,8 +132,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   schema), `/api/faces` (list/upload/delete; select via `clock.face`), `/api/wifi`,
   `/api/system`. Spec in `docs/API.md`. Auth: optional password (D-023). `/api/ota` moved to
   P5.1.
-- [ ] **P4.6** – Web UI `web/` (Preact + Vite + TypeScript), responsive, gzip, served from a
-  dedicated partition or embedded; built in CI.
+- [x] **P4.6** – Web UI `web/` (Preact + Vite + TypeScript), responsive, gzip, embedded in the
+  app (`components/webui`, updated with every firmware); built in CI.
 - [ ] **P4.7** – Face upload in the browser: canvas resize to the device size, JS `.etf`
   encoder (decodes pixel-identical to Python; byte identity is impossible because DEFLATE
   output differs between zlib implementations), validated against `test/host/fixtures` in CI,
@@ -258,6 +258,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P4.6 done – Web UI: one self-contained page, 34 KB / 13 KB gzip, embedded in the
+  app (+14 KB), served for every GET outside `/api` with an ETag (304 on reload). Pages:
+  status, settings (generated from the schema, grouped, widgets for percent / colour / time /
+  choices / faces, advanced toggle, one PATCH per save), faces (use, upload with progress,
+  delete), WiFi (scan, change), firmware (upload with progress, waits for the restart). Checked
+  on the IPSTube with headless Edge; installed via OTA (1.09 MB in 45 s, confirmed after 30 s
+  with WiFi back). OTA confirmation hardened first: a new firmware is kept only when display,
+  clock, API and WiFi run; otherwise it rolls back by itself after 3 min. Free heap with the
+  page loaded: 153 KB (lowest 134 KB). Decision: embedded in the app instead of a separate
+  partition - one OTA updates both, and 13 KB do not justify a partition.
 
 - 2026-12-04 – P5.1 done – Firmware update over WiFi with rollback, verified on the IPSTube.
   The rollback bootloader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, +80 bytes, 21 % headroom
