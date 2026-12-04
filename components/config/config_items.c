@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The settings table. Adding an item needs no migration (missing keys read as default);
+// renaming or re-scaling one needs a migration step and a CFG_SCHEMA_VERSION bump.
+
+#include "config_internal.h"
+
+// clang-format off
+const cfg_item_t cfg_items[] = {
+    // key              type           def        min  max        def_str          len help, secret
+    {"dev.name",     CFG_TYPE_STR,  0,         0,   0,         "",              31, "Device name (empty: board name)", 0},
+    {"wifi.on",      CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "WiFi enabled", 0},
+    {"wifi.ssid",    CFG_TYPE_STR,  0,         0,   0,         "",              32, "WiFi network name", 0},
+    {"wifi.pass",    CFG_TYPE_STR,  0,         0,   0,         "",              63, "WiFi password", 1},
+    {"wifi.ap",      CFG_TYPE_INT,  1,         0,   2,         NULL,            0,  "Setup network: 0 never, 1 when needed, 2 always", 0},
+    {"wifi.appass",  CFG_TYPE_STR,  0,         0,   0,         "",              63, "Password of the setup network (8+ characters, empty: open)", 1},
+    {"api.pass",     CFG_TYPE_STR,  0,         0,   0,         "",              63, "Password for the web UI and REST API (empty: none)", 1},
+    {"time.tz",      CFG_TYPE_STR,  0,         0,   0,         "Europe/Berlin", 47, "Time zone, IANA name", 0},
+    {"time.ntp_on",  CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Sync time via NTP", 0},
+    {"time.ntp",     CFG_TYPE_STR,  0,         0,   0,         "pool.ntp.org",  63, "NTP server", 0},
+    {"time.ntp2",    CFG_TYPE_STR,  0,         0,   0,         "time.cloudflare.com", 63, "Second NTP server (empty: none)", 0},
+    {"time.ntp3",    CFG_TYPE_STR,  0,         0,   0,         "",              63, "Third NTP server (empty: none)", 0},
+    {"time.ntp_min", CFG_TYPE_INT,  60,        1,   1440,      NULL,            0,  "NTP sync interval in minutes", 0},
+    {"time.ntp_dhcp", CFG_TYPE_BOOL, 0,        0,   1,         NULL,            0,  "Also use the NTP server from DHCP (router)", 0},
+    {"clock.24h",    CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "24-hour format", 0},
+    {"clock.lead0",  CFG_TYPE_BOOL, 0,         0,   1,         NULL,            0,  "Show leading zero of the hour", 0},
+    {"clock.face",   CFG_TYPE_STR,  0,         0,   0,         "minimal",       31, "Active clock face", 0},
+    {"disp.bright",  CFG_TYPE_INT,  255,       0,   255,       NULL,            0,  "Display brightness", 0},
+    {"disp.hwdim",   CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Dim by PWM if the board can (off: scale the pixels)", 0},
+    {"night.on",     CFG_TYPE_BOOL, 0,         0,   1,         NULL,            0,  "Night mode enabled", 0},
+    {"night.start",  CFG_TYPE_INT,  22 * 60,   0,   24 * 60 - 1, NULL,          0,  "Night start, minutes after midnight", 0},
+    {"night.end",    CFG_TYPE_INT,  7 * 60,    0,   24 * 60 - 1, NULL,          0,  "Night end, minutes after midnight", 0},
+    {"night.bright", CFG_TYPE_INT,  51,        0,   255,       NULL,            0,  "Display brightness at night", 0},
+    {"night.led",    CFG_TYPE_INT,  26,        0,   255,       NULL,            0,  "Backlight brightness at night", 0},
+    {"led.mode",     CFG_TYPE_INT,  1,         0,   4,         NULL,            0,  "Backlight: 0 off, 1 constant, 2 rainbow, 3 pulse, 4 breath", 0},
+    {"led.bright",   CFG_TYPE_INT,  128,       0,   255,       NULL,            0,  "Backlight brightness", 0},
+    {"led.color",    CFG_TYPE_INT,  0xFF6000,  0,   0xFFFFFF,  NULL,            0,  "Backlight colour 0xRRGGBB", 0},
+    {"menu.style",   CFG_TYPE_INT,  1,         0,   1,         NULL,            0,  "On-device menu: 0 text strip, 1 tiles", 0},
+    {"menu.color",   CFG_TYPE_INT,  0xFFA030,  0,   0xFFFFFF,  NULL,            0,  "Menu text colour 0xRRGGBB (also the face name)", 0},
+    {"menu.dim",     CFG_TYPE_INT,  0xD08830,  0,   0xFFFFFF,  NULL,            0,  "Menu secondary text: hints, other entries", 0},
+    {"menu.edit",    CFG_TYPE_INT,  0xFFFFFF,  0,   0xFFFFFF,  NULL,            0,  "Menu colour of the value being changed", 0},
+    {"menu.blink",   CFG_TYPE_INT,  500,       0,   2000,      NULL,            0,  "Blink period of the field being changed, ms (0: no blinking)", 0},
+    {"menu.timeout", CFG_TYPE_INT,  30,        5,   600,       NULL,            0,  "Leave the menu after this many seconds without input", 0},
+    {"clock.namems", CFG_TYPE_INT,  2500,      0,   10000,     NULL,            0,  "Show the face name this long after a face change, ms (0: off)", 0},
+};
+// clang-format on
+
+const size_t cfg_item_total = sizeof(cfg_items) / sizeof(cfg_items[0]);
+
+// Built-in migrations: cfg_builtin_migrations[n] upgrades schema n to n + 1.
+// Version 1 is the first schema, so data without a schema key needs no conversion.
+static esp_err_t migrate_0_to_1(const cfg_backend_t *backend)
+{
+    (void)backend;
+    return ESP_OK;
+}
+
+const cfg_migration_t cfg_builtin_migrations[CFG_SCHEMA_VERSION] = {migrate_0_to_1};
