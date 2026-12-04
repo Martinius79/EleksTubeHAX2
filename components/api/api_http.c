@@ -33,6 +33,7 @@
 #include "sdkconfig.h"
 #include "storage.h"
 #include "timekeeping.h"
+#include "update.h"
 #include "webui.h"
 
 static const char *TAG = "api";
@@ -238,10 +239,13 @@ static void add_coredump(cJSON *o)
         cJSON_AddStringToObject(c, "pc", text);
         size_t n = 0;
         text[0] = '\0';
+#if CONFIG_IDF_TARGET_ARCH_XTENSA // RISC-V summaries hold a stack dump, no backtrace
         for (uint32_t i = 0; i < sum->exc_bt_info.depth && i < 16; i++) {
             n += snprintf(text + n, sizeof(text) - n, "%s0x%08" PRIx32, i ? " " : "",
                           sum->exc_bt_info.bt[i]);
         }
+#endif
+        (void)n;
         cJSON_AddStringToObject(c, "backtrace", text);
         snprintf(text, sizeof(text), "%.16s", (const char *)sum->app_elf_sha256);
         cJSON_AddStringToObject(c, "elf_sha256", text);
@@ -512,6 +516,58 @@ static esp_err_t post_ota(httpd_req_t *req)
     err = send_json(req, "200 OK", o);
     schedule_reboot();
     return err;
+}
+
+// --- release update (P5.2) -------------------------------------------------------------------
+
+static esp_err_t get_update(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    update_status_t st;
+    update_get_status(&st);
+    int32_t mode = 0;
+    cfg_get_int("upd.mode", &mode);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "state", st.state);
+    cJSON_AddStringToObject(o, "running", st.running);
+    cJSON_AddStringToObject(o, "variant", CONFIG_APP_VARIANT);
+    cJSON_AddStringToObject(o, "latest", st.latest);
+    cJSON_AddBoolToObject(o, "available", st.available);
+    cJSON_AddBoolToObject(o, "auto_ok", st.auto_ok);
+    cJSON_AddNumberToObject(o, "mode", mode);
+    cJSON_AddStringToObject(o, "repo", st.repo);
+    cJSON_AddNumberToObject(o, "checked", (double)st.checked);
+    cJSON_AddNumberToObject(o, "done", st.done);
+    cJSON_AddNumberToObject(o, "total", st.total);
+    cJSON_AddStringToObject(o, "error", st.error);
+    return send_json(req, "200 OK", o);
+}
+
+static esp_err_t start_update_job(httpd_req_t *req, esp_err_t (*start)(void))
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    esp_err_t err = start();
+    if (err == ESP_ERR_INVALID_STATE) {
+        return send_error(req, "409 Conflict", "an update check or install is running");
+    }
+    if (err != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", esp_err_to_name(err));
+    }
+    return send_ok_status(req, "202 Accepted");
+}
+
+static esp_err_t post_update_check(httpd_req_t *req)
+{
+    return start_update_job(req, update_check);
+}
+
+static esp_err_t post_update_install(httpd_req_t *req)
+{
+    return start_update_job(req, update_install);
 }
 
 // --- config ----------------------------------------------------------------------------------
@@ -851,6 +907,9 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/board", .method = HTTP_PUT, .handler = put_board},
     {.uri = "/api/ota", .method = HTTP_GET, .handler = get_ota},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = post_ota},
+    {.uri = "/api/update", .method = HTTP_GET, .handler = get_update},
+    {.uri = "/api/update/check", .method = HTTP_POST, .handler = post_update_check},
+    {.uri = "/api/update/install", .method = HTTP_POST, .handler = post_update_install},
     {.uri = "/api/config", .method = HTTP_GET, .handler = get_config},
     {.uri = "/api/config", .method = HTTP_PATCH, .handler = patch_config},
     {.uri = "/api/config/schema", .method = HTTP_GET, .handler = get_schema},

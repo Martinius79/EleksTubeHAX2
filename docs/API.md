@@ -49,6 +49,9 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 | POST | `/api/system/factory-reset` | All settings to defaults, then restart (`{"confirm": true, "faces": false}`) |
 | GET | `/api/ota` | Firmware slots, versions and update state |
 | POST | `/api/ota` | Firmware update (app image as the body), then restart |
+| GET | `/api/update` | Online update: newest release, progress, last error |
+| POST | `/api/update/check` | Look for a new release (in the background) |
+| POST | `/api/update/install` | Install the newest release (in the background), then restart |
 | GET | `/api/config` | All settings as an object key → value (secrets left out) |
 | PATCH | `/api/config` | Change settings |
 | GET | `/api/config/schema` | All settings with type, value, default, limits and help |
@@ -151,8 +154,37 @@ again. This needs a bootloader built with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
 ```
 
 `variant` is the image variant (`variants/<name>.sdkconfig`, P5.5); a release offers one app
-image per variant. `state`: `valid` or `pending` (not confirmed yet). `other_version` is empty if the other slot
-holds no valid firmware.
+image per variant. `state`: `valid` or `pending` (not confirmed yet). `other_version` is empty if
+the other slot holds no valid firmware.
+
+### Online update (GitHub Releases)
+
+The clock can fetch its firmware from the newest release itself (P5.2, D-027). It reads
+`manifest.json` of the release (written by `tools/release_assets.py`), compares the version with
+its own and downloads the app image of its variant over HTTPS; the image goes through the same
+checks as an upload, and its SHA-256 must match the manifest. Afterwards it restarts and confirms
+the new firmware as above (rollback if it does not start properly).
+
+`POST /api/update/check` and `POST /api/update/install` start the work in the background and
+answer `202` (`409` while one runs); follow it with `GET /api/update`:
+
+```json
+{"state": "downloading", "running": "v0.2.0", "variant": "esp32-8MB-dio", "latest": "v0.3.0",
+ "available": true, "auto_ok": true, "mode": 1, "repo": "Martinius79/EleksTubeHAX2",
+ "checked": 1796400000, "done": 524288, "total": 1293904, "error": ""}
+```
+
+`state`: `idle`, `checking`, `downloading` or `restarting`. `available`: the newest release is
+newer than the running firmware; over a development build (a version that is no release tag) any
+release can be installed by hand, but never an older one. `checked` is the Unix time of the last
+successful check (0: none). `error` holds the last failure, e.g. `release not found (HTTP 404)`.
+
+Settings: `upd.mode` 0 = only on request (default), 1 = check daily, 2 = check daily and install
+between 02:00 and 05:00 local time; automatic installs only replace clean release builds
+(`auto_ok`). `upd.repo` is the release source: a GitHub repository `owner/name`, or the URL of a
+directory with `manifest.json` and the images (`http(s)://host/path/`, for self-hosting; over plain
+HTTP only the SHA-256 from the manifest protects the image). The console has `update [check |
+install]`.
 
 ### GET /api/config, PATCH /api/config
 

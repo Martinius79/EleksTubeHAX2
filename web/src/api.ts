@@ -86,6 +86,21 @@ export interface OtaState {
   busy: boolean;
 }
 
+export interface UpdateState {
+  state: 'idle' | 'checking' | 'downloading' | 'restarting';
+  running: string;
+  variant: string;
+  latest: string;
+  available: boolean;
+  auto_ok: boolean;
+  mode: number;
+  repo: string;
+  checked: number;
+  done: number;
+  total: number;
+  error: string;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -137,6 +152,9 @@ export const api = {
   setWifi: (ssid: string, password: string) =>
     request<{ ok: boolean }>('POST', '/api/wifi', { ssid, password }),
   ota: () => request<OtaState>('GET', '/api/ota'),
+  update: () => request<UpdateState>('GET', '/api/update'),
+  updateCheck: () => request<{ ok: boolean }>('POST', '/api/update/check'),
+  updateInstall: () => request<{ ok: boolean }>('POST', '/api/update/install'),
   timezones: () => request<{ version: string; zones: string[] }>('GET', '/api/timezones'),
 };
 

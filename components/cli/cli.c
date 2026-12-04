@@ -25,6 +25,7 @@
 #include "sdkconfig.h"
 #include "storage.h"
 #include "timekeeping.h"
+#include "update.h"
 
 static int usage(const char *text)
 {
@@ -431,12 +432,49 @@ static int cmd_coredump(int argc, char **argv)
     esp_core_dump_summary_t *sum = malloc(sizeof(*sum));
     if (sum && esp_core_dump_get_summary(sum) == ESP_OK) {
         printf("task %s, PC 0x%08" PRIx32 ", backtrace:", sum->exc_task, sum->exc_pc);
+#if CONFIG_IDF_TARGET_ARCH_XTENSA // RISC-V summaries hold a stack dump, no backtrace
         for (uint32_t i = 0; i < sum->exc_bt_info.depth && i < 16; i++) {
             printf(" 0x%08" PRIx32, sum->exc_bt_info.bt[i]);
         }
+#else
+        printf(" (decode the core dump with the ELF)");
+#endif
         printf("\n");
     }
     free(sum);
+    return 0;
+}
+
+/** Firmware update from GitHub Releases (P5.2): state, check, install. */
+static int cmd_update(int argc, char **argv)
+{
+    if (argc == 2 && strcmp(argv[1], "check") == 0) {
+        esp_err_t err = update_check();
+        if (err == ESP_OK) {
+            printf("checking in the background, see 'update'\n");
+        }
+        return report(err);
+    }
+    if (argc == 2 && strcmp(argv[1], "install") == 0) {
+        esp_err_t err = update_install();
+        if (err == ESP_OK) {
+            printf("installing in the background (the clock restarts when done)\n");
+        }
+        return report(err);
+    }
+    if (argc != 1) {
+        return usage("update [check | install]");
+    }
+    update_status_t st;
+    update_get_status(&st);
+    printf("running %s, newest release %s%s (from %s)\n", st.running,
+           st.latest[0] ? st.latest : "not checked yet", st.available ? " - update available" : "",
+           st.repo);
+    printf("state %s", st.state);
+    if (st.total) {
+        printf(", %u of %u bytes", (unsigned)st.done, (unsigned)st.total);
+    }
+    printf("%s%s\n", st.error[0] ? ", last error: " : "", st.error);
     return 0;
 }
 
@@ -531,6 +569,9 @@ esp_err_t cli_start(void)
         {.command = "coredump",
          .help = "coredump [erase]: summary of the last crash",
          .func = cmd_coredump},
+        {.command = "update",
+         .help = "update [check | install]: firmware from GitHub Releases",
+         .func = cmd_update},
         {.command = "crash", .help = "crash yes: deliberate panic (testing)", .func = cmd_crash},
         {.command = "factory-reset",
          .help = "factory-reset yes [faces]: all settings to defaults (with 'faces' also erase "

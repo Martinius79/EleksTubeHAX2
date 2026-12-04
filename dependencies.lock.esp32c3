@@ -48,6 +48,6 @@ direct_dependencies:
 - espressif/led_strip
 - espressif/mdns
 - joltwallet/littlefs
-manifest_hash: 13e88eda6e0bac1946b064120304a4cfc7f7b194934a7ebc3d42cc44b33f688c
+manifest_hash: 991b91519b2d98b3101218889ba0d370fd050cabee537cd2b04a30e549860c8a
 target: esp32c3
 version: 3.0.0

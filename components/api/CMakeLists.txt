@@ -8,5 +8,5 @@ else()
     idf_component_register(SRCS "api_config.c" "api_http.c"
                            INCLUDE_DIRS "include"
                            PRIV_REQUIRES board config display esp_app_format esp_http_server espcoredump esp_partition esp_timer
-                                         factory faceview heap mdns net ota safemode storage timekeeping webui)
+                                         factory faceview heap mdns net ota safemode storage timekeeping update webui)
 endif()

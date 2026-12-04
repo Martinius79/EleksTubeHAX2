@@ -24,6 +24,7 @@
 #include "storage.h"
 #include "timekeeping.h"
 #include "ui.h"
+#include "update.h"
 
 static const char *TAG = "main";
 
@@ -172,6 +173,7 @@ void app_main(void)
         }
         healthy = healthy && api_err == ESP_OK;
     }
+    update_init(!safe); // daily release check if upd.mode asks for it (P5.2)
     // a new firmware is kept once display, clock, REST API and WiFi run (P5.1); otherwise it
     // returns to the previous firmware
     s_started = healthy;
