@@ -1,0 +1,10 @@
+menu "EleksTubeHAX2 image"
+
+    config APP_VARIANT
+        string "Image variant name"
+        default ""
+        help
+            Name of the image variant (variants/<name>.sdkconfig sets it). Shown by the API and
+            used to pick the matching image of a release for an update (P5.2).
+
+endmenu

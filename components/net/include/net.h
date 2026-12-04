@@ -47,6 +47,7 @@ typedef struct {
     bool ap;          // setup network open
     char ap_ssid[33]; // its name
     uint8_t ap_clients;
+    uint32_t disconnects; // lost connections since start (long-run statistics, P5.8)
 } net_status_t;
 
 // --- pure (host-tested) ----------------------------------------------------------------------

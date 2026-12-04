@@ -30,6 +30,7 @@
 #include "net.h"
 #include "ota.h"
 #include "safemode.h"
+#include "sdkconfig.h"
 #include "storage.h"
 #include "timekeeping.h"
 #include "webui.h"
@@ -182,6 +183,7 @@ static void add_wifi(cJSON *o)
     cJSON_AddNumberToObject(w, "rssi", st.rssi);
     cJSON_AddNumberToObject(w, "retries", st.retries);
     cJSON_AddNumberToObject(w, "reason", st.reason);
+    cJSON_AddNumberToObject(w, "disconnects", st.disconnects);
     cJSON_AddBoolToObject(w, "ap", st.ap);
     cJSON_AddStringToObject(w, "ap_ssid", st.ap_ssid);
     cJSON_AddNumberToObject(w, "ap_clients", st.ap_clients);
@@ -304,6 +306,7 @@ static esp_err_t get_system(httpd_req_t *req)
     cJSON_AddStringToObject(o, "version", app->version);
     cJSON_AddStringToObject(o, "idf", app->idf_ver);
     cJSON_AddStringToObject(o, "built", app->date);
+    cJSON_AddStringToObject(o, "variant", CONFIG_APP_VARIANT);
     cJSON_AddStringToObject(o, "chip", board ? board_chip_name(board->chip) : "");
     cJSON_AddStringToObject(o, "board", board ? board->id : "");
     cJSON_AddStringToObject(o, "board_name", board ? board->name : "");
@@ -446,6 +449,7 @@ static esp_err_t get_ota(httpd_req_t *req)
     ota_get_status(&st);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "running", st.running);
+    cJSON_AddStringToObject(o, "variant", CONFIG_APP_VARIANT);
     cJSON_AddStringToObject(o, "version", st.version);
     cJSON_AddStringToObject(o, "state", st.state);
     cJSON_AddStringToObject(o, "other", st.other);

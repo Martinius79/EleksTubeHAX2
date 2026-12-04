@@ -333,6 +333,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         portEXIT_CRITICAL(&s.lock);
         if (s.st.state == NET_CONNECTED) {
             s.offline_since_us = esp_timer_get_time();
+            s.st.disconnects++;
         }
         set_state(NET_CONNECTING);
         uint32_t ms = net_backoff_ms(attempt);

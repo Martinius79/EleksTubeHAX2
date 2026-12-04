@@ -158,9 +158,10 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
   choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
   "flash from the browser").
-- [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
+- [x] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
   per flash size a storage image with the default faces (`tools/storage_image.py --default`);
-  the ELF files are kept with the release (needed to decode core dumps, P5.7).
+  the ELF files are kept with the release (needed to decode core dumps, P5.7). The Pages
+  part moved to P5.4.
 - [x] **P5.6** – Factory reset (long press at boot + API + console), D-025.
 - [x] **P5.7** – Core dump partition + `/api/system/coredump` download.
 - [ ] **P5.8** 🔌 – Long-run test setup: serial log capture with timestamps, periodic heap /
@@ -265,6 +266,24 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-04 – P5.8 setup done, multi-day run started – `tools/longrun.py record` polls
+  `/api/status` + `/api/system` every 60 s into `samples.jsonl`, detects resets by the uptime
+  drop, downloads core dumps, optionally logs the console with timestamps (`--serial`, without
+  touching DTR/RTS); `report` gives availability, resets with reasons, heap trend in KB/day
+  (fitted per run, so the jump at a reset does not count), lowest heap, WiFi disconnects
+  (new counter `wifi.disconnects`) and RSSI. First recording on the IPSTube: heap 155 KB flat,
+  0 disconnects; the run continues and is the baseline for P5.9. P5.8 is ticked once a recording
+  of several days exists.
+- 2026-12-04 – P5.5 done (not yet run on GitHub) – `.github/workflows/release.yml`: on a `v*`
+  tag (or manually) it reuses `build.yml` (now `workflow_call`, artifacts include the ELF),
+  builds the default storage image per partition table (`storage_image.py --default --trim`;
+  4 MB 664 KB, 8 MB 1920 KB, 16 MB 492 KB instead of the full partition) and runs
+  `tools/release_assets.py`, which writes stable asset names (`elekstubehax2-<variant>.bin`,
+  `-factory.bin`, `.elf`, `storage-<size>.bin`), `manifest.json` (OTA, sha256 per variant, for
+  P5.2), `webflasher-<variant>.json` (P5.4) and `SHA256SUMS`; tags with `-` become
+  pre-releases. Each variant now names itself (`CONFIG_APP_VARIANT`, `main/Kconfig.projbuild`),
+  reported as `variant` in `/api/system` and `/api/ota`. Dry run locally; the first tag run on
+  GitHub is still to be watched.
 - 2026-12-04 – P5.7 done – Core dumps (ELF, the only format in IDF 6) go to the existing 64 KB
   `coredump` partition. Verified on the IPSTube with `crash yes`: 19.6 KB written in 0.3 s;
   after the restart the log points to it, `/api/system` and the console `coredump` show reason,

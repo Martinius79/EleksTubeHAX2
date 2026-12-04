@@ -40,7 +40,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/status` | Name, version, board, active face, uptime, time, WiFi |
-| GET | `/api/system` | Version, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
+| GET | `/api/system` | Version, image variant, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
 | POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s); `?safe=1`: into safe mode |
 | GET | `/api/system/coredump` | Core dump of the last crash (raw flash format, `404` if none) |
 | DELETE | `/api/system/coredump` | Erase the stored core dump |
@@ -69,12 +69,13 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
  "face": "nixie-glow", "uptime": 3600, "display": {"width": 135, "height": 240},
  "time": {"local": "2026-12-04T10:15:00", "utc": 1796379300, "source": "ntp"},
  "wifi": {"state": "connected", "ssid": "Home", "ip": "192.168.1.20",
-          "host": "elekstube-a1b2c3", "rssi": -62, "retries": 0, "reason": 0}}
+          "host": "elekstube-a1b2c3", "rssi": -62, "retries": 0, "reason": 0,
+          "disconnects": 0}}
 ```
 
 `time.source`: `none`, `rtc`, `ntp` or `manual`. `wifi.state`: `off`, `not set up`,
 `connecting` or `connected`; `reason` is the last disconnect reason of ESP-IDF
-(`wifi_err_reason_t`).
+(`wifi_err_reason_t`); `disconnects` counts lost connections since the start (P5.8).
 
 In safe mode (P5.3) the answer also has `"safe_mode": {"crashes": 3}` (0 when it was requested
 with `POST /api/system/reboot?safe=1`), `face` is empty and `display` is missing. Safe mode
@@ -143,12 +144,14 @@ again. This needs a bootloader built with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
 `GET /api/ota`:
 
 ```json
-{"running": "ota_1", "version": "a1b2c3d", "state": "pending", "other": "ota_0",
+{"running": "ota_1", "version": "a1b2c3d", "variant": "esp32-8MB-dio", "state": "pending",
+ "other": "ota_0",
  "other_version": "9f8e7d6", "rollback_possible": true, "rollback_supported": true,
  "busy": false}
 ```
 
-`state`: `valid` or `pending` (not confirmed yet). `other_version` is empty if the other slot
+`variant` is the image variant (`variants/<name>.sdkconfig`, P5.5); a release offers one app
+image per variant. `state`: `valid` or `pending` (not confirmed yet). `other_version` is empty if the other slot
 holds no valid firmware.
 
 ### GET /api/config, PATCH /api/config

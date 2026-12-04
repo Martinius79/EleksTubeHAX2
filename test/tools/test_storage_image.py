@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import random
 import sys
 import tempfile
 import unittest
@@ -48,6 +49,26 @@ class StorageImage(unittest.TestCase):
         name = sorted(extra)[0]
         with fs.open(f"/faces/{name}", "rb") as f:
             self.assertEqual(f.read(), extra[name])
+
+    def test_trimmed_image_mounts_over_old_flash_content(self):
+        extra = {"a_80x160.etf": bytes(range(256)) * 40, "b_80x160.etf": b"x" * 5000}
+        size = 128 * 4096
+        full = storage_image.build_image([], size, extra)
+        short = storage_image.trim(full)
+        self.assertLess(len(short), len(full) // 2)
+        self.assertEqual(len(short) % 4096, 0)
+        flash = bytearray(random.Random(1).randbytes(size))  # whatever was there before
+        flash[:len(short)] = short
+        fs = LittleFS(block_size=4096, block_count=128, mount=False)
+        fs.context.buffer[:] = flash
+        fs.mount()
+        for name, data in extra.items():
+            with fs.open(f"/faces/{name}", "rb") as f:
+                self.assertEqual(f.read(), data)
+        with fs.open("/faces/new.etf", "wb") as f:  # writing still works
+            f.write(b"y" * 20000)
+        with fs.open("/faces/new.etf", "rb") as f:
+            self.assertEqual(f.read(), b"y" * 20000)
 
     def test_unknown_preset(self):
         with self.assertRaises(ValueError):
