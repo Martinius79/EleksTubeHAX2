@@ -1,0 +1,6 @@
+# Variant esp32-4MB – EleksTube, EleksTube Gen2, PunkCyber, NovelLife SE, DEsign
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/4MB.csv"
+
+# Image variant name (OTA updates pick the matching release image, P5.2).
+CONFIG_APP_VARIANT="esp32-4MB"

@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// MQTT and Home Assistant (Phase 6, D-028): discovery messages, one JSON state topic per clock,
+// commands turned into a settings patch that goes through the same code as REST PATCH
+// /api/config (api_config_patch), so MQTT has no logic of its own.
+//
+// Topics (<base> = mqtt.base, <id> = host name, e.g. elekstube-a1b2c3):
+//   <base>/<id>/status        "online" / "offline" (retained, last will)
+//   <base>/<id>/state         JSON with every entity's value (retained)
+//   <base>/<id>/<entity>/set  commands
+//   <disc>/<component>/<id>/<entity>/config   Home Assistant discovery (retained)
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "esp_err.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define MQTT_HA_TOPIC_MAX 128
+
+typedef struct {
+    const char *id;           // host name, unique per clock
+    const char *name;         // device name shown in Home Assistant
+    const char *model;        // board name
+    const char *version;      // firmware version
+    const char *base;         // mqtt.base
+    const char *disc;         // mqtt.disc (discovery prefix)
+    const char *const *faces; // available clock faces (select options, display effects)
+    size_t face_count;
+} mqtt_ha_device_t;
+
+/** Live values that are no settings. */
+typedef struct {
+    int rssi;       // dBm, 0 if not connected
+    int64_t uptime; // seconds
+} mqtt_ha_live_t;
+
+/** What "on" restores after "off" (kept in RAM). */
+typedef struct {
+    int32_t display_bright; // disp.bright before the display was switched off
+    int32_t led_mode;       // led.mode before the backlight was switched off
+} mqtt_ha_memory_t;
+
+#define MQTT_HA_MEMORY_INIT {.display_bright = 255, .led_mode = 1}
+
+// --- pure (host-tested) ----------------------------------------------------------------------
+
+/** Number of discovery messages (one per entity). */
+size_t mqtt_ha_entity_count(void);
+
+/**
+ * Discovery message `index` (0 .. mqtt_ha_entity_count() - 1): topic and a malloc'd JSON payload
+ * (free() it). ESP_ERR_INVALID_SIZE if the topic does not fit.
+ */
+esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *topic,
+                            size_t topic_size, char **payload);
+
+/** The state JSON from the current settings and `live` (malloc'd, free() it; NULL: no memory). */
+char *mqtt_ha_state_json(const mqtt_ha_live_t *live);
+
+/**
+ * Entity of a command topic "<base>/<id>/<entity>/set" (not NUL-terminated, `len` bytes).
+ * False if the topic is no command topic of this clock.
+ */
+bool mqtt_ha_command_entity(const char *base, const char *id, const char *topic, size_t len,
+                            char *entity, size_t entity_size);
+
+/**
+ * Turn a command for `entity` into a settings patch (malloc'd JSON object for api_config_patch,
+ * free() it), using the current settings and `mem` (updated when something is switched off).
+ * ESP_ERR_NOT_FOUND: unknown entity; ESP_ERR_INVALID_ARG: payload not understood.
+ */
+esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len,
+                          mqtt_ha_memory_t *mem, char **patch);
+
+// --- chips -----------------------------------------------------------------------------------
+
+/**
+ * Start the MQTT client if mqtt.on (and again whenever an mqtt.* setting changes). `faces` is
+ * called to list the clock faces for discovery. Needs the network and cfg.
+ */
+esp_err_t mqtt_ha_start(void (*faces)(void (*cb)(const char *name, void *ctx), void *ctx));
+
+typedef struct {
+    const char *state; // "off", "connecting", "connected", "error"
+    char error[64];
+    uint32_t commands; // commands applied since start
+} mqtt_ha_status_t;
+
+void mqtt_ha_get_status(mqtt_ha_status_t *out);
+
+#ifdef __cplusplus
+}
+#endif

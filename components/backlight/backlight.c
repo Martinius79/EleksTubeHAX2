@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Backlight driver: WS2812 via RMT (espressif/led_strip), follows the led.* settings.
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "backlight.h"
+#include "config.h"
+#include "esp_check.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "led_strip.h"
+#include "soc/soc_caps.h"
+
+static const char *TAG = "backlight";
+
+#define FRAME_MS 25
+
+static struct {
+    led_strip_handle_t strip;
+    int count;
+    bool reversed;
+    volatile int level_override; // -1 = use setting
+    bl_rgb_t *frame;
+    bl_rgb_t *sent; // last frame sent to the LEDs
+} s = {.level_override = -1};
+
+void backlight_set_level(int level)
+{
+    s.level_override = level < 0 ? -1 : (level > 255 ? 255 : level);
+}
+
+static void backlight_task(void *unused)
+{
+    for (;;) {
+        int32_t mode = BL_MODE_CONSTANT, color = 0xFF6000, bright = 128;
+        cfg_get_int("led.mode", &mode);
+        cfg_get_int("led.color", &color);
+        cfg_get_int("led.bright", &bright);
+        bl_params_t p = {.mode = (bl_mode_t)mode,
+                         .color = (uint32_t)color,
+                         .brightness = (uint8_t)(s.level_override >= 0 ? s.level_override : bright),
+                         .reversed = s.reversed};
+        bl_render(&p, (uint32_t)(esp_timer_get_time() / 1000), s.count, s.frame);
+        // WS2812s keep their colour: send only changes (a constant colour is sent once), so a
+        // disturbed transmission cannot show as flicker again and again
+        if (memcmp(s.frame, s.sent, (size_t)s.count * sizeof(bl_rgb_t)) != 0) {
+            for (int i = 0; i < s.count; i++) {
+                led_strip_set_pixel(s.strip, i, s.frame[i].r, s.frame[i].g, s.frame[i].b);
+            }
+            if (led_strip_refresh(s.strip) == ESP_OK) {
+                memcpy(s.sent, s.frame, (size_t)s.count * sizeof(bl_rgb_t));
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(FRAME_MS));
+    }
+}
+
+esp_err_t backlight_start(const board_profile_t *board)
+{
+    ESP_RETURN_ON_FALSE(board, ESP_ERR_INVALID_ARG, TAG, "board");
+    if (board->leds.pin == BOARD_PIN_NONE || board->leds.count == 0) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    s.count = board->leds.count;
+    s.reversed = board->digits_reversed;
+    s.frame = calloc((size_t)s.count, sizeof(bl_rgb_t));
+    s.sent = calloc((size_t)s.count, sizeof(bl_rgb_t));
+    ESP_RETURN_ON_FALSE(s.frame && s.sent, ESP_ERR_NO_MEM, TAG, "frame");
+    memset(s.sent, 0xFF, (size_t)s.count * sizeof(bl_rgb_t)); // first frame is always sent
+    led_strip_config_t strip_cfg = {
+        .strip_gpio_num = board->leds.pin,
+        .max_leds = (uint32_t)s.count,
+        .led_model = LED_MODEL_WS2812,
+        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
+    };
+    // RMT memory for the whole frame (24 symbols per LED), so the transmission needs no refill
+    // interrupt: a late refill (WiFi / flash activity) corrupted the bits of the later LEDs and
+    // made them flicker. Chips without enough RMT memory fall back to the default size.
+    size_t block = SOC_RMT_MEM_WORDS_PER_CHANNEL;
+    led_strip_rmt_config_t rmt_cfg = {
+        .resolution_hz = 10 * 1000 * 1000,
+        .mem_block_symbols = ((size_t)s.count * 24 + block - 1) / block * block,
+    };
+    if (led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s.strip) != ESP_OK) {
+        ESP_LOGW(TAG, "no RMT memory for %u symbols, using the default",
+                 (unsigned)rmt_cfg.mem_block_symbols);
+        rmt_cfg.mem_block_symbols = 0;
+        ESP_RETURN_ON_ERROR(led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s.strip), TAG, "strip");
+    }
+    BaseType_t ok = xTaskCreate(backlight_task, "backlight", 3072, NULL, 3, NULL);
+    ESP_LOGI(TAG, "%d LEDs on GPIO%d, RMT memory %u symbols", s.count, board->leds.pin,
+             (unsigned)rmt_cfg.mem_block_symbols);
+    return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}

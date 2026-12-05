@@ -1,0 +1,60 @@
+# MQTT and Home Assistant
+
+The clock connects to an MQTT broker and announces itself to Home Assistant through MQTT
+discovery (Phase 6, D-028). Off by default.
+
+## Setup
+
+Settings (web UI *Settings > Home Assistant (MQTT)*, `PATCH /api/config` or console
+`config set <key> <value>`):
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `mqtt.on` | `false` | Connect to the broker |
+| `mqtt.url` | – | `mqtt://host[:port]`, or `mqtts://host[:port]` for TLS (server certificate checked against the ESP-IDF certificate bundle) |
+| `mqtt.user`, `mqtt.pass` | – | Credentials (the password is never sent out by the API) |
+| `mqtt.base` | `elekstube` | First part of the clock's topics |
+| `mqtt.disc` | `homeassistant` | Home Assistant discovery prefix; empty: no discovery messages |
+
+A change of a `mqtt.*` setting reconnects after one second. The console command `mqtt` shows
+the connection state and the last error.
+
+## Topics
+
+`<id>` is the clock's host name, e.g. `elekstube-a1b2c3` (from `dev.name`, see API.md).
+
+| Topic | Direction | Content |
+|-------|-----------|---------|
+| `<base>/<id>/status` | clock → | `online` / `offline` (retained; `offline` is the last will) |
+| `<base>/<id>/state` | clock → | one JSON object with every value (retained), see below |
+| `<base>/<id>/<entity>/set` | → clock | command for one entity |
+| `<disc>/<component>/<id>/<entity>/config` | clock → | discovery (retained) |
+| `<disc>/status` | → clock | Home Assistant's `online`: the clock sends discovery and state again |
+
+The state is sent after every change (changes within 0.3 s are combined into one message, so a
+scene that sets several values gives one update) and every 60 s:
+
+```json
+{"display": {"on": true, "brightness": 255, "effect": "nixie-glow"},
+ "backlight": {"on": true, "brightness": 128, "effect": "Constant", "r": 255, "g": 96, "b": 0},
+ "face": "nixie-glow", "twelve_hour": false, "leading_zero": false, "night_mode": false,
+ "rssi": -61, "uptime": 3600}
+```
+
+## Entities
+
+| Entity | Type | Command payload | Setting |
+|--------|------|-----------------|---------|
+| `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.bright` (off = 0; on restores the previous value), `clock.face` |
+| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath), `led.bright`, `led.color` |
+| `face` | select | face name | `clock.face` |
+| `twelve_hour` | switch | `ON` / `OFF` | `clock.24h` (inverted) |
+| `leading_zero` | switch | `ON` / `OFF` | `clock.lead0` |
+| `night_mode` | switch | `ON` / `OFF` | `night.on` |
+| `wifi_signal` | sensor (diagnostic, dBm) | – | – |
+| `uptime` | sensor (diagnostic, s) | – | – |
+
+Commands become a settings patch and go through the same checks as `PATCH /api/config`; an
+invalid value is logged and the state is sent again, so Home Assistant shows the real value.
+Unique ids are `<id>_<entity>`. They are not the v1 ids (v1 built them from its own device
+name), so a clock moved from v1 appears as a new device.

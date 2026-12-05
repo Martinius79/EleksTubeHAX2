@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Presentation of the settings: groups, labels and input widgets. The firmware schema
+// (/api/config/schema) stays the source of truth for keys, types and limits; settings that are
+// not listed here still appear, in the group of their prefix, with a plain input.
+
+export type Widget =
+  | { kind: 'auto' }
+  | { kind: 'percent' } // 0..255 shown as 0..100 %
+  | { kind: 'color' } // 0xRRGGBB
+  | { kind: 'minutes' } // minutes after midnight, shown as HH:MM
+  | { kind: 'choice'; options: [number, string][] }
+  | { kind: 'face' } // name of a clock face
+  | { kind: 'timezone' } // IANA name from /api/timezones
+  | { kind: 'password' };
+
+export interface Meta {
+  label: string;
+  widget?: Widget;
+  unit?: string;
+  advanced?: boolean; // shown only with "Show advanced settings"
+}
+
+export const GROUPS: [prefix: string, title: string][] = [
+  ['clock', 'Clock'],
+  ['disp', 'Display'],
+  ['night', 'Night mode'],
+  ['led', 'Backlight'],
+  ['time', 'Time'],
+  ['wifi', 'WiFi'],
+  ['dev', 'Device'],
+  ['api', 'Access'],
+  ['menu', 'On-device menu'],
+  ['mqtt', 'Home Assistant (MQTT)'],
+  ['upd', 'Firmware updates'],
+];
+
+const percent: Widget = { kind: 'percent' };
+const color: Widget = { kind: 'color' };
+const minutes: Widget = { kind: 'minutes' };
+
+export const META: Record<string, Meta> = {
+  'clock.face': { label: 'Clock face', widget: { kind: 'face' } },
+  'clock.24h': { label: '24-hour format' },
+  'clock.lead0': { label: 'Leading zero of the hour' },
+  'clock.namems': { label: 'Show face name after a change', unit: 'ms', advanced: true },
+  'disp.bright': { label: 'Brightness', widget: percent },
+  'disp.hwdim': { label: 'Dim with the panel backlight (hardware)', advanced: true },
+  'night.on': { label: 'Night mode' },
+  'night.start': { label: 'Starts', widget: minutes },
+  'night.end': { label: 'Ends', widget: minutes },
+  'night.bright': { label: 'Display brightness at night', widget: percent },
+  'night.led': { label: 'Backlight brightness at night', widget: percent },
+  'led.mode': {
+    label: 'Effect',
+    widget: {
+      kind: 'choice',
+      options: [
+        [0, 'Off'],
+        [1, 'Constant'],
+        [2, 'Rainbow'],
+        [3, 'Pulse'],
+        [4, 'Breath'],
+      ],
+    },
+  },
+  'led.color': { label: 'Colour', widget: color },
+  'led.bright': { label: 'Brightness', widget: percent },
+  'time.tz': { label: 'Time zone', widget: { kind: 'timezone' } },
+  'time.ntp_on': { label: 'Set the time from the internet (NTP)' },
+  'time.ntp': { label: 'NTP server' },
+  'time.ntp2': { label: 'Second NTP server', advanced: true },
+  'time.ntp3': { label: 'Third NTP server', advanced: true },
+  'time.ntp_min': { label: 'Sync interval', unit: 'min', advanced: true },
+  'time.ntp_dhcp': { label: 'Also use the NTP server of the router', advanced: true },
+  'wifi.on': { label: 'WiFi enabled' },
+  'wifi.ssid': { label: 'Network', advanced: true },
+  'wifi.pass': { label: 'Password', widget: { kind: 'password' }, advanced: true },
+  'wifi.ap': {
+    label: 'Setup network',
+    widget: {
+      kind: 'choice',
+      options: [
+        [1, 'When needed (no connection)'],
+        [2, 'Always'],
+        [0, 'Never'],
+      ],
+    },
+    advanced: true,
+  },
+  'wifi.appass': { label: 'Setup network password (8+ characters)', widget: { kind: 'password' }, advanced: true },
+  'dev.name': { label: 'Device name (also the network name)' },
+  'api.pass': { label: 'Password for this page and the API', widget: { kind: 'password' } },
+  'menu.style': {
+    label: 'Menu style',
+    widget: {
+      kind: 'choice',
+      options: [
+        [1, 'Tiles'],
+        [0, 'Scrolling text'],
+      ],
+    },
+    advanced: true,
+  },
+  'menu.color': { label: 'Text colour', widget: color, advanced: true },
+  'menu.dim': { label: 'Hint colour', widget: color, advanced: true },
+  'menu.edit': { label: 'Colour while editing', widget: color, advanced: true },
+  'menu.blink': { label: 'Blink period while editing', unit: 'ms', advanced: true },
+  'menu.timeout': { label: 'Close after inactivity', unit: 's', advanced: true },
+  'mqtt.on': { label: 'Connect to an MQTT broker' },
+  'mqtt.url': { label: 'Broker (mqtt://host or mqtts://host:port)' },
+  'mqtt.user': { label: 'User name' },
+  'mqtt.pass': { label: 'Password', widget: { kind: 'password' } },
+  'mqtt.base': { label: 'Topic base', advanced: true },
+  'mqtt.disc': { label: 'Home Assistant discovery prefix (empty: none)', advanced: true },
+  'upd.mode': {
+    label: 'Online updates',
+    widget: {
+      kind: 'choice',
+      options: [
+        [0, 'Only when I ask'],
+        [1, 'Check daily'],
+        [2, 'Check daily, install at night'],
+      ],
+    },
+  },
+  'upd.repo': { label: 'Release source (GitHub owner/name or URL)', advanced: true },
+};
+
+export function groupOf(key: string): string {
+  return key.split('.', 1)[0];
+}
+
+export function metaOf(key: string, help: string): Meta {
+  return META[key] ?? { label: help || key, advanced: true };
+}
+
+// --- value conversion ------------------------------------------------------------------------
+
+export const toPercent = (v: number) => Math.round((v * 100) / 255);
+export const fromPercent = (p: number) => Math.round((p * 255) / 100);
+
+export const toHexColor = (v: number) => '#' + v.toString(16).padStart(6, '0');
+export const fromHexColor = (s: string) => parseInt(s.slice(1), 16);
+
+export const toClock = (m: number) =>
+  `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export function fromClock(s: string): number {
+  const [h, m] = s.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/** "nixie-glow_135x240.etf" -> {name: "nixie-glow", size: "135x240"} */
+export function parseFaceFile(file: string): { name: string; size?: string } | undefined {
+  const m = /^([a-z0-9-]{1,31})(?:_(\d+x\d+))?\.etf$/i.exec(file);
+  return m ? { name: m[1].toLowerCase(), size: m[2] } : undefined;
+}
+
+/** Group IANA zone names by their region ("Europe/Berlin" -> "Europe"); others under "Other". */
+export function zonesByRegion(zones: string[]): [string, string[]][] {
+  const map = new Map<string, string[]>();
+  for (const z of zones) {
+    const region = z.includes('/') ? z.slice(0, z.indexOf('/')) : 'Other';
+    if (!map.has(region)) map.set(region, []);
+    map.get(region)!.push(z);
+  }
+  return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+}

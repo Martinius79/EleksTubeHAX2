@@ -1,0 +1,4 @@
+# Defaults specific to esp32s3.
+
+# Full CPU clock (IDF default is 160 MHz): decoding faces is CPU bound.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y

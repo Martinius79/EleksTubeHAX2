@@ -1,0 +1,6 @@
+# Variant esp32c3-4MB – MarvelTubes Mini
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/4MB.csv"
+
+# Image variant name (OTA updates pick the matching release image, P5.2).
+CONFIG_APP_VARIANT="esp32c3-4MB"

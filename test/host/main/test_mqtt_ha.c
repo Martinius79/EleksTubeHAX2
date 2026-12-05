@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Host tests for MQTT / Home Assistant (components/mqtt_ha/mqtt_ha_logic.c).
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "api.h"
+#include "cJSON.h"
+#include "config.h"
+#include "mqtt_ha.h"
+#include "test_groups.h"
+#include "unity.h"
+
+static cfg_backend_t backend;
+static cfg_mem_store_t store;
+
+static void setup(void)
+{
+    cfg_deinit();
+    memset(&store, 0, sizeof(store));
+    cfg_backend_mem(&backend, &store);
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_init(&backend, NULL, 0, 0));
+}
+
+static const char *const FACES[] = {"minimal", "nixie-glow"};
+static const mqtt_ha_device_t DEV = {
+    .id = "elekstube-a1b2c3",
+    .name = "Kitchen clock",
+    .model = "IPSTube H401/H402 (Gen1, ESP32)",
+    .version = "v0.3.0",
+    .base = "elekstube",
+    .disc = "homeassistant",
+    .faces = FACES,
+    .face_count = 2,
+};
+
+static cJSON *discovery(size_t index, char *topic)
+{
+    char *payload;
+    TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_discovery(&DEV, index, topic, MQTT_HA_TOPIC_MAX, &payload));
+    cJSON *o = cJSON_Parse(payload);
+    free(payload);
+    TEST_ASSERT_TRUE(cJSON_IsObject(o));
+    return o;
+}
+
+static const char *str(cJSON *o, const char *key)
+{
+    const char *s = cJSON_GetStringValue(cJSON_GetObjectItem(o, key));
+    TEST_ASSERT_NOT_NULL_MESSAGE(s, key);
+    return s;
+}
+
+static void test_discovery(void)
+{
+    char topic[MQTT_HA_TOPIC_MAX];
+    size_t n = mqtt_ha_entity_count();
+    TEST_ASSERT_EQUAL(8, n);
+    // every entity: unique id, device, availability and the shared state topic
+    for (size_t i = 0; i < n; i++) {
+        cJSON *o = discovery(i, topic);
+        TEST_ASSERT_EQUAL(0, strncmp(topic, "homeassistant/", 14));
+        TEST_ASSERT_EQUAL(0, strncmp(str(o, "unique_id"), "elekstube-a1b2c3_", 17));
+        TEST_ASSERT_EQUAL_STRING("elekstube/elekstube-a1b2c3/status", str(o, "availability_topic"));
+        TEST_ASSERT_EQUAL_STRING("elekstube/elekstube-a1b2c3/state", str(o, "state_topic"));
+        cJSON *d = cJSON_GetObjectItem(o, "device");
+        TEST_ASSERT_EQUAL_STRING("Kitchen clock", str(d, "name"));
+        TEST_ASSERT_EQUAL_STRING("v0.3.0", str(d, "sw_version"));
+        cJSON_Delete(o);
+    }
+    cJSON *o = discovery(0, topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/light/elekstube-a1b2c3/display/config", topic);
+    TEST_ASSERT_EQUAL_STRING("template", str(o, "schema"));
+    TEST_ASSERT_EQUAL_STRING("elekstube/elekstube-a1b2c3/display/set", str(o, "command_topic"));
+    cJSON *effects = cJSON_GetObjectItem(o, "effect_list");
+    TEST_ASSERT_EQUAL(2, cJSON_GetArraySize(effects));
+    TEST_ASSERT_EQUAL_STRING("nixie-glow", cJSON_GetArrayItem(effects, 1)->valuestring);
+    cJSON_Delete(o);
+    o = discovery(2, topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/select/elekstube-a1b2c3/face/config", topic);
+    TEST_ASSERT_EQUAL(2, cJSON_GetArraySize(cJSON_GetObjectItem(o, "options")));
+    cJSON_Delete(o);
+    o = discovery(6, topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/elekstube-a1b2c3/wifi_signal/config", topic);
+    TEST_ASSERT_NULL(cJSON_GetObjectItem(o, "command_topic"));
+    TEST_ASSERT_EQUAL_STRING("diagnostic", str(o, "entity_category"));
+    cJSON_Delete(o);
+    char *payload;
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG,
+                      mqtt_ha_discovery(&DEV, n, topic, sizeof(topic), &payload));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, mqtt_ha_discovery(&DEV, 0, topic, 20, &payload));
+}
+
+static cJSON *state(void)
+{
+    mqtt_ha_live_t live = {.rssi = -61, .uptime = 3600};
+    char *text = mqtt_ha_state_json(&live);
+    TEST_ASSERT_NOT_NULL(text);
+    cJSON *o = cJSON_Parse(text);
+    free(text);
+    TEST_ASSERT_TRUE(cJSON_IsObject(o));
+    return o;
+}
+
+static void test_state(void)
+{
+    setup();
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_str("clock.face", "nixie-glow"));
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_int("led.color", 0x102030));
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_int("led.mode", 3));
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_bool("clock.24h", false));
+    cJSON *o = state();
+    cJSON *d = cJSON_GetObjectItem(o, "display");
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(d, "on")));
+    TEST_ASSERT_EQUAL(255, cJSON_GetObjectItem(d, "brightness")->valueint);
+    TEST_ASSERT_EQUAL_STRING("nixie-glow", str(d, "effect"));
+    cJSON *b = cJSON_GetObjectItem(o, "backlight");
+    TEST_ASSERT_EQUAL_STRING("Pulse", str(b, "effect"));
+    TEST_ASSERT_EQUAL(0x10, cJSON_GetObjectItem(b, "r")->valueint);
+    TEST_ASSERT_EQUAL(0x20, cJSON_GetObjectItem(b, "g")->valueint);
+    TEST_ASSERT_EQUAL(0x30, cJSON_GetObjectItem(b, "b")->valueint);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "twelve_hour")));
+    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(o, "night_mode")));
+    TEST_ASSERT_EQUAL(-61, cJSON_GetObjectItem(o, "rssi")->valueint);
+    TEST_ASSERT_EQUAL(3600, cJSON_GetObjectItem(o, "uptime")->valueint);
+    cJSON_Delete(o);
+}
+
+static void test_command_topics(void)
+{
+    char e[24];
+    const char *t = "elekstube/elekstube-a1b2c3/display/set";
+    TEST_ASSERT_TRUE(
+        mqtt_ha_command_entity("elekstube", "elekstube-a1b2c3", t, strlen(t), e, sizeof(e)));
+    TEST_ASSERT_EQUAL_STRING("display", e);
+    const char *bad[] = {
+        "elekstube/elekstube-a1b2c3/state",        "elekstube/other/display/set",
+        "elekstube/elekstube-a1b2c3//set",         "elekstube/elekstube-a1b2c3/a/b/set",
+        "elekstubeX/elekstube-a1b2c3/display/set", "elekstube/elekstube-a1b2c3/set",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        TEST_ASSERT_FALSE_MESSAGE(mqtt_ha_command_entity("elekstube", "elekstube-a1b2c3", bad[i],
+                                                         strlen(bad[i]), e, sizeof(e)),
+                                  bad[i]);
+    }
+}
+
+/** Run a command through the same path as the firmware: command -> patch -> api_config_patch. */
+static esp_err_t run(const char *entity, const char *payload, mqtt_ha_memory_t *mem)
+{
+    char *patch;
+    esp_err_t err = mqtt_ha_command(entity, payload, strlen(payload), mem, &patch);
+    if (err != ESP_OK) {
+        return err;
+    }
+    char msg[96];
+    err = api_config_patch(patch, strlen(patch), msg, sizeof(msg));
+    free(patch);
+    return err;
+}
+
+static int32_t value(const char *key)
+{
+    int32_t v = -1;
+    cfg_get_int(key, &v);
+    return v;
+}
+
+static void test_display_light(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"on\",\"brightness\":100}", &mem));
+    TEST_ASSERT_EQUAL(100, value("disp.bright"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"off\"}", &mem));
+    TEST_ASSERT_EQUAL(0, value("disp.bright"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"on\"}", &mem)); // back to 100
+    TEST_ASSERT_EQUAL(100, value("disp.bright"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"on\",\"effect\":\"minimal\"}", &mem));
+    char face[32];
+    cfg_get_str("clock.face", face, sizeof(face));
+    TEST_ASSERT_EQUAL_STRING("minimal", face);
+    TEST_ASSERT_EQUAL(100, value("disp.bright"));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("display", "{\"state\":\"dim\"}", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("display", "not json", &mem));
+}
+
+static void test_backlight_light(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    TEST_ASSERT_EQUAL(ESP_OK, run("backlight", "{\"state\":\"on\",\"effect\":\"Rainbow\"}", &mem));
+    TEST_ASSERT_EQUAL(2, value("led.mode"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("backlight", "{\"state\":\"off\"}", &mem));
+    TEST_ASSERT_EQUAL(0, value("led.mode"));
+    TEST_ASSERT_EQUAL(
+        ESP_OK,
+        run("backlight", "{\"state\":\"on\",\"r\":255,\"g\":16,\"b\":0,\"brightness\":40}", &mem));
+    TEST_ASSERT_EQUAL(2, value("led.mode")); // the effect from before "off"
+    TEST_ASSERT_EQUAL(0xFF1000, value("led.color"));
+    TEST_ASSERT_EQUAL(40, value("led.bright"));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG,
+                      run("backlight", "{\"state\":\"on\",\"effect\":\"Disco\"}", &mem));
+    TEST_ASSERT_EQUAL(2, value("led.mode"));
+}
+
+static void test_select_and_switches(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    TEST_ASSERT_EQUAL(ESP_OK, run("face", "nixie-glow", &mem));
+    char face[32];
+    cfg_get_str("clock.face", face, sizeof(face));
+    TEST_ASSERT_EQUAL_STRING("nixie-glow", face);
+    TEST_ASSERT_EQUAL(ESP_OK, run("twelve_hour", "ON", &mem));
+    TEST_ASSERT_EQUAL(0, value("clock.24h"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("leading_zero", "ON", &mem));
+    TEST_ASSERT_EQUAL(1, value("clock.lead0"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_mode", "ON", &mem));
+    TEST_ASSERT_EQUAL(1, value("night.on"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_mode", "OFF", &mem));
+    TEST_ASSERT_EQUAL(0, value("night.on"));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("night_mode", "on", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("uptime", "1", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("bogus", "ON", &mem));
+}
+
+void run_mqtt_ha_tests(void)
+{
+    RUN_TEST(test_discovery);
+    RUN_TEST(test_state);
+    RUN_TEST(test_command_topics);
+    RUN_TEST(test_display_light);
+    RUN_TEST(test_backlight_light);
+    RUN_TEST(test_select_and_switches);
+}
