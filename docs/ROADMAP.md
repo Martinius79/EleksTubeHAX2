@@ -270,6 +270,12 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-05 – fix (backlight, P3) – Some WS2812 backlight LEDs flickered every few seconds
+  (reported by the user, always at least four, i.e. the later LEDs). The frame (6 × 24 RMT
+  symbols) did not fit the 64-symbol RMT block, so the refill interrupt came late now and then
+  under WiFi load and corrupted the rest of the transmission, 40 times a second. Now the RMT
+  channel gets memory for the whole frame (192 symbols on the ESP32, fallback to the default
+  where a chip has too little) and the frame is only sent when it changes.
 - 2026-12-04 – P6.1–P6.4 implemented, not ticked yet – `components/mqtt_ha` (D-028,
   `docs/MQTT.md`): `espressif/mqtt` client, settings `mqtt.*` (off by default, web UI group,
   console `mqtt`), discovery for 2 lights (template schema), face select, 3 switches, 2
