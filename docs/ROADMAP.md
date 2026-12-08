@@ -1,0 +1,619 @@
+# EleksTubeHAX2 – Roadmap
+
+Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick boxes as tasks are
+finished and note anything surprising under *Progress log*. Architecture decisions live in
+[DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
+
+**Current focus:** Phase 4 – network, setup, REST & web UI
+**Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
+**Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
+source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
+
+Task format: `- [ ] ID – task` · *Done when* = acceptance criterion · *Needs* = dependency.
+Tasks marked 🔌 need physical hardware; everything else can be done without a clock.
+
+---
+
+## Phase 0 – Project skeleton 
+
+- [x] **P0.1** – Toolchain: ESP-IDF (current stable) via EIM, VS Code ESP-IDF extension, `gh` CLI.
+  *Done when* `idf.py --version` works in the ESP-IDF PowerShell.
+- [x] **P0.2** – Repo layout: `main/`, `components/`, `web/`, `tools/`, `test/host/`, `docs/`,
+  `partitions/`, `sdkconfig.defaults` + `sdkconfig.defaults.<target>`.
+  *Done when* an empty `app_main` builds for esp32, esp32s2, esp32s3, esp32c3.
+- [x] **P0.3** – Image variants (chip × flash) via `variants/<variant>.sdkconfig` and one
+  partition table per flash size (see D-016, D-017). Build helper `tools/build.py <variant>`.
+- [x] **P0.4** – `.gitattributes` (LF; CRLF for `*.cmd`/`*.bat`), `.gitignore` for `build/`,
+  `managed_components/`, `sdkconfig`, `web/node_modules/`, `web/dist/`.
+- [x] **P0.5** – Licence & attribution: GPL-3.0 kept, `NOTICE.md` naming SmittyHalibut,
+  aly-fly and all EleksTubeHAX contributors; SPDX headers in source files.
+- [x] **P0.6** – `AGENTS.md` / contributor rules (language, git rules, build vs. flash policy).
+- [x] **P0.7** – CI (GitHub Actions, `espressif/esp-idf-ci-action`): build matrix of all
+  variants, host tests (P0.8), web UI build (P4.6). Artifacts per variant.
+- [x] **P0.8** – Host test harness: components built for the `linux` target with Unity,
+  run by `idf.py --preview set-target linux` + `ctest`/test runner in CI.
+  *Done when* one dummy test runs locally and in CI. (Local: WSL via `tools/wsl_test.sh`.)
+- [x] **P0.9** – Coding style: `.clang-format`, `.editorconfig`; naming conventions in AGENTS.md.
+
+## Phase 1 – Clock-face image format (`.etf`) 
+
+- [x] **P1.1** – Write the format spec `docs/FORMAT_ETF.md`: header (magic, version, w/h,
+  glyph count, glyph table with offsets), encodings `RAW565`, `RLE565`, `PAL8_RLE`,
+  `DEFLATE565`, `DEFLATE_PAL8` (D-020), per-glyph encoding, glyph codes = Unicode code points.
+  Glyphs 0–9 required; optional `:`, blank, AM/PM, icons.
+- [x] **P1.2** – C decoder component `components/etf`: streaming, line by line into a caller
+  buffer (no full frame needed), bounds-checked against corrupt files. Inflate via ROM `tinfl`
+  on target; the `linux` host build has no ROM → vendored miniz `tinfl` (MIT) behind the same
+  small interface. Verify `esp_rom_crc32_le` against the zlib CRC test vector.
+- [x] **P1.3** – Python encoder `tools/etf/` (Pillow): resize, quantise, choose the smallest
+  encoding automatically, CLI `etf encode <dir|images> -o face.etf --size 135x240`.
+- [x] **P1.4** – Test images (solid, gradient, noise, >256 colours, exactly 256 colours, 1px
+  details) generated deterministically in `test/tools/test_etf.py` – no binary files in git.
+  Golden `.etf` fixtures for the C decoder are produced from them in P1.2. Transparency
+  (`HAS_KEY`) is specified but not yet produced by the encoder.
+- [x] **P1.5** – Host tests: round trip encoder→decoder pixel-exact (lossless modes),
+  corrupt/truncated file handling, size budget report per encoding.
+- [x] **P1.6** – Encode the generated faces (P1.7) to `.etf` in both sizes (135×240, 80×160);
+  record sizes per encoding in the progress log. v1 faces are not shipped (D-018).
+  *Done when* the built-in faces fit and the smallest-encoding choice is documented.
+- [ ] **P1.7** – Clock-face generator `tools/facegen`: procedural styles rendered from geometry
+  only (no source images), parameters for colour, stroke width, size, digit shapes.
+  Styles `nixie` (glowing wire, hex anode mesh, unlit cathodes) and `minimal` (flat amber,
+  embedded fallback) exist; `facegen.py build` renders and encodes all built-in faces.
+  Next: more styles (7-segment, VFD, neon, flat/minimal), optional font-based digits (only fonts
+  with a free licence), direct `.etf` output, later the same generator in the web UI (P4.7).
+  Generated images are CC0-1.0 (D-019).
+  Later styles: "Matrix" digits (green glyph-rain look, digits built from falling characters).
+  New reference photos of the user's IN-14 clock (LEDs off) after 2026-12-08 → refine `in14`.
+  Rework the `neon` "classic" shapes: they reuse the `minimal` skeletons with a thin glow, so
+  `neon-blue` / `neon-pink` look like coloured `minimal` faces on the panels (user test
+  2026-12-04; removed from the clock). Wanted: own curved tube shapes, thicker tube with a bright
+  core and a strong halo, electrodes at the tube ends, mounting clips, dark blockout where the
+  tube passes behind itself. Until then only `neon-outline` is shipped as neon face.
+
+## Phase 2 – Board abstraction & display 🔌
+
+- [x] **P2.1** – `components/board`: profile struct (chip, display type/size/offsets/colour
+  order/inversion, SPI pins + freq, CS backend + pins, enable/dimming pin + mode, LED pin/count,
+  input type + pins, RTC type + pins, buzzer, digit order). Profiles as const table.
+- [x] **P2.2** – Profile `ipstube_gen1` from v1 data (see *Hardware notes*).
+- [x] **P2.3** – Profile selection: NVS key `board.profile`; compile-time default per variant
+  (`CONFIG_BOARD_DEFAULT_ID`); API `board_save_id()`. Console command `board set <id>` → P4.4.
+- [x] **P2.4** – `components/display`: `esp_lcd` SPI panel IO, ST7789 driver, init of all six
+  panels, CS backend interface with `gpio` implementation (`hc595`, `i2c_expander` later).
+- [x] **P2.5** 🔌 – Draw a test pattern on each digit, then a decoded `.etf` glyph per digit.
+- [x] **P2.6** 🔌 – Benchmark: decode + transfer time per digit and encoding, free heap,
+  largest free block. Record in progress log.
+- [x] **P2.7** 🔌 – Rendering spike: LVGL (6 displays, partial buffers) vs. own compositor.
+  Criteria: RAM on ESP32 without PSRAM, flash size, frame time, effort for text/menu.
+  Write result as decision D-010.
+- [x] **P2.8** 🔌 – Display brightness: LEDC PWM on the enable pin (Q1 transistor), panel
+  on/off. Software alpha dimming as fallback for boards without hardware dimming.
+
+## Phase 3 – Clock core 🔌
+
+- [x] **P3.1** – `components/config`: typed NVS access, schema version + migration functions,
+  defaults, change events via `esp_event`, delayed write (debounce like v1 `markDirty`).
+  Host tests for migration.
+- [x] **P3.2** – `components/timekeeping`: SNTP, POSIX TZ via `setenv/tzset`, embedded
+  IANA→POSIX table (generated by script from tzdata, host-tested), time source state.
+  (SNTP is started by the network component in P4.1; check newlib TZ parsing on hardware.)
+- [x] **P3.3** – RTC drivers behind one interface: `ds1302` (3-wire), later `ds3231`,
+  `rx8025t`, `none`. Read on boot, write after successful SNTP sync. (`components/hwclock`;
+  verify on hardware.)
+- [x] **P3.4** – `components/backlight`: `led_strip` (RMT), effects (off, constant, rainbow,
+  pulse, breath), intensity, configurable direction per profile (v1 TODO). (Verify on hardware.)
+- [x] **P3.5** – `components/input`: own gesture recognition instead of `espressif/button`
+  (debounce, 1-3x click, hold after n clicks, hold-repeat, all timings configurable), GPIO
+  polling driver for button boards. One-button scheme for IPSTube: see P3.8.
+- [x] **P3.6** – `components/modes` + mode manager (state machine) and the **clock mode**
+  (12/24 h, blank leading zero, face selection).
+- [x] **P3.7** – Night mode: times and levels (TFT + backlight) in NVS; manual changes during
+  the night persist until the next day period (v1 TODOs: no hourly reset, backlight adjustable).
+- [x] **P3.8** – On-device menu for the settings above (D-022): tree with submenus, click = next,
+  hold = OK with hold progress bar, live preview (faces, brightness, light), Back / timeout
+  restores. Two renderers chosen by the hidden setting `menu.style` (console now, REST later):
+  tiles (default) and the text strip with scrolling labels. Clock shortcuts: click = next face
+  (name shown), double click = backlight on/off, hold = menu.
+  *Done when* the IPSTube runs as a standalone clock without WiFi config (RTC time).
+
+## Phase 4 – Network, setup, REST & web UI 🔌
+
+- [x] **P4.1** – `components/net`: WiFi STA with reconnect/backoff, status events, SNTP with
+  up to three servers (+ optional DHCP server), settings live. The status icon on the display
+  moved to P4.2.
+- [ ] **P4.2** – Provisioning: SoftAP + captive portal (DNS redirect) when no credentials;
+  Improv-WiFi over serial (for ESP Web Tools); WiFi status icon on the display.
+- [x] **P4.3** – mDNS `elekstube-<mac3>.local`, device ID scheme as in v1
+  (`lower(name)-<last3MACbytes>`).
+- [ ] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
+  `face`, `reboot`, `bench` (v1 TODO "config via serial terminal").
+- [x] **P4.5** – REST API (`esp_http_server`): `/api/status`, `/api/config` (GET/PATCH,
+  schema), `/api/faces` (list/upload/delete; select via `clock.face`), `/api/wifi`,
+  `/api/system`. Spec in `docs/API.md`. Auth: optional password (D-023). `/api/ota` moved to
+  P5.1.
+- [ ] **P4.6** – Web UI `web/` (Preact + Vite + TypeScript), responsive, gzip, served from a
+  dedicated partition or embedded; built in CI.
+- [ ] **P4.7** – Face upload in the browser: canvas resize to the device size, JS `.etf`
+  encoder (decodes pixel-identical to Python; byte identity is impossible because DEFLATE
+  output differs between zlib implementations), validated against `test/host/fixtures` in CI,
+  preview, upload.
+- [ ] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
+  present (fallback `minimal` is already embedded, D-021); ship `nixie-glow` in the initial
+  storage image.
+- [ ] **P4.9** – Timezone: picker in the web UI + optional one-shot/weekly IP geolocation
+  (ip-api.com, returns IANA name).
+
+## Phase 5 – OTA, web flasher, robustness 🔌
+
+- [x] **P5.1** – OTA via web upload (`esp_ota_ops`) with app rollback (mark valid after
+  successful boot + display init). REST `POST /api/ota`; the web UI page follows in P4.6.
+- [ ] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
+  version check, opt-in auto update).
+- [ ] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
+  AP + web UI, peripherals off, offer profile selection.
+- [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
+  choice before flashing, Improv WiFi afterwards (v1 TODO "flash from the browser").
+- [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update.
+- [ ] **P5.6** – Factory reset (long press at boot + API + console).
+- [ ] **P5.7** – Core dump partition + `/api/system/coredump` download.
+- [ ] **P5.8** 🔌 – Long-run test setup: serial log capture with timestamps, periodic heap /
+  uptime / reset-reason / WiFi stats over console or REST, crash + core dump collection.
+  *Done when* a clock can run unattended for days and a report shows resets and heap trend.
+- [ ] **P5.9** 🔌 – IPSTube Gen1 flash tuning: with the P5.8 setup try faster SDK settings
+  (DIO 80 MHz, QIO/QOUT, flash/SPI timing options) and check for stable operation over days.
+  Result updates D-016 and the `esp32-8MB-dio` variant. *Needs* P5.8.
+
+## Phase 6 – Home Assistant 🔌
+
+- [ ] **P6.1** – `components/mqtt_ha` with `esp-mqtt` (TLS optional), broker config via web UI.
+- [ ] **P6.2** – HA discovery (light, select, number, switch, sensor) – check v1 entity set
+  and keep `unique_id`s compatible where sensible.
+- [ ] **P6.3** – One JSON state topic per device, batched updates (v1 TODO).
+- [ ] **P6.4** – Commands mapped onto the same internal API as REST (no duplicate logic).
+
+## Phase 7 – Remaining boards (one task = profile + missing drivers + hardware test)
+
+| ID | Clock | Image variant | New parts needed |
+|----|-------|---------------|------------------|
+| P7.1 | EleksTube (orig.) | esp32-4MB | `hc595` CS backend, `ds3231` |
+| P7.2 | EleksTube Gen2 | esp32-4MB | – (different pins) |
+| P7.3 | PunkCyber | esp32-4MB | – (= EleksTube, reversed digits) |
+| P7.4 | NovelLife SE | esp32-4MB | `rx8025t`, APDS9960 input (gain 1×, fake ID), buzzer |
+| P7.5 | DEsign | esp32-4MB | ST7735S 80×160 BGR, touch input, buzzer, `ds3231` |
+| P7.6 | Xunfeng | esp32s2-4MB | S2 variant, reversed digits |
+| P7.7 | MarvelTubes | esp32s2-16MB | S2 fake MISO/CS pins, SPI 20 MHz, `rx8025t` |
+| P7.8 | MarvelTubes Gen2 | esp32-16MB | no RTC, SPI 20 MHz |
+| P7.9 | MarvelTubes Mini | esp32c3-4MB | `i2c_expander` CS + dimming, ST7735 80×160, USB-CDC |
+| P7.10 | IPSTube S3 | esp32s3-8MB | S3 pins, CGRAM offset, no RTC |
+
+SI HAI is not supported in v2. Each board without owner hardware is released as
+"community tested" until confirmed.
+
+## Phase 8 – New features (from v1 `TO-DO.txt`)
+
+- [x] **P8.1** – Change face directly with left/right; face selection first in menu.
+- [ ] **P8.2** – Animated menu on top of the tile renderer of P3.8: animated arrow / selection,
+  transitions, icons per entry. Switchable off for purists (`menu.style` or an extra setting).
+  Builds on the pure menu logic (`components/menu`), only the renderer changes.
+- [ ] **P8.14** – Menu language and own labels: choose a language, or replace the labels with a
+  file on the storage partition (or compiled-in tables). Needs the font to cover the characters
+  (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
+  menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
+- [ ] **P8.3** – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
+- [ ] **P8.4** – Date mode (switchable / timed rotation; small date digits variant).
+- [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
+  same signal actions as the alarm (P8.6).
+- [ ] **P8.6** 🔌 – Alarm and signal actions, shared by alarm, countdown end and timers:
+  - sound: buzzer via LEDC (tones, simple melodies) on boards with `buzzer`; speaker via I2S /
+    DAC where a board has a sound chip or speaker (board profile gets an `audio` section);
+  - light: flash or pulse the displays (brightness / inverted face) and the backlight LEDs in
+    selectable patterns; alarm indicator on the display;
+  - snooze / stop via button, REST and Home Assistant. Try out on boards with buzzer
+    (NovelLife SE, DEsign) and on boards with only light.
+- [ ] **P8.7** – Info/weather tile on one digit (provider TBD, D-012).
+- [ ] **P8.8** – Web UI as PWA (replaces the mobile app idea).
+- [ ] **P8.9** – Face catalogue on GitHub Pages, download directly from the clock.
+- [ ] **P8.10** 🔌 – Animated digit transitions, first experiment: split-flap ("airport board")
+  flip – the old digit's top half folds down over the new one. Compute frames at runtime from
+  the decoded rows (vertical squash of the top/bottom half, darkening as the flap turns), no
+  extra face data. Then fade, slide, roll. Budget from the P2.6 measurements (decode + SPI time
+  per frame, 6 digits); decide whether some styles need pre-rendered frames (would be an `.etf`
+  minor-version extension, see FORMAT_ETF.md section 10).
+- [ ] **P8.12** 🔌 – "Matrix" screensaver: falling green character rain across all six displays
+  (time-out or night mode), digits of the time briefly emerging from the rain; runtime-rendered
+  from a small glyph set, no stored frames.
+- [ ] **P8.13** 🔌 – Scrolling text across the six displays (messages, date, notifications via
+  REST/MQTT) in selectable fonts rendered by `tools/facegen` or at runtime – among them the
+  Varisymbol 14-segment font (letters A–Z, digits, a few symbols), 7-segment, minimal, nixie.
+  Needs letter glyphs (Unicode codes in `.etf`, FORMAT_ETF.md 4.1) and smooth per-column
+  scrolling (P2.6 timing).
+- [ ] **P8.11** 🔌 – Animated boot logo across all six displays (e.g. EleksTubeHAX2 wordmark
+  sweeping or assembling), shown while WiFi/time come up; skippable, off via setting. Assets
+  generated by `tools/facegen` (CC0) like the faces.
+
+## v1 → v2 migration (part of release 2.0)
+
+- [ ] **M.1** – User guide: flash once via web flasher (full image, new partition table),
+  re-enter settings, convert own BMPs via web UI or `tools/etf`.
+- [ ] **M.2** – Notice in the v1 README pointing to v2; v1 stays in maintenance mode.
+
+---
+
+## Hardware notes – IPSTube Gen1 (reference board, from v1)
+
+| Function | GPIO / value |
+|----------|--------------|
+| SPI MOSI / SCLK | 32 / 33, 40 MHz, no MISO |
+| DC / RST | 25 / 26 |
+| CS per digit (sec-ones → hour-tens) | 15, 2, 27, 14, 12, 13 (direct GPIO, active level see v1 `DIGIT_CS_ACTIVE_LEVEL`) |
+| Display enable / dimming | 4 – LEDC PWM 20 kHz, 8 bit, via Q1 transistor |
+| WS2812 backlight | 5, 6 LEDs |
+| Button (only one) | 0 (BOOT) |
+| RTC DS1302 SCLK / IO / CE | 22 / 19 / 21 |
+| Panel | ST7789 135×240, BGR, RAM offset (52, 40), inverted, SPI mode 3 (verified 2026-11-30) |
+| Flash | 8 MB Winbond external – **DIO 40 MHz** (v1 finding, only this board; re-test in P5.9) |
+| Quirks | No panel re-init after power-off (v1 `TFT_SKIP_REINIT`); GPIO2/12 are strapping pins |
+
+## Progress log
+
+<!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P5.1 done – Firmware update over WiFi with rollback, verified on the IPSTube.
+  The rollback bootloader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, +80 bytes, 21 % headroom
+  left) went on once over USB together with the app; from now on updates need no download
+  mode. Upload of the 1.05 MB app: 27.7 s (~38 KB/s, flash erase/write bound), restart into
+  `ota_1` as `pending`, `valid` after the 30 s confirmation. Rollback: second update into
+  `ota_0`, reboot via API before the 30 s -> back on `ota_1`, `ota_0` marked invalid. Refused
+  before writing anything: ESP32-S3 image ("built for another chip"), bootloader and `.etf`
+  files ("not a firmware image"). Consequence for USB flashing: after an OTA the clock may run
+  from `ota_1`, so a USB app flash must also write `ota_data_initial.bin` at 0xE000.
+  Follow-ups: a power cut in the first 30 s after an update also rolls back (wanted);
+  progress display on the clock during an update would be nice (P4.6 shows it in the browser).
+
+- 2026-12-04 – P4.3, P4.5 done (D-023) – mDNS: the PC resolves `elekstube-d24b00.local` right
+  after boot; the name follows `dev.name` at once (DHCP host name from the next connection).
+  REST API checked on the IPSTube over WiFi with curl: status, system, config (GET, PATCH with
+  type / range / unknown-key errors 400 / 404 and nothing applied, `null` resets), schema
+  (32 settings, secrets only as `set`), faces (17 KB upload in 0.6 s, garbage rejected with
+  400, delete), WiFi scan (2.4 s, 3 networks), password: 401 without / with a wrong password,
+  200 with it, removed again via PATCH `null`. Heap with HTTP server and mDNS: 163 KB free,
+  minimum 140 KB, largest block 110 KB. App 1.04 MB (+82 KB for cJSON, mDNS, httpd; 66 % of
+  the slot free). New managed components espressif/cjson 1.7.19 and espressif/mdns 1.15.1
+  (NOTICE). Small follow-up: deleting the embedded `minimal` answers 404, 400 would be clearer.
+
+- 2026-12-04 – P4.1 done – WiFi STA on the IPSTube Gen1: credentials entered by the user on the
+  console (`wifi set`), connected after ~6 s from power-up, -62 dBm, stable. Free heap with WiFi
+  184 KB (minimum 159 KB, largest block 110 KB) - enough room for HTTP server and REST. Surprise:
+  SNTP never synced in the first build - lwIP's `sntp_setservername()` keeps only the pointer,
+  and the name lived on the stack of the event handler. Reworked: SNTP is configured in
+  `timekeeping` before the first connection, servers `time.ntp` / `time.ntp2`
+  (time.cloudflare.com) / `time.ntp3`, interval `time.ntp_min`, optional DHCP server
+  (`time.ntp_dhcp`, slot 0), every change applies at once; `time` lists the servers with their
+  reachability. First sync ~2 s after the IP address, clock then matched the PC to the second
+  (it had been ~100 s behind); in that run the answer came from the second server, so the
+  fallback works. Menu: no hold bar on information entries, IP address wraps at the dots.
+
+- 2026-12-04 – Phase 3 done (P3.6–P3.8, P8.1) – Menu accepted by the user after three rounds
+  (night labels "Display brightness" / "Light brightness", '%' glyph was missing and showed
+  as '?', night defaults moved onto the 10 % grid: 51 / 26). Night mode checked on the clock via
+  console: window around the current time -> "night: display 51, backlight 26" within a second,
+  off again -> day levels. After power-up the clock runs standalone with the RTC time (source
+  `rtc`) - the Phase 3 criterion. The clock was ~100 s behind the PC because the time had been
+  set by hand in the menu (seconds become 00); NTP follows in P4.1. Faces on the clock reduced to
+  11 by the user; `neon-blue` looked like a coloured `minimal` -> neon classic rework under P1.7.
+  The user has more remarks on setting the time (to follow).
+
+- 2026-12-03 – P3.8 second attempt (D-022) – User test of the first menu: labels and face names
+  were cut to six characters (all `neon-outline-*` faces looked the same), the short labels were
+  cryptic, the effect of a change was not visible, the navigation was not explained, and holding
+  the button to enter an item kept running through the values. New: menu tree (Clock face,
+  Light, Display > Night mode, Time, System), click = next / hold = OK, hold progress bar, hint
+  lines, live face preview (hours and minutes in the face plus name), times field by field,
+  percent values. `components/text` now renders scenes (text runs, rectangles, frames) and sends
+  only the rows that changed; word wrap and marquee are pure and host-tested. Input: max clicks
+  switchable at runtime (1 in the menu, so clicks act at once), hold time readable for the bar.
+  Clock: click = next face with name, double click = backlight on/off (12/24 h and leading zero
+  moved into the menu). `menu.style` 0 = text strip (scrolling), 1 = tiles. Host tests: 90.
+  Also covers P8.1 (face first in the menu, left/right change the face) once verified.
+  Hardware test (IPSTube): tiles readable, hold bar and instant clicks fine, face preview works.
+  Feedback and fixes: hints too dark (secondary colour brighter); a time was squeezed into one
+  tile and wrapped, the field being set was unclear -> own time view across all panels (HH MM
+  on four panels, active field blinks with a bar under it, field name and hint beside); face
+  name white from the menu but amber from the clock -> one colour. Text prefers fewer lines and
+  never splits words unless nothing fits. New power-user settings (console now, REST later):
+  `menu.color`, `menu.dim`, `menu.edit` (0xRRGGBB), `menu.blink` (ms, 0 = off), `menu.timeout`
+  (s), `clock.namems` (ms, 0 = no name after a face change).
+
+- 2026-12-03 – P3.6–P3.8 (software, not yet on the clock) – `main/ui.c` replaces `clock_mode.c`:
+  one UI task owns the displays and switches between clock and menu; button events are queued
+  from the input task. `components/text`: own stroke font (geometry, any size, anti-aliased, no
+  font files) and a screen of two text rows, one character per panel. `components/menu`: pure
+  menu logic with host tests. Menu: FACE, BRIGHT, 24H, LEAD 0, LED, LED BR, COLOR, NIGHT,
+  N FROM, N TO, N BRIG, N LED, HOUR, MINUTE, EXIT; values are saved at once, 30 s without input
+  leaves. BRIGHT and LED BR change the level of the current period (night levels at night), so a
+  change made at night stays for the following nights - this replaces the temporary override
+  idea of P3.7. Hold in the clock opens the menu (was: backlight on/off). The user asked to plan
+  a graphical, animated menu that can be switched off (P8.2).
+- 2026-12-03 – P2.7 done – D-010: own compositor, no LVGL. Size spike (throw-away project, not
+  flashed): LVGL 9.6.0, one 135×240 display with a 24-row partial buffer, Montserrat 14/28, label,
+  slider, roller: image 423 KB, static DRAM 86 KB (`.bss` 75 KB, of it 64 KB LV_MEM_SIZE). LVGL
+  frame times were not measured on the clock. Also prepared for the next hardware run: CPU
+  240 MHz on ESP32/S2/S3 (IDF default 160 MHz; C3 stays 160), file source without `fseek` on
+  sequential reads plus a 4 KB stdio buffer, and decoding the next 16 rows while the DMA sends
+  the previous ones (`display_area_write_async`). Measured on the clock (`face bench`, mean draw
+  per digit / six different digits, before -> after): minimal 22 -> 16 ms / 133 -> 99 ms,
+  seg7-white 20 -> 16 / 122 -> 98, neon-outline 30 -> 20 / 178 -> 116, vfd 33 -> 23 / 193 -> 128,
+  in14 37 -> 26 / 216 -> 152, nixie-glow 44 -> 28 / 258 -> 166 (nixie-glow and in14 are larger
+  now: full panel, dithered). About 16 ms is the floor: SPI at 40 MHz needs 13 ms for a full
+  panel, decoding is now hidden behind the transfer except for the photo-like faces. Heap
+  unchanged (266 KB free).
+- 2026-11-30 – P2.8 done (IPSTube Gen1) – PWM dimming confirmed by the user: even on all six panels,
+  level 0 looks off, panels stay dark until the first time is drawn. Software dimming works, but
+  loses colour gradients at low levels (RGB565); it stays a fallback (`disp.hwdim off`). Night levels
+  now apply to the displays (not yet watched over a real night), `disp.bright` acts within a second.
+- 2026-11-30 – P2.6 done (IPSTube Gen1, CPU 160 MHz = IDF default, flash DIO 40 MHz, SPI 40 MHz, faces
+  on LittleFS). Per digit, mean decode / mean draw (draw = decode + transfer + fill), then six
+  different digits: seg7-white 4.0 / 20 ms, 122 ms; minimal (embedded) 5.5 / 22 ms, 133 ms;
+  neon-outline 13 / 30 ms, 178 ms; vfd 18 / 33 ms, 193 ms; in14 21 / 37 ms, 216 ms;
+  nixie-glow 25 / 44 ms, 258 ms. Same glyph on all six panels costs the same as on one.
+  Encodings, decode of one neon glyph (127x203) from storage: RAW565 24.8 ms (51.6 KB), RLE565
+  26.3 ms (39.7 KB), RLE_PAL8 20.4 ms (22.6 KB), DEFLATE565 9.4 ms (8.6 KB), DEFLATE_PAL8 11.0 ms
+  (7.1 KB). Reading from LittleFS (about 2 MB/s) dominates, so the smallest encoding is also the
+  fastest or close to it; choosing the smallest per glyph stays right. Free heap 266 KB (minimum
+  240 KB during an upload), largest block 128 KB, constant over face changes. Follow-ups for
+  P3.7/transitions: CPU at 240 MHz, decode while the DMA sends (now sequential), larger storage reads
+  (`etf_source_from_file` seeks before every small read).
+- 2026-11-30 – P1.7 follow-up – Photos of `neon-outline` on the panels: the halo looked stamped, with
+  hard-edged coloured bands. Causes: RGB565 steps (each channel drops to 0 at another place), 8-bit
+  blur in the generator, and the panel showing dark steps brighter than a monitor. Glow styles are
+  now dithered to RGB565 and the neon halo fades out completely; check dark gradients on a real
+  panel, not only on a monitor. The user chose the narrow halo (`halo` 0.4, `halo_width` 1.0).
+  Macro photos also showed small holes in the tubes of 2 and 4: Pillow's `joint="curve"` leaves
+  wedges open on thick curves. `stroke_mask` now draws the round joins itself (all styles, the
+  embedded `minimal` was regenerated); `test/tools/test_stroke.py` guards it.
+  The drawn glass, plates and rods of `nixie` and the end plates of `in14` read as a border on the
+  panels (the clocks have real glass); they are now optional (`frame`, `plates`, off by default).
+  `nixie-glow` and `in14` confirmed on the clock; `vfd` got a black background and a fading glow.
+- 2026-11-30 – P4.8 (parts) – LittleFS `storage` partition (joltwallet/littlefs, never formatted
+  automatically), `clock.face` with fallback to the embedded face, `tools/storage_image.py`,
+  `face list/set/bench/test/put/rm` on the console; `tools/face_upload.py` stores a face on the
+  running clock (83 KB in 17.5 s). The start-up test pattern became `face test`. Open: quota,
+  formatting an empty partition, initial image in the release.
+- 2026-11-30 – P2.5 done (IPSTube Gen1) – After the BGR/offset fix: colours, position, digit order
+  and the running clock confirmed by the user; no flicker or stutter, also with three digits
+  changing at once. Serial console works (`time`, `tz`, `heap`, `config`); `tz set` applies live
+  and newlib parses quoted numeric zone names (`<-05>5`). DST transitions are still only tested
+  with glibc. RTC about 16 s ahead of the PC clock (reference for a drift check). P2.6 open:
+  only the fallback face (DEFLATE_PAL8) has been measured, not the other encodings.
+- 2026-11-30 – P2.5 (first hardware run, IPSTube Gen1, ESP32-D0WDR2-V3 rev 3.1) – Black panels
+  at first: the IDF SPI driver applies the mode-3 clock idle level with the first transaction
+  while our manual CS was already active, so every init bit was shifted. Fixed with a NOP before
+  any panel is selected (v1 does the same). No SWRESET: TFT_eSPI only sends it without an RST
+  line – the earlier "byte by byte" claim for P2.4 was wrong. Photos then showed red/blue
+  swapped and the image shifted by exactly (52, 40): the P2.1 note "Gen1 without offset, RGB"
+  was wrong, TFT_eSPI sets CGRAM_OFFSET (and BGR) for every 135×240 panel. CS mapping and digit
+  order are correct. Also confirmed: DS1302 read at boot, CET on newlib, button gestures, LED
+  effect switching. Measured: ~5.1 ms decode per 135×240 fallback glyph, ~22 ms per digit
+  incl. transfer, 23 ms for one glyph on all six panels, 274 KB free heap (largest block
+  128 KB). Flashing: manual download mode (hold BOOT while plugging in), esptool with
+  `--before no-reset --after no-reset`, everything in one call.
+- 2026-11-28 – P4.4 (part) – `components/cli`: esp_console REPL (prompt `eth2>`) with
+  `board [list|set]`, `config [list|get|set|reset]`, `tz [list [prefix]|set]`,
+  `time [set YYYY-MM-DD HH:MM[:SS]]` (local time → system clock + RTC, source "manual"), `heap`,
+  `reboot` (flushes pending settings first). Argument parsing is pure and host-tested (bools,
+  decimal/0x numbers without octal surprises, dates incl. leap years). `wifi` commands follow
+  with P4.1. App now 315 KB on esp32.
+- 2026-11-28 – P3.6 (first clock) – `components/faceview` draws glyphs straight from `.etf`
+  rows to the panels and redraws only changed digits (`clock_changed`); the area around the
+  glyph rectangle is filled separately instead of clearing the whole panel first (avoids a
+  black flash on every digit change). `main/clock_mode.c` shows the time once per second,
+  updates night levels every minute (backlight now, display with P2.8). Provisional buttons
+  until the menu: click = next backlight effect, double = 12/24 h, triple = leading zero,
+  hold = backlight on/off. Boot order: display test (P2.5) → clock. Not yet run on hardware.
+- 2026-11-28 – P3.4 – `components/backlight`: effects as pure functions of time (off, constant,
+  rainbow 8 s cycle as in v1, pulse 2 s sine, breath 5 s exp-sine curve never fully dark),
+  direction reversible, 4 host tests; driver via `espressif/led_strip` 3.1.1 (RMT, WS2812 GRB,
+  40 frames/s) following the led.* settings, brightness override for night mode. First managed
+  component: dependency locks are now one file per chip target (`dependencies.lock.<target>`
+  via the DEPENDENCIES_LOCK build property) – a single lock file records its target and changed
+  with every build for another chip. Host build links libm for the effects.
+- 2026-11-28 – P3.3 – `components/hwclock` (named so because ESP-IDF already has an internal
+  `rtc_init`): DS1302 3-wire driver over a small bus interface, tested against a bit-level
+  simulation of the chip (command on rising edges, data out after falling edges, write
+  protect) – round trip, halted oscillator, absent chip, 12-hour mode written by other
+  firmware, year limits. The RTC keeps UTC; own `hwclock_tm_to_epoch` because newlib has no
+  `timegm` (checked against gmtime over 2000–2099). Boot: system time from the RTC if not
+  plausible; after each SNTP sync the RTC is updated (hook in timekeeping). `app_main` logs the
+  local time to check the time zone on the chip.
+- 2026-11-28 – P3.6/P3.7 (logic) – `components/clock`: time → six digits (12/24 h, optional
+  leading zero of the hour, v1 digit index), PM flag, night window incl. wrap over midnight
+  (start == end = never), night state where a manual display or backlight change lasts until
+  the next day/night change (no hourly reset, backlight adjustable – v1 TODOs). 5 host tests.
+  The clock mode itself (drawing faces, mode manager) needs the hardware bring-up first.
+  `tools/wsl_test.sh` now mirrors by checksum without copying timestamps: restoring a file with
+  its old mtime had left stale objects after a mutation check.
+- 2026-11-28 – P3.5 – `components/input`: gesture recognition as a pure state machine
+  (debounce 25 ms, click gap 320 ms, hold 700 ms, repeat 150 ms, max 3 clicks – the n-th click
+  is reported without waiting), 10 host tests incl. contact bounce, spikes and timer
+  wrap-around; mutation check (debounce 0) is caught. Trade-off: a single click is reported
+  ~320 ms after release because a second click might follow. GPIO driver polls every 10 ms;
+  `app_main` logs gestures until the clock mode exists, so the timings can be tried on the
+  IPSTube.
+- 2026-11-28 – P3.2 – Time zones: `tools/tz/gen_tz_table.py` reads the POSIX TZ footer of every
+  TZif file in the `tzdata` package (pinned 2026.6 = IANA 2026f) – 597 names incl. link aliases
+  (Europe/Kiev, US/Eastern, Asia/Calcutta), ~24 KB source, ~16 KB flash; Python test checks the
+  committed table is current and every string is valid POSIX TZ. `tz_apply()` + `tk_init()`
+  follow the `time.tz` setting live (unknown zone → UTC). Host tests verify DST transitions
+  (Berlin, New York, Sydney), +5:30 and Chatham's +12:45/+13:45 with glibc; newlib on the chips
+  should parse the same syntax incl. `<+1245>` names – to confirm on hardware. Zones with
+  irregular rules (Morocco) use tzdata's POSIX approximation. SNTP wrapper compiled, started
+  with the network in P4.1.
+- 2026-11-28 – P3.1 – `components/config`: settings table (16 items: device name, time zone, NTP,
+  12/24 h, leading zero, face, brightness, night mode, backlight), typed get/set with range and
+  length checks, cache + delayed write (3 s after the last change, one NVS commit), change
+  listeners, schema version with migration steps (a newer schema is read but never touched,
+  a missing step fails instead of losing data). Storage behind a small backend interface: NVS
+  on the chips, an in-memory backend for the 8 host tests (incl. a rename/rescale migration).
+- 2026-11-28 – P1.7 (round 8) – Neon measured against the reference set (max channel by
+  distance to the tube): the reference halo is a broad, almost flat band in fully saturated
+  colour (~95 at 2–5 px, 88 at 8 px, 55 at 12 px, 28 at 18 px; body e.g. (185, 0, 0), halo
+  (97, 0, 0)), core = tube colour lightened towards white. New shared neon light model (pure
+  colour, dilated plateau halo + long tail); measured profile now close (e.g. 4: ref 107/81/39 vs
+  ours 111/74/28 at 5/8/12 px). Retro rings: square-ended cuts so the tube really ends where the
+  ring starts, rings hang off the end on the outside, hole breaks moved to the middle of long
+  walls. Inner tubes (holes) get a much shorter gap and a slightly smaller ring that hangs into
+  the hole, so small holes such as in the 8 stay almost closed.
+- 2026-11-28 – P1.7 (round 7) – nixie-glow lighting rebuilt from measurements of the reference
+  (mean colour by distance to the wire): a sharp yellow-white wire (254, 238, 178), orange-red
+  at 1 px (214, 73, 31), deep red that falls off slowly (~150 at 5 px, ~118 at 10 px) and turns
+  violet-red further out (blue ≈ green). Implemented as a light field (three blurs, calibrated to
+  the measured falloff) mapped through a measured colour ramp; mesh, cathodes and rods are lit
+  by that field, no soft orange halo around the wire. Measured result now within ~10 % of the
+  reference in red. IN-14: 2 = the S-shaped 5 flipped top-to-bottom (not rotated), 1 a single
+  straight wire. Retro neon: breaks cut only the one wall (narrow band instead of a large disc
+  that removed neighbouring tubes), rings attached exactly at the tube end.
+- 2026-11-28 – P1.7 (round 6) – Varisymbol after the ZM 1350 data sheet: segments never meet in
+  the centre (`center_gap`), cursor chevron (element 17) below the digit (`cursor`). IN-14: the
+  5 is now one flowing S after video stills of real tubes, the 2 is that cathode upside down.
+  nixie-glow: deeper red gas with vignette, wider brighter wire with a stronger halo (new params
+  wire, gas_level, vignette, exposure). Neon: crisp tube model (saturated body, white core,
+  tight halo) for classic and retro; classic uses the anchored glyphs (single 3 tube, smooth
+  6/9), darker night background; retro: a ring on every tube including the holes, new 4.
+- 2026-11-28 – P1.7 (round 5) – `varisymbol-glow` after the reference set: the contrast comes
+  from a deep-red cell light close to the bars (new params fill, fill_color, fill_radius,
+  exposure, bar_boost) with dark corners. nixie-glow glyphs redrawn after the classic tube look
+  (flattened 0 with straight sides, swung 2, angular 3, open 4 with slanted bar, slanted 5,
+  straight tails on 6/9 instead of jagged curves, free space to the plates). Soviet 2 with a
+  swung descent so the upside-down 2 serves as 5. Retro neon: exactly one hollow ring per tube,
+  at the tube end on the outer wall; stronger, more saturated light. Open: a "realistic mesh"
+  set that matches the photo-based reference.
+- 2026-11-28 – P1.7 (round 4, user feedback) – 7-segment "block" presets redone: pointed
+  segment ends meeting on the diagonal like the old LED set (the rectangle version looked like
+  stacked bricks), uniform thickness, sizes matched to the reference; new `seg7-white` (thick,
+  upright, centred 1). Neon retro: the tube now follows the outline of a bold block digit
+  (outer and inner walls, holes) with breaks ending in hollow rings; tighter glow on all neon
+  presets; classic neon without the electrode dots and clips. nixie-glow: own anchored glyph set
+  (every digit passes the top and bottom centre, e.g. 4 with a centred stem, 6/7/9 ending
+  centred) with violet weld rings on the support leads like real tubes.
+- 2026-11-27 – P1.7 (round 3, user feedback) – varisymbol, vfd, minimal and hex 7-segment kept.
+  in14 rewritten without glass bulb (the LCDs have their own glass): cylindrical honeycomb
+  anode, cathode stack with IN-14 order 1-6-2-7-5-0-4-9-8-3 (front to back) – cathodes in front
+  of the lit one become dark silhouettes, those behind are dimly lit and out of focus, the lit
+  digit "jumps" in size with its depth; new close-up preset `nixie-mesh`; `in14-violet` removed
+  (the violet light came from the clock's PCB LEDs). nixie-glow: slightly bent wire, depth jump,
+  lead wires connecting the support points to the cathode, more visible cathode stack, hotter
+  wire. New 7-segment "block" shape (old LED look) in red/green/gray/black-white. Neon: bent
+  tube, gloss line, uneven brightness, clips; new playful `neon-retro` (angular tube paths,
+  rings at tube ends, tilted digits, rainbow colours).
+- 2026-11-27 – P1.7 (round 2) – Style `in14`: round tube seen from the front (glass with
+  shoulder and exhaust tip, mica disc, support rods, coarse honeycomb anode in front of the
+  digit, broad red-orange glow without white core, pins, optional underlight – preset
+  `in14-violet` after a photo of a real IN-14 clock). Soviet glyph set: flat-top 3, 5 as an
+  upside-down 2 and 9 as an upside-down 6 like the real tube (`soviet_5=false` for a normal 5).
+  Nixie: support rods, out-of-focus cathode stack, glass highlights. Sizes at 135×240: in14
+  164 KB, in14-violet 184 KB, nixie-glow 262 KB.
+- 2026-11-27 – P1.7 (round 1) – Presets + `--set key=value` overrides; new styles `sevenseg`
+  (LED, LCD), `vfd`, `varisymbol` (14-segment gas discharge in the manner of the Telefunken
+  Varisymbol: frame with unsplit top/bottom, centre cross, four diagonals; digit mapping taken
+  from reference pictures, rendering original), `neon` (tube with electrodes at open ends only,
+  shadow on a textured wall). Sizes at 135×240: minimal 16 KB, LCD 18 KB, 7-seg LED 52–68 KB,
+  varisymbol 92 KB, VFD 108 KB, neon 116 KB, nixie 252 KB. Next: nixie realism, round
+  IN-14-style tube and a Soviet-style glyph set (5 = rotated 2).
+- 2026-11-26 – P2.4 – `components/display`: SPI via `esp_lcd_panel_io` without hardware CS
+  (6 panels exceed the CS lines of the SPI peripheral; the other clocks use 74HC595 / I2C
+  expanders anyway), CS backend `gpio` (hc595 / i2c expander → Phase 7), own ST7789 init
+  ported byte by byte from v1 (the IDF ST7789 driver only sends a minimal init without
+  gamma/VCOM/porch), shared reset, panel power via the enable pin (on/off; PWM in P2.8),
+  streaming API `display_area_begin/write/end` that blocks until each DMA transfer is done.
+  `panel.c` (init sequence, window + offsets) is host-tested with a recording mock (6 tests).
+  `main/display_test.c` prepares P2.5/P2.6: colour per digit, then digit index from the
+  fallback face with draw timing. Not yet run on hardware.
+- 2026-11-26 – P2.1–P2.3 – `components/board`: profile struct (panel, SPI, CS backend, dimming,
+  LEDs, input, RTC, buzzer, digit order), table with `ipstube_gen1`, validation (pin exists on
+  the chip, not a flash pin, no input-only pin as output, no pin used twice except shared I2C
+  bus lines), selection stored id → build default → none (display untouched). v1 details: Gen1
+  panels run without CGRAM offset and with RGB order, while EleksTube/IPSTube S3 use offset
+  (52, 40) and BGR – TFT_eSPI couples CGRAM_OFFSET to BGR; ST7789 uses SPI mode 3. To verify on
+  hardware in P2.5. Boards without Q1 transistor (no hardware dimming) and the optional LED
+  stripe (34 LEDs) become runtime options (P2.8 / P3.4), not separate profiles.
+- 2026-11-26 – P1.6 – Built-in faces (11 glyphs: 0–9 + blank), totals per encoding:
+
+  | Face | Size | RAW565 | RLE565 | PAL8_RLE | DEFLATE565 | DEFLATE_PAL8 | .etf |
+  |---|---|---|---|---|---|---|---|
+  | nixie-glow | 135×240 | 680 KB | 520 KB | n/a | 254 KB | n/a | **252 KB** |
+  | nixie-glow | 80×160 | 270 KB | 239 KB | n/a | 126 KB | n/a | **125 KB** |
+  | minimal | 135×240 | 398 KB | 52 KB | 34 KB | 21 KB | 16 KB | **16 KB** |
+  | minimal | 80×160 | 168 KB | 36 KB | 23 KB | 13 KB | 10 KB | **11 KB** |
+
+  Smallest encoding: DEFLATE565 for photo-like faces, DEFLATE_PAL8 for flat faces (anti-aliased
+  edges of one hue stay below 256 colours). `minimal` embedded as fallback (D-021, app +30 KB);
+  `app_main` verifies and decodes it at boot and logs timing. `tinfl_decompress` links from ROM
+  on esp32 (0x4005ef30) and esp32c3 (0x400000f4). etf API: work buffer no longer needs 8-byte
+  alignment (decoder aligns itself). Digit 5 stem now runs straight into the bowl (kink visible
+  with thick strokes).
+- 2026-11-26 – P1.2 – `components/etf`: parser + streaming row decoder for all 5 encodings,
+  memory and FILE sources, work buffer 256 B (+512 B palette, +~11 KB tinfl state + 4 KB dict
+  for DEFLATE). Host build uses miniz 1.14 `tinfl` (public domain) against the ROM header; that
+  header hardcodes Xtensa options and redefines them on x86 → included as SYSTEM dir on linux.
+  Shared fixtures `test/host/fixtures` (24 cases, 116 KB) from `generate.py`; Python and C must
+  classify them identically and decode to the same `.expect` pixels. Mutation check showed that
+  a disabled row-bounds check still "passed" (overflow, then the expected error) → host tests
+  now run with ASan + UBSan (alignment check off: miniz.h enables unaligned loads only on x86).
+  CPython on Windows ships zlib-ng 2.2.4, Linux zlib 1.3: DEFLATE bytes differ, so fixture
+  freshness is checked on decoded content, and P4.7 parity is defined on pixels.
+- 2026-11-26 – P0.8 – Local tests via WSL Ubuntu 24.04 (same base as the CI container) with
+  ESP-IDF v6.1.1 in `~/esp/esp-idf`. `tools/wsl_test.sh` rsyncs the Windows working tree to
+  `~/dev/EleksTubeHAX2` and runs Python + host tests: first run 23 s, incremental 9 s (Python
+  tests 5.8 s vs. 15 s on native Windows). The ESP-IDF clone needed `http.version=HTTP/1.1`
+  after an HTTP/2 stream abort.
+- 2026-11-26 – P1.3–P1.5 – `tools/etf/etf.py` (encode/info/decode + reference decoder), 15 unit
+  tests in `test/tools` (round trip per encoding, RLE row boundaries, 4 KB DEFLATE window, byte
+  order, truncation, bit flips, fuzzed pixel streams; ~15 s). Tests found three spec/impl gaps:
+  glyph table was not CRC-protected (→ `header_crc` now covers header + table + metadata),
+  zlib errors leaked, trailing padding hid truncation. Nixie face 135×240 encodes to 241 KB,
+  all glyphs DEFLATE565, cropping trims uniform borders automatically. CI now encodes the
+  nixie face in both sizes as artifact.
+- 2026-11-26 – P1.1 – `docs/FORMAT_ETF.md` v1.0. Size estimate on the generated nixie face
+  (135×240, 10 glyphs, 830 colours in glyph 0): RAW565 633 KB, RLE565 525 KB, PAL8 (lossy)
+  321 KB, PAL8_RLE 303 KB, DEFLATE565 lossless 321/258/240/232 KB at window 512 B/1 KB/4 KB/
+  32 KB, DEFLATE_PAL8 220 KB. Byte-plane splitting made DEFLATE worse (275 KB). → D-020: add
+  DEFLATE encodings with 4 KB window, drop QOI. 4 MB variant storage (896 KB) holds ~3 nixie
+  sets; flat faces are much smaller.
+- 2026-11-26 – P0.7 – GitHub ruleset "main protection" active: PR required (0 approvals), required
+  check `CI ok` (aggregate job over firmware, host tests, tools), no force-push / deletion, no
+  bypass. CI container `espressif/idf:v6.1.1` is Ubuntu 24.04 → local WSL should use
+  Ubuntu 24.04 for comparable host tests. Work continues on `feature/phase1-etf`.
+- 2026-11-26 – P0.7/P0.8/P0.9 – CI green: 7 variants in the `espressif/idf:v6.1.1` container
+  (~2.5 min each, parallel), artifacts with merged binary per variant, host tests, clang-format
+  check (pinned 21.1.8 via pip), nixie faces as artifact. The ESP-IDF `linux` target is still
+  *preview* in v6.1.1 (`tools/host_test.py` falls back to `--preview`). Host tests cannot run on
+  native Windows; this machine has no WSL yet. Actions bumped to checkout/setup-python/
+  upload-artifact v7 (Node 20 deprecation). GitHub `main` has no branch protection yet.
+- 2026-11-26 – P1.7 (started) – v1 nixie face is very likely a stock photo (identical faces in all
+  vendor firmwares) → D-018: no v1 faces. Prototype `tools/facegen/nixie.py` renders an own
+  nixie set at 135×240 in <1 s (4× supersampling, layered Gaussian glow, red gas fill, hex mesh,
+  dim unlit cathodes). Python deps in `tools/requirements.txt`, local `.venv`.
+- 2026-11-26 – P0.6 – `AGENTS.md` adapted from v1: commit only on request and on feature
+  branches, build yes / flash only on request, no local values in tracked files (`.local/`),
+  weakest board never the baseline, roadmap/decision workflow. v1 fork/upstream rules dropped
+  (v2 is its own repository).
+- 2026-11-26 – P0.5 – `NOTICE.md` with origin projects and v1 contributors (from v1 git history
+  and README §9), README with build + credits. Licence identifier `GPL-3.0-or-later` (v1 only
+  ships the GPL-3.0 text, no "only/or later" statement). Origin/licence of the v1 clock-face
+  graphics is unknown – added as acceptance criterion to P1.6.
+- 2026-11-26 – P0.3 – 7 variants build via `tools/build.py --all` (D-016/D-017). Default QIO 80 MHz,
+  only `esp32-8MB-dio` (IPSTube Gen1) uses DIO 40 MHz. `flash_args` shows `dio` for QIO images –
+  expected: the ROM loads in DIO, the 2nd-stage bootloader switches to QIO. Bootloader free space
+  with offset 0x9000: esp32 QIO 0x1450 (16 %; at 0x8000 it would have been only 0x450),
+  esp32 DIO 0x1AD0, s2 0x2630, s3 0x39B0, c3 0x3BB0. Changing variant/defaults files needs
+  `--clean`.
+- 2026-11-26 – P0.2/P0.4 – Skeleton builds for esp32, esp32s2, esp32s3, esp32c3 (separate
+  `build/<target>` dirs with `-D SDKCONFIG=build/<target>/sdkconfig`). Empty app 121–150 KB.
+  **Note:** esp32 bootloader has only 0xAD0 bytes (10 %) free below the 0x8000 partition-table
+  offset – enabling bootloader features (rollback, verbose logs, secure boot) may require moving
+  the partition table offset to 0x9000+ in P0.3. `.vscode/settings.json` is machine-specific
+  (EIM path) and stays untracked. First full 4-target build takes >10 min.
+- 2026-11-26 – P0.1 – ESP-IDF v6.1.1 installed via EIM (targets esp32, s2, s3, c3); activate with
+  the EIM PowerShell profile script. `gh` installed, login pending (user).
+- 2026-11-26 – plan created.

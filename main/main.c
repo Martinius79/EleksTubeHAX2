@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// EleksTubeHAX2 - firmware entry point.
+
+#include "api.h"
+#include "backlight.h"
+#include "board.h"
+#include "cli.h"
+#include "config.h"
+#include "display.h"
+#include "esp_app_desc.h"
+#include "esp_chip_info.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "faces.h"
+#include "faceview.h"
+#include "hwclock.h"
+#include "input.h"
+#include "net.h"
+#include "nvs_flash.h"
+#include "ota.h"
+#include "storage.h"
+#include "timekeeping.h"
+#include "ui.h"
+
+static const char *TAG = "main";
+
+#define OTA_CONFIRM_MS 30000 // a new firmware must run this long without a reset
+
+static void init_nvs(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        // NVS layout from an incompatible version: start fresh (settings are re-entered)
+        ESP_LOGW(TAG, "NVS: %s - erasing", esp_err_to_name(err));
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+}
+
+/** After an NTP sync the RTC gets the exact time, so it is right after the next power cycle. */
+static void on_ntp_sync(time_t utc)
+{
+    esp_err_t err = hwclock_set(utc);
+    if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED) {
+        ESP_LOGW(TAG, "RTC update failed: %s", esp_err_to_name(err));
+    }
+}
+
+static void log_local_time(void)
+{
+    time_t now = time(NULL);
+    struct tm t;
+    localtime_r(&now, &t);
+    char buf[40];
+    strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S %Z", &t);
+    ESP_LOGI(TAG, "local time %s (source %s)", buf, tk_source_name(tk_source()));
+}
+
+/** Every recognised gesture is logged (to tune the timings) and passed to the clock mode. */
+static void on_input(const input_event_t *ev, void *arg)
+{
+    char text[32];
+    ESP_LOGI(TAG, "button: %s", input_event_str(ev, text, sizeof(text)));
+    ui_input(ev);
+}
+
+/** Verify and fully decode the embedded fallback faces; logs timing as a first benchmark. */
+static void check_builtin_faces(void)
+{
+    for (size_t i = 0; i < faces_fallback_count(); i++) {
+        const faces_builtin_t *f = faces_fallback_at(i);
+        faces_check_stats_t st;
+        int64_t t0 = esp_timer_get_time();
+        esp_err_t err = faces_check(f, &st);
+        int64_t us = esp_timer_get_time() - t0;
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "fallback face %ux%u: %s", f->width, f->height, esp_err_to_name(err));
+            continue;
+        }
+        ESP_LOGI(TAG,
+                 "fallback face %ux%u: %u bytes, %u glyphs OK, %lld us (%lld us/glyph), "
+                 "work buffer %u bytes",
+                 f->width, f->height, (unsigned)f->size, st.glyphs, us,
+                 us / (st.glyphs ? st.glyphs : 1), (unsigned)st.max_work_size);
+    }
+}
+
+void app_main(void)
+{
+    const esp_app_desc_t *app = esp_app_get_description();
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+
+    ESP_LOGI(TAG, "EleksTubeHAX2 %s (IDF %s), chip model %d rev %d, %d core(s)", app->version,
+             app->idf_ver, chip.model, chip.revision, chip.cores);
+
+    init_nvs();
+    esp_err_t cfg_err = cfg_init_nvs();
+    if (cfg_err != ESP_OK) {
+        ESP_LOGE(TAG, "settings: %s - running with defaults", esp_err_to_name(cfg_err));
+    }
+    tk_init();
+    const board_profile_t *board = board_get_active();
+    bool healthy = false; // display, clock and REST API started (confirms a new firmware)
+
+    check_builtin_faces();
+    esp_err_t st_err = storage_mount();
+    if (st_err != ESP_OK) {
+        ESP_LOGW(TAG, "storage: %s - only the embedded face is available", esp_err_to_name(st_err));
+    }
+    tk_set_sync_hook(on_ntp_sync);
+    if (board && hwclock_init(board) == ESP_OK) {
+        hwclock_restore_system_time();
+    }
+    log_local_time();
+    if (board) {
+        esp_err_t bl_err = backlight_start(board);
+        if (bl_err != ESP_OK && bl_err != ESP_ERR_NOT_SUPPORTED) {
+            ESP_LOGW(TAG, "backlight: %s", esp_err_to_name(bl_err));
+        }
+        esp_err_t in_err = input_start(board, NULL, on_input, NULL);
+        if (in_err != ESP_OK) {
+            ESP_LOGW(TAG, "buttons: %s", esp_err_to_name(in_err));
+        }
+        esp_err_t err = display_init(board);
+        if (err == ESP_OK) {
+            err = faceview_init(display_width(), display_height(), STORAGE_FACES);
+        }
+        if (err == ESP_OK) {
+            err = ui_start();
+        }
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "display / clock start failed: %s", esp_err_to_name(err));
+        }
+        healthy = err == ESP_OK;
+    }
+    esp_err_t net_err = net_start();
+    if (net_err != ESP_OK) {
+        ESP_LOGW(TAG, "network: %s", esp_err_to_name(net_err));
+        healthy = false;
+    } else {
+        esp_err_t api_err = api_start();
+        if (api_err != ESP_OK) {
+            ESP_LOGW(TAG, "REST API: %s", esp_err_to_name(api_err));
+        }
+        healthy = healthy && api_err == ESP_OK;
+    }
+    if (healthy) {
+        // a new firmware is kept once display, clock and REST API run for a while (P5.1);
+        // without confirmation the next reset returns to the previous firmware
+        ota_confirm_after(OTA_CONFIRM_MS);
+    }
+    esp_err_t cli_err = cli_start();
+    if (cli_err != ESP_OK) {
+        ESP_LOGW(TAG, "console: %s", esp_err_to_name(cli_err));
+    }
+    ESP_LOGI(TAG, "free heap %u bytes, largest block %u bytes",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+}
