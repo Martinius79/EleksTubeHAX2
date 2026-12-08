@@ -9,6 +9,7 @@
 #include "display.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
+#include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -19,9 +20,11 @@
 #include "net.h"
 #include "nvs_flash.h"
 #include "ota.h"
+#include "safemode.h"
 #include "storage.h"
 #include "timekeeping.h"
 #include "ui.h"
+#include "update.h"
 
 static const char *TAG = "main";
 
@@ -107,21 +110,32 @@ void app_main(void)
     ESP_LOGI(TAG, "EleksTubeHAX2 %s (IDF %s), chip model %d rev %d, %d core(s)", app->version,
              app->idf_ver, chip.model, chip.revision, chip.cores);
 
+    bool safe = safemode_init(); // first: decides from the reset reason (P5.3)
     init_nvs();
     esp_err_t cfg_err = cfg_init_nvs();
     if (cfg_err != ESP_OK) {
         ESP_LOGE(TAG, "settings: %s - running with defaults", esp_err_to_name(cfg_err));
     }
     tk_init();
-    const board_profile_t *board = board_get_active();
+    // safe mode: no board peripherals (a bad profile or face may have caused the crashes)
+    const board_profile_t *board = safe ? NULL : board_get_active();
     bool healthy = false; // display, clock and REST API started (confirms a new firmware)
 
+    size_t dump_addr, dump_size;
+    if (esp_core_dump_image_get(&dump_addr, &dump_size) == ESP_OK) {
+        ESP_LOGW(TAG,
+                 "crash report of an earlier run stored (%u bytes): console 'coredump', "
+                 "GET /api/system/coredump",
+                 (unsigned)dump_size);
+    }
     check_builtin_faces();
     esp_err_t st_err = storage_mount();
     if (st_err != ESP_OK) {
         ESP_LOGW(TAG, "storage: %s - only the embedded face is available", esp_err_to_name(st_err));
     }
-    tk_set_sync_hook(on_ntp_sync);
+    if (!safe) {
+        tk_set_sync_hook(on_ntp_sync);
+    }
     if (board && hwclock_init(board) == ESP_OK) {
         hwclock_restore_system_time();
     }
@@ -147,6 +161,7 @@ void app_main(void)
         }
         healthy = err == ESP_OK;
     }
+    net_force_ap(safe); // the setup network stays reachable in safe mode
     esp_err_t net_err = net_start();
     if (net_err != ESP_OK) {
         ESP_LOGW(TAG, "network: %s", esp_err_to_name(net_err));
@@ -158,6 +173,7 @@ void app_main(void)
         }
         healthy = healthy && api_err == ESP_OK;
     }
+    update_init(!safe); // daily release check if upd.mode asks for it (P5.2)
     // a new firmware is kept once display, clock, REST API and WiFi run (P5.1); otherwise it
     // returns to the previous firmware
     s_started = healthy;

@@ -41,6 +41,8 @@ const cfg_item_t cfg_items[] = {
     {"menu.blink",   CFG_TYPE_INT,  500,       0,   2000,      NULL,            0,  "Blink period of the field being changed, ms (0: no blinking)", 0},
     {"menu.timeout", CFG_TYPE_INT,  30,        5,   600,       NULL,            0,  "Leave the menu after this many seconds without input", 0},
     {"clock.namems", CFG_TYPE_INT,  2500,      0,   10000,     NULL,            0,  "Show the face name this long after a face change, ms (0: off)", 0},
+    {"upd.mode",     CFG_TYPE_INT,  0,         0,   2,         NULL,            0,  "Firmware updates from GitHub: 0 only on request, 1 check daily, 2 also install at night", 0},
+    {"upd.repo",     CFG_TYPE_STR,  0,         0,   0,         "Martinius79/EleksTubeHAX2", 63, "Release source: GitHub repository owner/name, or URL of a directory with manifest.json", 0},
 };
 // clang-format on
 

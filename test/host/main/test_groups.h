@@ -21,3 +21,5 @@ void run_menu_tests(void);
 void run_net_tests(void);
 void run_api_tests(void);
 void run_ota_tests(void);
+void run_safemode_tests(void);
+void run_update_tests(void);

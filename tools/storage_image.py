@@ -6,8 +6,9 @@
 
 `--preset` renders a facegen preset in every display size (repeatable); this is how the initial
 image of a release gets its faces. The image has exactly the size of the partition in the given
-partition table; the tool prints the flash offset. Files land in /faces. Files that do not fit
-are an error.
+partition table (with `--trim` without the erased blocks at its end, so it flashes faster; LittleFS
+erases every block before it writes it, so old flash content behind it does no harm); the tool
+prints the flash offset. Files land in /faces. Files that do not fit are an error.
 """
 
 from __future__ import annotations
@@ -62,6 +63,15 @@ def build_image(files: list[Path], size: int, extra: dict[str, bytes] | None = N
     return bytes(fs.context.buffer)
 
 
+def trim(image: bytes) -> bytes:
+    """Drop erased (0xFF) blocks at the end; at least one block remains."""
+    end = len(image)
+    erased = bytes([0xFF]) * BLOCK_SIZE
+    while end > BLOCK_SIZE and image[end - BLOCK_SIZE:end] == erased:
+        end -= BLOCK_SIZE
+    return image[:end]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -70,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("faces", nargs="*", help=".etf files (wildcards allowed)")
     ap.add_argument("--preset", action="append", default=[],
                     help="render a facegen preset in all sizes (repeatable)")
+    ap.add_argument("--trim", action="store_true",
+                    help="leave out erased blocks at the end (faster to flash)")
     ap.add_argument("--default", action="store_true",
                     help=f"the initial content of a release: {', '.join(DEFAULT_PRESETS)}")
     a = ap.parse_args(argv)
@@ -86,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e} ({total // 1024} KB of faces, partition {size // 1024} KB)",
               file=sys.stderr)
         return 1
+    if a.trim:
+        image = trim(image)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_bytes(image)
     print(f"{a.out}: {len(files) + len(extra)} faces, {len(image) // 1024} KB, "

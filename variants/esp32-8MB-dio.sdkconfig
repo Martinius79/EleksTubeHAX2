@@ -9,3 +9,6 @@ CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
 
 # Board profile until one is stored in NVS (D-003).
 CONFIG_BOARD_DEFAULT_ID="ipstube_gen1"
+
+# Image variant name (OTA updates pick the matching release image, P5.2).
+CONFIG_APP_VARIANT="esp32-8MB-dio"

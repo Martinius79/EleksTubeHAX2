@@ -151,17 +151,23 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 - [x] **P5.1** – OTA via web upload (`esp_ota_ops`) with app rollback (mark valid after
   successful boot + display init). REST `POST /api/ota`; the web UI page follows in P4.6.
-- [ ] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
-  version check, opt-in auto update).
-- [ ] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
-  AP + web UI, peripherals off, offer profile selection.
-- [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
-  choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
-  "flash from the browser").
-- [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
-  per flash size a storage image with the default faces (`tools/storage_image.py --default`).
-- [ ] **P5.6** – Factory reset (long press at boot + API + console).
-- [ ] **P5.7** – Core dump partition + `/api/system/coredump` download.
+- [x] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
+  version check, opt-in auto update), D-027.
+- [x] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
+  AP + web UI, peripherals off, offer profile selection (D-026).
+- [x] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, clock
+  choice before flashing (v1 TODO "flash from the browser"). Split off:
+  - [ ] **P5.4b** – Improv WiFi over serial after flashing (moved here from P4.2). Needs the
+    console UART to recognise Improv frames, i.e. an own input loop instead of the linenoise REPL
+    (loses line editing / history) – decide first. Until then WiFi is set up via the setup network.
+  - [ ] **P5.4c** – Board profile chosen in the installer for variants shared by several clocks
+    (an NVS image with `board/profile` per clock, flashed on new installs) – with Phase 7.
+- [x] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
+  per flash size a storage image with the default faces (`tools/storage_image.py --default`);
+  the ELF files are kept with the release (needed to decode core dumps, P5.7). The Pages
+  part moved to P5.4.
+- [x] **P5.6** – Factory reset (long press at boot + API + console), D-025.
+- [x] **P5.7** – Core dump partition + `/api/system/coredump` download.
 - [ ] **P5.8** 🔌 – Long-run test setup: serial log capture with timestamps, periodic heap /
   uptime / reset-reason / WiFi stats over console or REST, crash + core dump collection.
   *Done when* a clock can run unattended for days and a report shows resets and heap trend.
@@ -263,6 +269,77 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P5.4 done (first deployment with the first release) – Web installer in
+  `flasher/` (plain HTML/JS, ESP Web Tools 10.5.2 vendored from npm, no CDN): choose the clock
+  (`flasher/clocks.json`, unsupported models listed but disabled), install the factory image plus
+  the storage image with the default faces. `tools/flasher_site.py` builds the site from the
+  release files and copies the images next to the manifests (release downloads have no CORS
+  headers); `release.yml` publishes it to GitHub Pages on releases that are no pre-release – the
+  repository needs Settings > Pages > Source "GitHub Actions" once. Local dry run: one variant =
+  34 files, 3.9 MB. Improv (P5.4b) and per-clock board profiles (P5.4c) split off. Found on the
+  way: the P5.7 core dump summary used the Xtensa backtrace fields, so `esp32c3-4MB` did not build
+  (fixed: RISC-V shows no backtrace, the dump decodes with the ELF). App sizes: 4 MB variants have
+  12 % (C3) to 19 % (S2) of their 1.5 MB slot left – watch it.
+- 2026-12-04 – P5.2 done (install from a real release still to be tested) – New component
+  `update`: reads `manifest.json` of the newest release, compares `git describe` versions (tag,
+  rc, commits after the tag; development builds are never replaced automatically), streams the
+  app image of its variant through the `ota` component while hashing it (PSA SHA-256 against the
+  manifest). REST `/api/update` (+ `/check`, `/install`), console `update`, card on the firmware
+  page, settings `upd.mode` (off by default) and `upd.repo` (GitHub `owner/name` or a base URL for
+  self-hosting). Surprise: `esp_http_client_set_redirection()` keeps the transport of the first
+  scheme, so an http -> https redirect sent plain TCP to port 443; every redirect now gets a new
+  client. Verified on the IPSTube: TLS to github.com and GitHub Pages, redirect chains (301 + 302,
+  http -> https), 404 without a release; free heap during the TLS check drops to ~84 KB. Not yet
+  run on hardware: download + install, because there is no release yet (first tag, or a local
+  test server with `upd.repo` pointing at it). App image now 1.29 MB.
+- 2026-12-04 – P5.8 setup done, multi-day run started – `tools/longrun.py record` polls
+  `/api/status` + `/api/system` every 60 s into `samples.jsonl`, detects resets by the uptime
+  drop, downloads core dumps, optionally logs the console with timestamps (`--serial`, without
+  touching DTR/RTS); `report` gives availability, resets with reasons, heap trend in KB/day
+  (fitted per run, so the jump at a reset does not count), lowest heap, WiFi disconnects
+  (new counter `wifi.disconnects`) and RSSI. First recording on the IPSTube: heap 155 KB flat,
+  0 disconnects; the run continues and is the baseline for P5.9. P5.8 is ticked once a recording
+  of several days exists.
+- 2026-12-04 – P5.5 done (not yet run on GitHub) – `.github/workflows/release.yml`: on a `v*`
+  tag (or manually) it reuses `build.yml` (now `workflow_call`, artifacts include the ELF),
+  builds the default storage image per partition table (`storage_image.py --default --trim`;
+  4 MB 664 KB, 8 MB 1920 KB, 16 MB 492 KB instead of the full partition) and runs
+  `tools/release_assets.py`, which writes stable asset names (`elekstubehax2-<variant>.bin`,
+  `-factory.bin`, `.elf`, `storage-<size>.bin`), `manifest.json` (OTA, sha256 per variant, for
+  P5.2), `webflasher-<variant>.json` (P5.4) and `SHA256SUMS`; tags with `-` become
+  pre-releases. Each variant now names itself (`CONFIG_APP_VARIANT`, `main/Kconfig.projbuild`),
+  reported as `variant` in `/api/system` and `/api/ota`. Dry run locally; the first tag run on
+  GitHub is still to be watched.
+- 2026-12-04 – P5.7 done – Core dumps (ELF, the only format in IDF 6) go to the existing 64 KB
+  `coredump` partition. Verified on the IPSTube with `crash yes`: 19.6 KB written in 0.3 s;
+  after the restart the log points to it, `/api/system` and the console `coredump` show reason,
+  task, PC and backtrace, the status page shows it with Download / Delete.
+  `GET /api/system/coredump` (raw flash format) decodes with `esp_coredump info_corefile -t raw`
+  and the build's ELF to the exact line (`cli.c:451 cmd_crash`). App +17 KB, free heap after
+  boot ~148 KB. Release builds must keep their ELF files (P5.5).
+
+- 2026-12-04 – P5.3 done – Safe mode (`components/safemode`, D-026): crash counter in RTC memory
+  (pure logic host-tested), cleared after 60 s of running. Verified on the IPSTube: three
+  `crash yes` (new console command, also for P5.7) in a row log "crash reset 1 of 3", "2 of 3",
+  then "SAFE MODE (repeated crashes)"; the web UI shows a banner on every page, the status page
+  a board profile choice (`GET /api/boards`, `PUT /api/board`); `POST /api/system/reboot?safe=1`
+  forces it for tests, a plain restart leaves it. Heap in safe mode 169 KB free. **Bug found and
+  fixed in net:** switching to APSTA while the station was still connecting left the driver
+  stuck in "connecting" forever (no event, every further connect `ESP_ERR_WIFI_CONN`); now the
+  attempt is aborted and restarted after every mode change. Before the fix the clock was
+  unreachable in safe mode; after it the home network connects 8.6 s after start with the
+  setup network open. The same could have hit the normal setup network opening during a
+  reconnect.
+
+- 2026-12-04 – P5.6 done – Factory reset (`components/factory`, D-025): all settings to defaults,
+  board profile kept, faces only on request. Mode button held from power-on: the displays count
+  down 10 s ("Factory reset / keep holding / release to cancel"), button events are swallowed
+  meanwhile. Also `POST /api/system/factory-reset` (`{"confirm": true}`), console
+  `factory-reset yes [faces]` and a button on the status page. Installed via OTA; the console
+  refuses calls without `yes`. Not run on the clock (it would erase the WiFi credentials while
+  nobody is there to enter them again) - the button countdown and a real reset are to be tried
+  by hand.
 
 - 2026-12-04 – P4.7 done – Faces from images in the browser: `web/src/etf.ts` ports the Python
   encoder (corner background, uniform crop, RAW / RLE / PAL8_RLE / DEFLATE565 / DEFLATE_PAL8,

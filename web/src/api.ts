@@ -36,6 +36,7 @@ export interface Status {
   board: string;
   face: string;
   uptime: number;
+  safe_mode?: { crashes: number }; // present only in safe mode (P5.3)
   display?: { width: number; height: number };
   time: { local: string; utc: number; source: string };
   wifi: WifiState;
@@ -51,6 +52,7 @@ export interface SystemInfo {
   uptime: number;
   reset_reason: number;
   heap: { free: number; minimum: number; largest: number };
+  coredump?: { size: number; reason?: string; task?: string; pc?: string; backtrace?: string; elf_sha256?: string };
 }
 
 export interface Faces {
@@ -66,6 +68,13 @@ export interface Network {
   open: boolean;
 }
 
+export interface Boards {
+  active: string;
+  stored: string;
+  safe_mode: boolean;
+  boards: { id: string; name: string }[];
+}
+
 export interface OtaState {
   running: string;
   version: string;
@@ -75,6 +84,21 @@ export interface OtaState {
   rollback_possible: boolean;
   rollback_supported: boolean;
   busy: boolean;
+}
+
+export interface UpdateState {
+  state: 'idle' | 'checking' | 'downloading' | 'restarting';
+  running: string;
+  variant: string;
+  latest: string;
+  available: boolean;
+  auto_ok: boolean;
+  mode: number;
+  repo: string;
+  checked: number;
+  done: number;
+  total: number;
+  error: string;
 }
 
 export class ApiError extends Error {
@@ -110,7 +134,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   status: () => request<Status>('GET', '/api/status'),
   system: () => request<SystemInfo>('GET', '/api/system'),
-  reboot: () => request<{ ok: boolean }>('POST', '/api/system/reboot'),
+  reboot: (safe = false) => request<{ ok: boolean }>('POST', `/api/system/reboot${safe ? '?safe=1' : ''}`),
+  boards: () => request<Boards>('GET', '/api/boards'),
+  deleteCoredump: () => request<{ ok: boolean }>('DELETE', '/api/system/coredump'),
+  setBoard: (id: string) => request<{ ok: boolean }>('PUT', '/api/board', { id }),
+  factoryReset: (faces: boolean) =>
+    request<{ ok: boolean }>('POST', '/api/system/factory-reset', { confirm: true, faces }),
   schema: () => request<SchemaItem[]>('GET', '/api/config/schema'),
   patch: (changes: Record<string, Value | null>) =>
     request<Record<string, Value>>('PATCH', '/api/config', changes),
@@ -123,6 +152,9 @@ export const api = {
   setWifi: (ssid: string, password: string) =>
     request<{ ok: boolean }>('POST', '/api/wifi', { ssid, password }),
   ota: () => request<OtaState>('GET', '/api/ota'),
+  update: () => request<UpdateState>('GET', '/api/update'),
+  updateCheck: () => request<{ ok: boolean }>('POST', '/api/update/check'),
+  updateInstall: () => request<{ ok: boolean }>('POST', '/api/update/install'),
   timezones: () => request<{ version: string; zones: string[] }>('GET', '/api/timezones'),
 };
 

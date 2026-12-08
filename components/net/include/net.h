@@ -47,6 +47,7 @@ typedef struct {
     bool ap;          // setup network open
     char ap_ssid[33]; // its name
     uint8_t ap_clients;
+    uint32_t disconnects; // lost connections since start (long-run statistics, P5.8)
 } net_status_t;
 
 // --- pure (host-tested) ----------------------------------------------------------------------
@@ -74,6 +75,9 @@ int net_dns_answer(const uint8_t *query, size_t len, const uint8_t ip[4], uint8_
 
 /** Start WiFi with the current settings (needs NVS and cfg_init()). */
 esp_err_t net_start(void);
+
+/** Keep the setup network open regardless of `wifi.ap` (safe mode). Call before net_start(). */
+void net_force_ap(bool on);
 
 void net_get_status(net_status_t *out);
 

@@ -91,3 +91,5 @@ __pycache__/
 
 # Host test project: managed components come from the firmware manifests, not pinned here
 test/host/dependencies.lock*
+flasher/node_modules/
+_site/

@@ -7,6 +7,7 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # used by release.yml
 
 permissions:
   contents: read
@@ -111,6 +112,7 @@ jobs:
           path: |
             build/${{ matrix.variant }}/merged-binary.bin
             build/${{ matrix.variant }}/elekstubehax2.bin
+            build/${{ matrix.variant }}/elekstubehax2.elf
             build/${{ matrix.variant }}/bootloader/bootloader.bin
             build/${{ matrix.variant }}/partition_table/partition-table.bin
             build/${{ matrix.variant }}/ota_data_initial.bin

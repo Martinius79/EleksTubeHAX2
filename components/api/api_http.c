@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // HTTP server and the REST handlers (chips), see docs/API.md.
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,18 +16,24 @@
 #include "display.h"
 #include "esp_app_desc.h"
 #include "esp_check.h"
+#include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_partition.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "faceview.h"
+#include "factory.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
 #include "net.h"
 #include "ota.h"
+#include "safemode.h"
+#include "sdkconfig.h"
 #include "storage.h"
 #include "timekeeping.h"
+#include "update.h"
 #include "webui.h"
 
 static const char *TAG = "api";
@@ -177,6 +184,7 @@ static void add_wifi(cJSON *o)
     cJSON_AddNumberToObject(w, "rssi", st.rssi);
     cJSON_AddNumberToObject(w, "retries", st.retries);
     cJSON_AddNumberToObject(w, "reason", st.reason);
+    cJSON_AddNumberToObject(w, "disconnects", st.disconnects);
     cJSON_AddBoolToObject(w, "ap", st.ap);
     cJSON_AddStringToObject(w, "ap_ssid", st.ap_ssid);
     cJSON_AddNumberToObject(w, "ap_clients", st.ap_clients);
@@ -197,6 +205,10 @@ static esp_err_t get_status(httpd_req_t *req)
     cJSON_AddStringToObject(o, "board", board ? board->id : "");
     cJSON_AddStringToObject(o, "face", face);
     cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
+    if (safemode_active()) {
+        cJSON *sm = cJSON_AddObjectToObject(o, "safe_mode");
+        cJSON_AddNumberToObject(sm, "crashes", safemode_crashes());
+    }
     if (display_width()) {
         cJSON *d = cJSON_AddObjectToObject(o, "display");
         cJSON_AddNumberToObject(d, "width", display_width());
@@ -205,6 +217,86 @@ static esp_err_t get_status(httpd_req_t *req)
     add_time(o);
     add_wifi(o);
     return send_json(req, "200 OK", o);
+}
+
+/** Summary of a stored core dump (P5.7) as "coredump": {...}; nothing if there is none. */
+static void add_coredump(cJSON *o)
+{
+    size_t addr = 0, size = 0;
+    if (esp_core_dump_image_get(&addr, &size) != ESP_OK) {
+        return;
+    }
+    cJSON *c = cJSON_AddObjectToObject(o, "coredump");
+    cJSON_AddNumberToObject(c, "size", (double)size);
+    char text[16 * 11 + 1];
+    if (esp_core_dump_get_panic_reason(text, sizeof(text)) == ESP_OK) {
+        cJSON_AddStringToObject(c, "reason", text);
+    }
+    esp_core_dump_summary_t *sum = malloc(sizeof(*sum));
+    if (sum && esp_core_dump_get_summary(sum) == ESP_OK) {
+        cJSON_AddStringToObject(c, "task", sum->exc_task);
+        snprintf(text, sizeof(text), "0x%08" PRIx32, sum->exc_pc);
+        cJSON_AddStringToObject(c, "pc", text);
+        size_t n = 0;
+        text[0] = '\0';
+#if CONFIG_IDF_TARGET_ARCH_XTENSA // RISC-V summaries hold a stack dump, no backtrace
+        for (uint32_t i = 0; i < sum->exc_bt_info.depth && i < 16; i++) {
+            n += snprintf(text + n, sizeof(text) - n, "%s0x%08" PRIx32, i ? " " : "",
+                          sum->exc_bt_info.bt[i]);
+        }
+#endif
+        (void)n;
+        cJSON_AddStringToObject(c, "backtrace", text);
+        snprintf(text, sizeof(text), "%.16s", (const char *)sum->app_elf_sha256);
+        cJSON_AddStringToObject(c, "elf_sha256", text);
+    }
+    free(sum);
+}
+
+/** GET /api/system/coredump: the stored core dump as it is in flash ("raw" format). */
+static esp_err_t get_coredump(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    size_t addr = 0, size = 0;
+    const esp_partition_t *part = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
+    if (!part || esp_core_dump_image_get(&addr, &size) != ESP_OK || addr < part->address) {
+        return send_error(req, "404 Not Found", "no core dump stored");
+    }
+    char *buf = malloc(UPLOAD_CHUNK);
+    if (!buf) {
+        return send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    char disposition[80];
+    snprintf(disposition, sizeof(disposition), "attachment; filename=\"coredump-%s.bin\"",
+             esp_app_get_description()->version);
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Content-Disposition", disposition);
+    esp_err_t err = ESP_OK;
+    for (size_t done = 0; err == ESP_OK && done < size;) {
+        size_t n = size - done < UPLOAD_CHUNK ? size - done : UPLOAD_CHUNK;
+        err = esp_partition_read(part, addr - part->address + done, buf, n);
+        if (err == ESP_OK) {
+            err = httpd_resp_send_chunk(req, buf, (ssize_t)n);
+        }
+        done += n;
+    }
+    free(buf);
+    if (err != ESP_OK) {
+        return ESP_FAIL; // headers are out: close the connection
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+static esp_err_t delete_coredump(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    esp_err_t err = esp_core_dump_image_erase();
+    return err == ESP_OK ? send_ok(req) : send_error(req, status_for(err), "cannot erase");
 }
 
 static esp_err_t get_system(httpd_req_t *req)
@@ -218,6 +310,7 @@ static esp_err_t get_system(httpd_req_t *req)
     cJSON_AddStringToObject(o, "version", app->version);
     cJSON_AddStringToObject(o, "idf", app->idf_ver);
     cJSON_AddStringToObject(o, "built", app->date);
+    cJSON_AddStringToObject(o, "variant", CONFIG_APP_VARIANT);
     cJSON_AddStringToObject(o, "chip", board ? board_chip_name(board->chip) : "");
     cJSON_AddStringToObject(o, "board", board ? board->id : "");
     cJSON_AddStringToObject(o, "board_name", board ? board->name : "");
@@ -227,6 +320,7 @@ static esp_err_t get_system(httpd_req_t *req)
     cJSON_AddNumberToObject(heap, "free", heap_caps_get_free_size(MALLOC_CAP_8BIT));
     cJSON_AddNumberToObject(heap, "minimum", heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
     cJSON_AddNumberToObject(heap, "largest", heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    add_coredump(o);
     return send_json(req, "200 OK", o);
 }
 
@@ -253,10 +347,98 @@ static esp_err_t post_reboot(httpd_req_t *req)
     if (!authorised(req)) {
         return ESP_OK;
     }
+    char query[32], safe[4] = "";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        httpd_query_key_value(query, "safe", safe, sizeof(safe));
+    }
+    if (strcmp(safe, "1") == 0) {
+        safemode_request(); // next start without displays (P5.3)
+    }
     if (schedule_reboot() != ESP_OK) {
         return send_error(req, "500 Internal Server Error", "no timer");
     }
     ESP_LOGI(TAG, "reboot requested");
+    return send_ok(req);
+}
+
+/** POST /api/system/factory-reset {"confirm": true, "faces": false}: defaults, then restart. */
+static esp_err_t post_factory_reset(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    char *body = read_body(req);
+    if (!body) {
+        return ESP_OK;
+    }
+    cJSON *o = cJSON_Parse(body);
+    free(body);
+    bool confirmed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "confirm"));
+    bool faces = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "faces"));
+    cJSON_Delete(o);
+    if (!confirmed) {
+        return send_error(req, "400 Bad Request", "send {\"confirm\": true} to reset all settings");
+    }
+    esp_err_t err = factory_reset(faces);
+    if (err == ESP_OK) {
+        err = schedule_reboot();
+    }
+    if (err != ESP_OK) {
+        return send_error(req, status_for(err), "factory reset failed");
+    }
+    return send_ok(req);
+}
+
+// --- board profile -----------------------------------------------------------------------------
+
+/** GET /api/boards: profiles for this chip, the active and the stored one. */
+static esp_err_t get_boards(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    const board_profile_t *active = board_get_active();
+    char stored[BOARD_ID_MAX_LEN] = "";
+    board_load_id(stored, sizeof(stored));
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "active", active ? active->id : "");
+    cJSON_AddStringToObject(o, "stored", stored);
+    cJSON_AddBoolToObject(o, "safe_mode", safemode_active());
+    cJSON *list = cJSON_AddArrayToObject(o, "boards");
+    for (size_t i = 0; i < board_profile_count(); i++) {
+        const board_profile_t *b = board_profile_at(i);
+        if (b->chip != board_current_chip()) {
+            continue;
+        }
+        cJSON *e = cJSON_CreateObject();
+        cJSON_AddStringToObject(e, "id", b->id);
+        cJSON_AddStringToObject(e, "name", b->name);
+        cJSON_AddItemToArray(list, e);
+    }
+    return send_json(req, "200 OK", o);
+}
+
+/** PUT /api/board {"id": "..."}: store the profile; it applies after a restart. */
+static esp_err_t put_board(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    char *body = read_body(req);
+    if (!body) {
+        return ESP_OK;
+    }
+    cJSON *o = cJSON_Parse(body);
+    free(body);
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(o, "id");
+    esp_err_t err = cJSON_IsString(id) ? board_save_id(id->valuestring) : ESP_ERR_INVALID_ARG;
+    cJSON_Delete(o);
+    if (err != ESP_OK) {
+        bool bad_id =
+            err == ESP_ERR_NOT_FOUND || err == ESP_ERR_NOT_SUPPORTED || err == ESP_ERR_INVALID_ARG;
+        return send_error(req, bad_id ? "400 Bad Request" : status_for(err),
+                          "unknown board profile for this chip");
+    }
     return send_ok(req);
 }
 
@@ -271,6 +453,7 @@ static esp_err_t get_ota(httpd_req_t *req)
     ota_get_status(&st);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "running", st.running);
+    cJSON_AddStringToObject(o, "variant", CONFIG_APP_VARIANT);
     cJSON_AddStringToObject(o, "version", st.version);
     cJSON_AddStringToObject(o, "state", st.state);
     cJSON_AddStringToObject(o, "other", st.other);
@@ -333,6 +516,58 @@ static esp_err_t post_ota(httpd_req_t *req)
     err = send_json(req, "200 OK", o);
     schedule_reboot();
     return err;
+}
+
+// --- release update (P5.2) -------------------------------------------------------------------
+
+static esp_err_t get_update(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    update_status_t st;
+    update_get_status(&st);
+    int32_t mode = 0;
+    cfg_get_int("upd.mode", &mode);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "state", st.state);
+    cJSON_AddStringToObject(o, "running", st.running);
+    cJSON_AddStringToObject(o, "variant", CONFIG_APP_VARIANT);
+    cJSON_AddStringToObject(o, "latest", st.latest);
+    cJSON_AddBoolToObject(o, "available", st.available);
+    cJSON_AddBoolToObject(o, "auto_ok", st.auto_ok);
+    cJSON_AddNumberToObject(o, "mode", mode);
+    cJSON_AddStringToObject(o, "repo", st.repo);
+    cJSON_AddNumberToObject(o, "checked", (double)st.checked);
+    cJSON_AddNumberToObject(o, "done", st.done);
+    cJSON_AddNumberToObject(o, "total", st.total);
+    cJSON_AddStringToObject(o, "error", st.error);
+    return send_json(req, "200 OK", o);
+}
+
+static esp_err_t start_update_job(httpd_req_t *req, esp_err_t (*start)(void))
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    esp_err_t err = start();
+    if (err == ESP_ERR_INVALID_STATE) {
+        return send_error(req, "409 Conflict", "an update check or install is running");
+    }
+    if (err != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", esp_err_to_name(err));
+    }
+    return send_ok_status(req, "202 Accepted");
+}
+
+static esp_err_t post_update_check(httpd_req_t *req)
+{
+    return start_update_job(req, update_check);
+}
+
+static esp_err_t post_update_install(httpd_req_t *req)
+{
+    return start_update_job(req, update_install);
 }
 
 // --- config ----------------------------------------------------------------------------------
@@ -665,8 +900,16 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/status", .method = HTTP_GET, .handler = get_status},
     {.uri = "/api/system", .method = HTTP_GET, .handler = get_system},
     {.uri = "/api/system/reboot", .method = HTTP_POST, .handler = post_reboot},
+    {.uri = "/api/system/factory-reset", .method = HTTP_POST, .handler = post_factory_reset},
+    {.uri = "/api/boards", .method = HTTP_GET, .handler = get_boards},
+    {.uri = "/api/system/coredump", .method = HTTP_GET, .handler = get_coredump},
+    {.uri = "/api/system/coredump", .method = HTTP_DELETE, .handler = delete_coredump},
+    {.uri = "/api/board", .method = HTTP_PUT, .handler = put_board},
     {.uri = "/api/ota", .method = HTTP_GET, .handler = get_ota},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = post_ota},
+    {.uri = "/api/update", .method = HTTP_GET, .handler = get_update},
+    {.uri = "/api/update/check", .method = HTTP_POST, .handler = post_update_check},
+    {.uri = "/api/update/install", .method = HTTP_POST, .handler = post_update_install},
     {.uri = "/api/config", .method = HTTP_GET, .handler = get_config},
     {.uri = "/api/config", .method = HTTP_PATCH, .handler = patch_config},
     {.uri = "/api/config/schema", .method = HTTP_GET, .handler = get_schema},

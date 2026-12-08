@@ -3,6 +3,8 @@
 //   CLOCK - time -> digits -> face glyphs
 //   NAME  - after a face change in the clock: hours and minutes in the new face plus its name
 //   MENU  - settings menu (components/menu), drawn as tiles or as a text strip (`menu.style`)
+//   RESET - the mode button was held at power-on: countdown to a factory reset (P5.6),
+//           releasing it cancels
 // Night levels for displays and backlight are applied in every mode.
 //
 // Buttons in the clock:
@@ -25,9 +27,11 @@
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "etf.h"
 #include "faceview.h"
+#include "factory.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -52,6 +56,7 @@ static const char *TAG = "ui";
 typedef enum {
     MODE_CLOCK,
     MODE_NAME,
+    MODE_RESET,
     MODE_MENU,
 } ui_mode_t;
 
@@ -62,6 +67,7 @@ typedef enum {
     VIEW_MENU,
     VIEW_TIME,
     VIEW_SETUP,
+    VIEW_RESET,
 } ui_view_t;
 
 static struct {
@@ -84,6 +90,7 @@ static struct {
     // what the preview shows on its four face panels
     bool preview_valid;
     uint8_t preview_digits[4];
+    int reset_left; // RESET: seconds shown in the countdown
 } s;
 
 static bool cfg_bool(const char *key, bool def)
@@ -863,9 +870,52 @@ static void clock_input(const input_event_t *ev)
     }
 }
 
+// --- factory reset at power-on (P5.6) -----------------------------------------------------------
+
+static void draw_reset(int left)
+{
+    if (s.view == VIEW_RESET && left == s.reset_left) {
+        return;
+    }
+    set_view(VIEW_RESET);
+    s.reset_left = left;
+    char secs[8];
+    snprintf(secs, sizeof(secs), "%d", left);
+    uint16_t warn = rgb565(0xFF4020);
+    setup_panel(0, "", "Factory reset", warn);
+    setup_panel(1, "keep holding", secs, s.col.edit);
+    setup_panel(2, "", "All settings", s.col.text);
+    setup_panel(3, "", "and WiFi", s.col.text);
+    setup_panel(4, "", "are erased", s.col.text);
+    setup_panel(5, "", "Release to cancel", s.col.dim);
+}
+
+/** RESET mode, called every tick: cancel on release, reset after FACTORY_HOLD_MS. */
+static void reset_tick(void)
+{
+    uint32_t held = input_held_ms(INPUT_BTN_MODE);
+    if (held == 0) {
+        ESP_LOGI(TAG, "factory reset cancelled");
+        enter_clock();
+        return;
+    }
+    if (held < FACTORY_HOLD_MS) {
+        draw_reset((int)((FACTORY_HOLD_MS - held + 999) / 1000));
+        return;
+    }
+    setup_panel(1, "", "Resetting", s.col.edit);
+    esp_err_t err = factory_reset(false);
+    ESP_LOGW(TAG, "factory reset: %s - restarting", esp_err_to_name(err));
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+}
+
 static void handle(const input_event_t *ev)
 {
     s.last_input_us = esp_timer_get_time();
+    if (s.mode == MODE_RESET) {
+        return; // the held button belongs to the countdown
+    }
     if (s.mode == MODE_MENU) {
         if (menu_event(&s.menu, menu_action(ev, s.one_button)) == MENU_LEAVE) {
             enter_clock();
@@ -879,7 +929,9 @@ static void handle(const input_event_t *ev)
 static void draw(bool new_second)
 {
     load_colors();
-    if (s.mode == MODE_MENU && menu_choosing_face(&s.menu)) {
+    if (s.mode == MODE_RESET) {
+        reset_tick();
+    } else if (s.mode == MODE_MENU && menu_choosing_face(&s.menu)) {
         set_view(VIEW_PREVIEW);
         draw_preview(true);
     } else if (s.mode == MODE_MENU && menu_time_field(&s.menu) >= 0) {
@@ -969,5 +1021,10 @@ esp_err_t ui_start(void)
         return ESP_ERR_NO_MEM;
     }
     enter_clock();
+    if (input_held_ms(INPUT_BTN_MODE) > 0) { // held since power-on
+        ESP_LOGW(TAG, "mode button held at start: factory reset in %d s unless released",
+                 FACTORY_HOLD_MS / 1000);
+        s.mode = MODE_RESET;
+    }
     return xTaskCreate(ui_task, "ui", 6144, NULL, 4, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

@@ -30,6 +30,7 @@ export const GROUPS: [prefix: string, title: string][] = [
   ['dev', 'Device'],
   ['api', 'Access'],
   ['menu', 'On-device menu'],
+  ['upd', 'Firmware updates'],
 ];
 
 const percent: Widget = { kind: 'percent' };
@@ -104,6 +105,18 @@ export const META: Record<string, Meta> = {
   'menu.edit': { label: 'Colour while editing', widget: color, advanced: true },
   'menu.blink': { label: 'Blink period while editing', unit: 'ms', advanced: true },
   'menu.timeout': { label: 'Close after inactivity', unit: 's', advanced: true },
+  'upd.mode': {
+    label: 'Online updates',
+    widget: {
+      kind: 'choice',
+      options: [
+        [0, 'Only when I ask'],
+        [1, 'Check daily'],
+        [2, 'Check daily, install at night'],
+      ],
+    },
+  },
+  'upd.repo': { label: 'Release source (GitHub owner/name or URL)', advanced: true },
 };
 
 export function groupOf(key: string): string {

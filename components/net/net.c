@@ -213,6 +213,18 @@ static void dns_task(void *arg)
     }
 }
 
+/**
+ * A mode change during a connection attempt leaves the driver stuck in "connecting" (no event,
+ * further connects fail with ESP_ERR_WIFI_CONN): abort the attempt and start a new one.
+ */
+static void resume_station(void)
+{
+    if (s.want && s.st.state != NET_CONNECTED) {
+        esp_wifi_disconnect();
+        schedule(500);
+    }
+}
+
 static void ap_open(void)
 {
     if (!s.ap_netif) {
@@ -252,6 +264,7 @@ static void ap_open(void)
     if (!s.dns_task) {
         xTaskCreate(dns_task, "dns", 3072, NULL, 3, &s.dns_task);
     }
+    resume_station();
     ESP_LOGI(TAG, "setup network \"%s\" open (%s), http://%s/", s.st.ap_ssid,
              ac.ap.authmode == WIFI_AUTH_OPEN ? "no password" : "WPA2", NET_AP_IP);
 }
@@ -259,11 +272,19 @@ static void ap_open(void)
 static void ap_close(void)
 {
     esp_wifi_set_mode(WIFI_MODE_STA);
+    resume_station();
     portENTER_CRITICAL(&s.lock);
     s.st.ap = false;
     s.st.ap_clients = 0;
     portEXIT_CRITICAL(&s.lock);
     ESP_LOGI(TAG, "setup network closed");
+}
+
+static bool s_force_ap; // safe mode: setup network always open
+
+void net_force_ap(bool on)
+{
+    s_force_ap = on;
 }
 
 /** Open or close the setup network according to wifi.ap and the connection state. */
@@ -273,6 +294,9 @@ static void on_ap_check(void *arg)
     bool on = true;
     cfg_get_int("wifi.ap", &mode);
     cfg_get_bool("wifi.on", &on);
+    if (s_force_ap) {
+        mode = NET_AP_ALWAYS;
+    }
     uint32_t offline_ms = (uint32_t)((esp_timer_get_time() - s.offline_since_us) / 1000);
     bool want = net_ap_wanted((net_ap_mode_t)mode, on, s.st.state, offline_ms);
     if (want && !s.st.ap) {
@@ -309,6 +333,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         portEXIT_CRITICAL(&s.lock);
         if (s.st.state == NET_CONNECTED) {
             s.offline_since_us = esp_timer_get_time();
+            s.st.disconnects++;
         }
         set_state(NET_CONNECTING);
         uint32_t ms = net_backoff_ms(attempt);
