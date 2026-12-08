@@ -11,6 +11,8 @@ const cfg_item_t cfg_items[] = {
     {"wifi.on",      CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "WiFi enabled", 0},
     {"wifi.ssid",    CFG_TYPE_STR,  0,         0,   0,         "",              32, "WiFi network name", 0},
     {"wifi.pass",    CFG_TYPE_STR,  0,         0,   0,         "",              63, "WiFi password", 1},
+    {"wifi.ap",      CFG_TYPE_INT,  1,         0,   2,         NULL,            0,  "Setup network: 0 never, 1 when needed, 2 always", 0},
+    {"wifi.appass",  CFG_TYPE_STR,  0,         0,   0,         "",              63, "Password of the setup network (8+ characters, empty: open)", 1},
     {"api.pass",     CFG_TYPE_STR,  0,         0,   0,         "",              63, "Password for the web UI and REST API (empty: none)", 1},
     {"time.tz",      CFG_TYPE_STR,  0,         0,   0,         "Europe/Berlin", 47, "Time zone, IANA name", 0},
     {"time.ntp_on",  CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Sync time via NTP", 0},

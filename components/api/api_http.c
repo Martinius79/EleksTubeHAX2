@@ -12,6 +12,7 @@
 #include "board.h"
 #include "cJSON.h"
 #include "config.h"
+#include "display.h"
 #include "esp_app_desc.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -20,17 +21,20 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "faceview.h"
+#include "lwip/sockets.h"
 #include "mdns.h"
 #include "net.h"
 #include "ota.h"
 #include "storage.h"
 #include "timekeeping.h"
+#include "webui.h"
 
 static const char *TAG = "api";
 
 #define BODY_MAX     4096                           // JSON request bodies
 #define FACE_MAX     (1024 * 1024)                  // largest face upload
 #define UPLOAD_TMP   STORAGE_BASE "/api_upload.tmp" // own name: the console may upload too
+#define FS_RESERVE   (8 * 1024) // kept free on the storage for LittleFS metadata
 #define UPLOAD_CHUNK 2048
 #define REBOOT_DELAY 500 // ms, lets the answer leave first
 #define FACES_PREFIX "/api/faces/"
@@ -173,6 +177,9 @@ static void add_wifi(cJSON *o)
     cJSON_AddNumberToObject(w, "rssi", st.rssi);
     cJSON_AddNumberToObject(w, "retries", st.retries);
     cJSON_AddNumberToObject(w, "reason", st.reason);
+    cJSON_AddBoolToObject(w, "ap", st.ap);
+    cJSON_AddStringToObject(w, "ap_ssid", st.ap_ssid);
+    cJSON_AddNumberToObject(w, "ap_clients", st.ap_clients);
 }
 
 static esp_err_t get_status(httpd_req_t *req)
@@ -190,6 +197,11 @@ static esp_err_t get_status(httpd_req_t *req)
     cJSON_AddStringToObject(o, "board", board ? board->id : "");
     cJSON_AddStringToObject(o, "face", face);
     cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
+    if (display_width()) {
+        cJSON *d = cJSON_AddObjectToObject(o, "display");
+        cJSON_AddNumberToObject(d, "width", display_width());
+        cJSON_AddNumberToObject(d, "height", display_height());
+    }
     add_time(o);
     add_wifi(o);
     return send_json(req, "200 OK", o);
@@ -353,6 +365,35 @@ static esp_err_t patch_config(httpd_req_t *req)
     return send_text_json(req, api_config_json(false));
 }
 
+// --- time zones ------------------------------------------------------------------------------
+
+/** GET /api/timezones: {"version": "...", "zones": [...]} (sent in chunks, ~8 KB). */
+static esp_err_t get_timezones(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    char buf[512];
+    int n = snprintf(buf, sizeof(buf), "{\"version\":\"%s\",\"zones\":[", tz_version());
+    for (size_t i = 0; i < tz_count(); i++) {
+        const char *z = tz_name_at(i);
+        if (n + strlen(z) + 4 > sizeof(buf)) {
+            if (httpd_resp_send_chunk(req, buf, n) != ESP_OK) {
+                return ESP_FAIL;
+            }
+            n = 0;
+        }
+        n += snprintf(buf + n, sizeof(buf) - n, "%s\"%s\"", i ? "," : "", z);
+    }
+    n += snprintf(buf + n, sizeof(buf) - n, "]}");
+    if (httpd_resp_send_chunk(req, buf, n) != ESP_OK) {
+        return ESP_FAIL;
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 // --- faces -----------------------------------------------------------------------------------
 
 static void add_face(const char *name, void *ctx)
@@ -372,7 +413,22 @@ static esp_err_t get_faces(httpd_req_t *req)
     cJSON_AddStringToObject(o, "active", active);
     cJSON_AddStringToObject(o, "setting", setting);
     faceview_list(add_face, cJSON_AddArrayToObject(o, "faces"));
+    storage_info_t st;
+    storage_get_info(&st);
+    cJSON *j = cJSON_AddObjectToObject(o, "storage");
+    cJSON_AddBoolToObject(j, "mounted", st.mounted);
+    cJSON_AddNumberToObject(j, "total", (double)st.total);
+    cJSON_AddNumberToObject(j, "used", (double)st.used);
     return send_json(req, "200 OK", o);
+}
+
+/** Bytes an upload may use: free space minus a reserve for the file system itself. */
+static size_t upload_room(void)
+{
+    storage_info_t st;
+    storage_get_info(&st);
+    size_t free_bytes = st.total > st.used ? st.total - st.used : 0;
+    return free_bytes > FS_RESERVE ? free_bytes - FS_RESERVE : 0;
 }
 
 /** Face name from the URI /api/faces/<name> (no query string); false if missing or too long. */
@@ -398,6 +454,17 @@ static esp_err_t put_face(httpd_req_t *req)
     }
     if (req->content_len == 0 || req->content_len > FACE_MAX) {
         return send_error(req, "400 Bad Request", "file missing or too large");
+    }
+    storage_info_t st;
+    storage_get_info(&st);
+    if (!st.mounted) {
+        return send_error(req, "503 Service Unavailable", "storage not available - format it");
+    }
+    if (req->content_len > upload_room()) {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "not enough space (%u KB free)",
+                 (unsigned)(upload_room() / 1024));
+        return send_error(req, "507 Insufficient Storage", msg);
     }
     char *buf = malloc(UPLOAD_CHUNK);
     FILE *f = buf ? fopen(UPLOAD_TMP, "wb") : NULL;
@@ -443,6 +510,31 @@ static esp_err_t delete_face(httpd_req_t *req)
     }
     esp_err_t err = faceview_remove(name);
     return err == ESP_OK ? send_ok(req) : send_error(req, status_for(err), "cannot delete");
+}
+
+/** POST /api/storage/format {"confirm": true}: erase all stored faces. */
+static esp_err_t post_format(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    char *body = read_body(req);
+    if (!body) {
+        return ESP_OK;
+    }
+    cJSON *o = cJSON_Parse(body);
+    free(body);
+    bool confirmed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "confirm"));
+    cJSON_Delete(o);
+    if (!confirmed) {
+        return send_error(req, "400 Bad Request", "send {\"confirm\": true} to erase all faces");
+    }
+    esp_err_t err = faceview_with_files_closed(storage_format);
+    if (err != ESP_OK) {
+        return send_error(req, status_for(err), "format failed");
+    }
+    ESP_LOGW(TAG, "storage formatted");
+    return send_ok(req);
 }
 
 // --- wifi ------------------------------------------------------------------------------------
@@ -515,6 +607,58 @@ static esp_err_t post_wifi(httpd_req_t *req)
     return send_ok(req);
 }
 
+// --- web UI ----------------------------------------------------------------------------------
+
+/**
+ * GET of every path outside /api: the single-page web UI (gzip, revalidated via ETag = build).
+ * Unknown /api paths get a JSON 404 instead.
+ */
+/** True if the request came in over the setup network (local address = NET_AP_IP). */
+static bool via_setup_network(httpd_req_t *req)
+{
+    struct sockaddr_storage local;
+    socklen_t len = sizeof(local);
+    if (getsockname(httpd_req_to_sockfd(req), (struct sockaddr *)&local, &len) != 0 ||
+        local.ss_family != AF_INET) {
+        return false;
+    }
+    struct in_addr ap;
+    inet_aton(NET_AP_IP, &ap);
+    return ((struct sockaddr_in *)&local)->sin_addr.s_addr == ap.s_addr;
+}
+
+static esp_err_t get_page(httpd_req_t *req)
+{
+    if (strncmp(req->uri, "/api/", 5) == 0 || strcmp(req->uri, "/api") == 0) {
+        return send_error(req, "404 Not Found", "no such endpoint");
+    }
+    char host[64] = "";
+    httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    if (strcmp(host, NET_AP_IP) != 0 && via_setup_network(req)) {
+        // captive portal: phones probe some well-known page; send them to the WiFi setup
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://" NET_AP_IP "/#/wifi");
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    char etag[24], match[24] = "";
+    char sha[9];
+    esp_app_get_elf_sha256(sha, sizeof(sha));
+    snprintf(etag, sizeof(etag), "\"%s\"", sha);
+    httpd_resp_set_hdr(req, "ETag", etag);
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    if (httpd_req_get_hdr_value_str(req, "If-None-Match", match, sizeof(match)) == ESP_OK &&
+        strcmp(match, etag) == 0) {
+        httpd_resp_set_status(req, "304 Not Modified");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    size_t size;
+    const uint8_t *page = webui_page(&size);
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    return httpd_resp_send(req, (const char *)page, (ssize_t)size);
+}
+
 // --- server ----------------------------------------------------------------------------------
 
 static const httpd_uri_t ROUTES[] = {
@@ -527,11 +671,14 @@ static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/config", .method = HTTP_PATCH, .handler = patch_config},
     {.uri = "/api/config/schema", .method = HTTP_GET, .handler = get_schema},
     {.uri = "/api/faces", .method = HTTP_GET, .handler = get_faces},
+    {.uri = "/api/timezones", .method = HTTP_GET, .handler = get_timezones},
     {.uri = FACES_PREFIX "*", .method = HTTP_PUT, .handler = put_face},
     {.uri = FACES_PREFIX "*", .method = HTTP_DELETE, .handler = delete_face},
+    {.uri = "/api/storage/format", .method = HTTP_POST, .handler = post_format},
     {.uri = "/api/wifi", .method = HTTP_GET, .handler = get_wifi},
     {.uri = "/api/wifi", .method = HTTP_POST, .handler = post_wifi},
     {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = get_scan},
+    {.uri = "/*", .method = HTTP_GET, .handler = get_page}, // last: catches everything else
 };
 
 esp_err_t api_start(void)

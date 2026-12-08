@@ -25,7 +25,18 @@
 
 static const char *TAG = "main";
 
-#define OTA_CONFIRM_MS 30000 // a new firmware must run this long without a reset
+#define OTA_CONFIRM_MS  30000  // a new firmware must run this long without a reset ...
+#define OTA_ROLLBACK_MS 180000 // ... and be healthy (WiFi back if set up) before this, or roll back
+
+static bool s_started; // display, clock and REST API started
+
+/** A new firmware is kept only if it works and can still be reached for the next update. */
+static bool firmware_healthy(void)
+{
+    net_status_t st;
+    net_get_status(&st);
+    return s_started && st.state != NET_CONNECTING; // connected, or WiFi off / not set up
+}
 
 static void init_nvs(void)
 {
@@ -147,11 +158,10 @@ void app_main(void)
         }
         healthy = healthy && api_err == ESP_OK;
     }
-    if (healthy) {
-        // a new firmware is kept once display, clock and REST API run for a while (P5.1);
-        // without confirmation the next reset returns to the previous firmware
-        ota_confirm_after(OTA_CONFIRM_MS);
-    }
+    // a new firmware is kept once display, clock, REST API and WiFi run (P5.1); otherwise it
+    // returns to the previous firmware
+    s_started = healthy;
+    ota_confirm_when(firmware_healthy, OTA_CONFIRM_MS, OTA_ROLLBACK_MS);
     esp_err_t cli_err = cli_start();
     if (cli_err != ESP_OK) {
         ESP_LOGW(TAG, "console: %s", esp_err_to_name(cli_err));

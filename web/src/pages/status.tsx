@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Overview: time, face, network and system state; restart.
+
+import { useState } from 'preact/hooks';
+import { api, errorText } from '../api';
+import { duration, kib, Message, signal, useLoad } from '../util';
+
+const SOURCES: Record<string, string> = {
+  ntp: 'internet (NTP)',
+  rtc: 'clock chip (RTC)',
+  manual: 'set by hand',
+  none: 'not set',
+};
+
+export function StatusPage() {
+  const status = useLoad(api.status, 5000);
+  const system = useLoad(api.system, 15000);
+  const [note, setNote] = useState('');
+  const s = status.data;
+  const y = system.data;
+
+  async function restart() {
+    if (!confirm('Restart the clock?')) return;
+    try {
+      await api.reboot();
+      setNote('Restarting - the page reconnects in a few seconds.');
+    } catch (e) {
+      setNote(errorText(e));
+    }
+  }
+
+  return (
+    <>
+      {status.error && <Message kind="error">{status.error}</Message>}
+      {s && (
+        <section class="card">
+          <h2>{s.name}</h2>
+          <dl>
+            <dt>Time</dt>
+            <dd>
+              {s.time.local.replace('T', ' ')} <small>({SOURCES[s.time.source] ?? s.time.source})</small>
+            </dd>
+            <dt>Clock face</dt>
+            <dd>{s.face}</dd>
+            <dt>WiFi</dt>
+            <dd>
+              {s.wifi.state === 'connected'
+                ? `${s.wifi.ssid}, ${s.wifi.ip}, signal ${signal(s.wifi.rssi)} (${s.wifi.rssi} dBm)`
+                : s.wifi.state}
+            </dd>
+            <dt>Network name</dt>
+            <dd>{s.wifi.host}.local</dd>
+            <dt>Running for</dt>
+            <dd>{duration(s.uptime)}</dd>
+          </dl>
+        </section>
+      )}
+      {y && (
+        <section class="card">
+          <h2>System</h2>
+          <dl>
+            <dt>Firmware</dt>
+            <dd>
+              {y.version} <small>(built {y.built}, ESP-IDF {y.idf})</small>
+            </dd>
+            <dt>Board</dt>
+            <dd>
+              {y.board_name} <small>({y.board}, {y.chip})</small>
+            </dd>
+            <dt>Free memory</dt>
+            <dd>
+              {kib(y.heap.free)} <small>(lowest {kib(y.heap.minimum)}, largest block {kib(y.heap.largest)})</small>
+            </dd>
+          </dl>
+          <button onClick={restart}>Restart</button>
+          {note && <Message kind="info">{note}</Message>}
+        </section>
+      )}
+    </>
+  );
+}

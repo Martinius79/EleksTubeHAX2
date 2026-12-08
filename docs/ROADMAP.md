@@ -4,7 +4,7 @@ Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick bo
 finished and note anything surprising under *Progress log*. Architecture decisions live in
 [DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
 
-**Current focus:** Phase 4 – network, setup, REST & web UI
+**Current focus:** Phase 5 – OTA, web flasher, robustness
 **Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
 **Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
 source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
@@ -122,27 +122,30 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P4.1** – `components/net`: WiFi STA with reconnect/backoff, status events, SNTP with
   up to three servers (+ optional DHCP server), settings live. The status icon on the display
   moved to P4.2.
-- [ ] **P4.2** – Provisioning: SoftAP + captive portal (DNS redirect) when no credentials;
-  Improv-WiFi over serial (for ESP Web Tools); WiFi status icon on the display.
+- [x] **P4.2** – Provisioning: SoftAP + captive portal (DNS redirect) when no credentials or
+  after 2 min offline, setup hint on the displays. Improv-WiFi over serial moved to P5.4 (only
+  needed by the web flasher); a permanent WiFi status icon needs compositing over the face
+  (P8.2).
 - [x] **P4.3** – mDNS `elekstube-<mac3>.local`, device ID scheme as in v1
   (`lower(name)-<last3MACbytes>`).
-- [ ] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
-  `face`, `reboot`, `bench` (v1 TODO "config via serial terminal").
+- [x] **P4.4** – `esp_console` CLI over UART/USB-CDC: `wifi`, `board list/set` (P2.3), `config get/set`,
+  `face`, `reboot`, `bench` (v1 TODO "config via serial terminal"). Grown with the phases:
+  also `tz`, `time`, `heap`, `face put/rm/test`; UART, USB-Serial-JTAG or USB-CDC by sdkconfig.
 - [x] **P4.5** – REST API (`esp_http_server`): `/api/status`, `/api/config` (GET/PATCH,
   schema), `/api/faces` (list/upload/delete; select via `clock.face`), `/api/wifi`,
   `/api/system`. Spec in `docs/API.md`. Auth: optional password (D-023). `/api/ota` moved to
   P5.1.
-- [ ] **P4.6** – Web UI `web/` (Preact + Vite + TypeScript), responsive, gzip, served from a
-  dedicated partition or embedded; built in CI.
-- [ ] **P4.7** – Face upload in the browser: canvas resize to the device size, JS `.etf`
+- [x] **P4.6** – Web UI `web/` (Preact + Vite + TypeScript), responsive, gzip, embedded in the
+  app (`components/webui`, updated with every firmware); built in CI.
+- [x] **P4.7** – Face upload in the browser: canvas resize to the device size, JS `.etf`
   encoder (decodes pixel-identical to Python; byte identity is impossible because DEFLATE
   output differs between zlib implementations), validated against `test/host/fixtures` in CI,
   preview, upload.
-- [ ] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
+- [x] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
   present (fallback `minimal` is already embedded, D-021); ship `nixie-glow` in the initial
-  storage image.
-- [ ] **P4.9** – Timezone: picker in the web UI + optional one-shot/weekly IP geolocation
-  (ip-api.com, returns IANA name).
+  storage image (`tools/storage_image.py --default`; attaching it to releases is part of P5.5).
+- [x] **P4.9** – Timezone: picker in the web UI (`/api/timezones`, grouped by region) and the
+  browser's own zone with one click; IP geolocation dropped (D-024).
 
 ## Phase 5 – OTA, web flasher, robustness 🔌
 
@@ -153,8 +156,10 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [ ] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
   AP + web UI, peripherals off, offer profile selection.
 - [ ] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, profile
-  choice before flashing, Improv WiFi afterwards (v1 TODO "flash from the browser").
-- [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update.
+  choice before flashing, Improv WiFi over serial afterwards (moved here from P4.2; v1 TODO
+  "flash from the browser").
+- [ ] **P5.5** – Release workflow: tag → CI builds all variants → GitHub Release + Pages update;
+  per flash size a storage image with the default faces (`tools/storage_image.py --default`).
 - [ ] **P5.6** – Factory reset (long press at boot + API + console).
 - [ ] **P5.7** – Core dump partition + `/api/system/coredump` download.
 - [ ] **P5.8** 🔌 – Long-run test setup: serial log capture with timestamps, periodic heap /
@@ -258,6 +263,64 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-04 – P4.7 done – Faces from images in the browser: `web/src/etf.ts` ports the Python
+  encoder (corner background, uniform crop, RAW / RLE / PAL8_RLE / DEFLATE565 / DEFLATE_PAL8,
+  smallest wins) plus a reader for the tests. DEFLATE comes from pako with `windowBits` 12
+  (`CompressionStream` cannot limit the distance); only its deflate module is bundled - the web
+  UI grows from 14 to 27 KB gzip. Node tests: every shared fixture gives the expected outcome and
+  pixels, JS re-encodes of the Python fixtures decode to the same canvases, all encodings round
+  trip with distances <= 4096. Re-encoding real facegen faces in JS gives identical pixels and
+  nearly identical files (nixie-glow 305772 bytes in both, minimal +16 bytes), 30-115 ms per
+  face. Faces page: pick images named by digit (`0.png`, `clock_7.bmp`, `colon.png`, ...),
+  shrink to fit and centre on the top-left colour like `etf.py`, preview in RGB565, name,
+  upload or download `.etf`. Checked on the IPSTube via Edge DevTools automation: 10 generated
+  200x400 PNGs -> 14 KB DEFLATE_PAL8 face, stored and accepted by the firmware's full check; a
+  JS-encoded face also drew correctly on the clock (`face bench` 17 / 104 ms). Browser scaling is
+  not Pillow's LANCZOS, so images that are not already panel-sized may differ slightly from
+  `etf.py --size`.
+
+- 2026-12-04 – P4.8 done – Face storage: `GET /api/faces` reports used / total bytes and whether
+  the partition is mounted; uploads that do not fit (free space minus 8 KB for LittleFS) are
+  refused before any byte is written (`507 not enough space (896 KB free)` for a 1 MB file on the
+  IPSTube, 1016 of 1920 KB used). Explicit format via `POST /api/storage/format`
+  (`{"confirm": true}`), console `storage format yes` and a button on the faces page; it runs
+  with the active face file closed (`faceview_with_files_closed`) and also mounts a partition that
+  was unreadable at boot. `/storage/faces` is created on mount. `tools/storage_image.py
+  --default` renders `nixie-glow` in both panel sizes into the image (fits the 896 KB partition of
+  the 4 MB layout, tested). Formatting was not run on the clock (it would delete the uploaded
+  faces) - to be tried by hand.
+
+- 2026-12-04 – P4.9, P4.4 done – Time zone picker: `/api/timezones` streams the built-in list
+  (tzdata 2026f, 597 zones) as chunked JSON; the settings page groups it by region and offers
+  the browser's own zone with one click (no IP geolocation, D-024). `PATCH /api/config`
+  refuses unknown zones (`Mars/Olympus` -> 400 "time.tz: unknown time zone", host-tested and
+  checked on the IPSTube via OTA). Field grid uses `minmax(0, ...)` so long select options
+  cannot widen narrow screens. Headless Edge on Windows cannot render below ~500 px width, so
+  phone layouts are checked at 600 px.
+
+- 2026-12-04 – P4.2 done – Setup network: opens without credentials or after 2 min without
+  connection (`wifi.ap` never / when needed / always, optional WPA2 `wifi.appass`), named like
+  the host name; the station keeps trying but pauses while phones are connected (channel scans
+  disturb them). DNS responder (pure, host-tested) answers every A query with 192.168.4.1;
+  page requests that arrive over the setup network for other hosts get a 302 to the WiFi page
+  (captive portal). Displays show "WiFi setup / join / password / open 192.168.4.1" for 10 s
+  every 30 s while it is open and the home network is not connected. Verified on the IPSTube
+  (installed via OTA, 1.09 MB in 20 s): `wifi.ap` = always opens it while the home connection
+  stays up, back to "when needed" closes it; heap 154 KB free with it open. Not verified: joining
+  it with a phone (the PC cannot scan without location permission) - to be checked by hand.
+  Improv moved to P5.4, the status icon to P8.2.
+
+- 2026-12-04 – P4.6 done – Web UI: one self-contained page, 34 KB / 13 KB gzip, embedded in the
+  app (+14 KB), served for every GET outside `/api` with an ETag (304 on reload). Pages:
+  status, settings (generated from the schema, grouped, widgets for percent / colour / time /
+  choices / faces, advanced toggle, one PATCH per save), faces (use, upload with progress,
+  delete), WiFi (scan, change), firmware (upload with progress, waits for the restart). Checked
+  on the IPSTube with headless Edge; installed via OTA (1.09 MB in 45 s, confirmed after 30 s
+  with WiFi back). OTA confirmation hardened first: a new firmware is kept only when display,
+  clock, API and WiFi run; otherwise it rolls back by itself after 3 min. Free heap with the
+  page loaded: 153 KB (lowest 134 KB). Decision: embedded in the app instead of a separate
+  partition - one OTA updates both, and 13 KB do not justify a partition.
 
 - 2026-12-04 – P5.1 done – Firmware update over WiFi with rollback, verified on the IPSTube.
   The rollback bootloader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, +80 bytes, 21 % headroom

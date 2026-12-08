@@ -29,9 +29,39 @@ jobs:
           echo "list=$list" >> "$GITHUB_OUTPUT"
           echo "Variants: $list"
 
+  web:
+    name: Web UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Type check and build
+        run: npm run build
+      - name: Size
+        run: |
+          raw=$(stat -c%s dist/index.html)
+          gz=$(gzip -9 -c dist/index.html | wc -c)
+          echo "Web UI: $raw bytes, $gz bytes gzip" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          retention-days: 14
+          if-no-files-found: error
+          path: web/dist
+
   firmware:
     name: Firmware ${{ matrix.variant }}
-    needs: variants
+    needs: [variants, web]
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1.1
     strategy:
@@ -42,6 +72,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # git describe -> app version
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: web/dist   # embedded by components/webui
 
       - name: Build
         shell: bash
@@ -129,7 +164,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [firmware, host-tests, python-tools]
+    needs: [web, firmware, host-tests, python-tools]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs succeeded

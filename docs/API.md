@@ -8,6 +8,11 @@ command `wifi` shows it.
 Implementation: `components/api`. Decisions: D-008 (REST is the primary interface), D-023
 (authentication).
 
+## Web UI
+
+Every `GET` outside `/api` returns the web UI (P4.6, `web/`): one gzip-compressed page embedded
+in the firmware, so it is updated together with it. It uses only the endpoints below.
+
 ## Authentication
 
 Without a password (setting `api.pass` empty, the default) every request is accepted. With a
@@ -27,7 +32,7 @@ other setting.
 ## Errors
 
 Errors carry a status code and `{"error": "<message>"}`: `400` invalid request or value, `401`
-password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` storage full,
+password required, `404` unknown setting or face, `503` WiFi busy (scan) or storage not mounted, `507` storage full,
 `500` other.
 
 ## Endpoints
@@ -42,9 +47,11 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` 
 | GET | `/api/config` | All settings as an object key → value (secrets left out) |
 | PATCH | `/api/config` | Change settings |
 | GET | `/api/config/schema` | All settings with type, value, default, limits and help |
+| GET | `/api/timezones` | Known time zone names (for `time.tz`) and the tzdata version |
 | GET | `/api/faces` | Available faces, active face and the `clock.face` setting |
 | PUT | `/api/faces/<name>` | Upload a face (`.etf` file as the body) |
 | DELETE | `/api/faces/<name>` | Delete a face |
+| POST | `/api/storage/format` | Erase all stored faces (`{"confirm": true}`) |
 | GET | `/api/wifi` | WiFi state |
 | POST | `/api/wifi` | Store network credentials and connect |
 | GET | `/api/wifi/scan` | Networks in range (takes ~2 s) |
@@ -54,7 +61,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan), `507` 
 
 ```json
 {"name": "IPSTube H401/H402 (Gen1, ESP32)", "version": "a1b2c3d", "board": "ipstube_gen1",
- "face": "nixie-glow", "uptime": 3600,
+ "face": "nixie-glow", "uptime": 3600, "display": {"width": 135, "height": 240},
  "time": {"local": "2026-12-04T10:15:00", "utc": 1796379300, "source": "ntp"},
  "wifi": {"state": "connected", "ssid": "Home", "ip": "192.168.1.20",
           "host": "elekstube-a1b2c3", "rssi": -62, "retries": 0, "reason": 0}}
@@ -115,7 +122,8 @@ curl -X PATCH -d '{"disp.bright": 128, "clock.24h": false}' http://<host>/api/co
 curl -X PATCH -d '{"time.ntp": null}' http://<host>/api/config      # back to the default
 ```
 
-Settings take effect at once; they are written to flash 3 s after the last change.
+Settings take effect at once; they are written to flash 3 s after the last change. `time.tz`
+must be one of the names from `GET /api/timezones` (`{"version": "2026a", "zones": [...]}`).
 
 ### GET /api/config/schema
 
@@ -136,21 +144,32 @@ An array with one entry per setting:
 `GET /api/faces`:
 
 ```json
-{"active": "nixie-glow", "setting": "nixie-glow", "faces": ["minimal", "nixie-glow", "vfd"]}
+{"active": "nixie-glow", "setting": "nixie-glow", "faces": ["minimal", "nixie-glow", "vfd"],
+ "storage": {"mounted": true, "total": 1966080, "used": 1040384}}
 ```
+
+`storage` is the face storage in bytes; `mounted` is false when the partition is unreadable
+(never formatted or damaged) - then only the embedded face exists until it is formatted.
 
 The embedded face `minimal` is always listed and cannot be replaced or deleted. To switch
 faces, set `clock.face` via `PATCH /api/config`.
 
 `PUT /api/faces/<name>` with the `.etf` file for the panel size of this clock as the body
 (`Content-Type: application/octet-stream`, at most 1 MB). The file is checked before it replaces
-a face of the same name; the answer is `201` with `{"ok": true}`.
+a face of the same name; the answer is `201` with `{"ok": true}`. Uploads that do not fit into
+the free space (minus 8 KB kept for the file system) are refused up front with `507`; the
+upload needs room for the new file while a face of the same name still exists.
 
 ```sh
 curl -X PUT --data-binary @nixie-glow_135x240.etf http://<host>/api/faces/nixie-glow
 ```
 
 `DELETE /api/faces/<name>` removes a face; if it was active, the embedded face is shown.
+
+`POST /api/storage/format` with `{"confirm": true}` erases the storage partition and mounts the
+empty file system (also repairs an unreadable one). Every stored face is gone; the embedded face
+is shown. Without the confirmation the answer is `400`. The console offers the same as
+`storage format yes`.
 
 ### WiFi
 

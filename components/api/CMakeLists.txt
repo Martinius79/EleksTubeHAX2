@@ -3,10 +3,10 @@
 if(IDF_TARGET STREQUAL "linux")
     idf_component_register(SRCS "api_config.c"
                            INCLUDE_DIRS "include"
-                           PRIV_REQUIRES config)
+                           PRIV_REQUIRES config timekeeping)
 else()
     idf_component_register(SRCS "api_config.c" "api_http.c"
                            INCLUDE_DIRS "include"
-                           PRIV_REQUIRES board config esp_app_format esp_http_server esp_timer
-                                         faceview heap mdns net ota storage timekeeping)
+                           PRIV_REQUIRES board config display esp_app_format esp_http_server esp_timer
+                                         faceview heap mdns net ota storage timekeeping webui)
 endif()

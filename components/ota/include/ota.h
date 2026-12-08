@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Firmware update into the other app slot (P5.1): checks that the image belongs to this project
 // and variant before writing, verifies it after writing, then boots it once. With the bootloader
-// option APP_ROLLBACK the new firmware must confirm itself (ota_confirm_after()); if it resets
+// option APP_ROLLBACK the new firmware must confirm itself (ota_confirm_when()); if it resets
 // before that, the bootloader returns to the previous one.
 
 #pragma once
@@ -56,8 +56,12 @@ esp_err_t ota_finish(char *version, size_t version_size, char *msg, size_t msg_s
 /** Cancel a running update (e.g. connection lost). */
 void ota_abort(void);
 
-/** If this firmware still waits for confirmation, confirm it after `ms` without a reset. */
-void ota_confirm_after(uint32_t ms);
+/**
+ * If this firmware still waits for confirmation: confirm it once it has run `min_ms` and
+ * `healthy()` returns true (checked every few seconds). If that has not happened after
+ * `max_ms`, restart, so the bootloader returns to the previous firmware.
+ */
+void ota_confirm_when(bool (*healthy)(void), uint32_t min_ms, uint32_t max_ms);
 
 typedef struct {
     char running[17];        // partition label, e.g. "ota_0"

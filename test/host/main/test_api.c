@@ -114,6 +114,9 @@ static void test_patch_is_all_or_nothing(void)
     TEST_ASSERT_EQUAL_STRING("no.such: unknown setting", msg);
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG,
                       patch("{\"dev.name\":\"0123456789012345678901234567890123\"}", msg));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, patch("{\"time.tz\":\"Mars/Olympus\"}", msg));
+    TEST_ASSERT_EQUAL_STRING("time.tz: unknown time zone", msg);
+    TEST_ASSERT_EQUAL(ESP_OK, patch("{\"time.tz\":\"America/New_York\"}", msg));
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, patch("[1,2]", msg));
     TEST_ASSERT_EQUAL_STRING("expected a JSON object", msg);
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, patch("{\"disp.bright\":", msg));

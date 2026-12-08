@@ -222,6 +222,24 @@ esp_err_t faceview_remove(const char *name)
     return err;
 }
 
+esp_err_t faceview_with_files_closed(esp_err_t (*op)(void))
+{
+    ESP_RETURN_ON_FALSE(s.lock && op, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    lock();
+    char name[FACES_NAME_MAX + 1];
+    strlcpy(name, s.name, sizeof(name));
+    bool was_file = s.file != NULL;
+    if (was_file) {
+        open_fallback();
+    }
+    esp_err_t err = op();
+    if (was_file) {
+        faceview_load(name);
+    }
+    unlock();
+    return err;
+}
+
 void faceview_list(void (*cb)(const char *name, void *ctx), void *ctx)
 {
     cb(FACES_BUILTIN_NAME, ctx);

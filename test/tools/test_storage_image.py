@@ -35,6 +35,24 @@ class StorageImage(unittest.TestCase):
             with fs.open("/faces/x_135x240.etf", "rb") as f:
                 self.assertEqual(f.read(), face.read_bytes())
 
+    def test_default_content_fits_every_table(self):
+        extra = storage_image.render_presets(storage_image.DEFAULT_PRESETS)
+        self.assertEqual(len(extra), 2 * len(storage_image.DEFAULT_PRESETS))  # both panel sizes
+        smallest = min(storage_image.storage_partition(t)[1]
+                       for t in (ROOT / "partitions").glob("*.csv"))
+        image = storage_image.build_image([], smallest, extra)
+        fs = LittleFS(block_size=4096, block_count=smallest // 4096, mount=False)
+        fs.context.buffer[:] = image
+        fs.mount()
+        self.assertEqual(sorted(fs.listdir("/faces")), sorted(extra))
+        name = sorted(extra)[0]
+        with fs.open(f"/faces/{name}", "rb") as f:
+            self.assertEqual(f.read(), extra[name])
+
+    def test_unknown_preset(self):
+        with self.assertRaises(ValueError):
+            storage_image.render_presets(["no-such-face"])
+
     def test_too_large(self):
         with tempfile.TemporaryDirectory() as tmp:
             face = Path(tmp) / "x_135x240.etf"

@@ -2,9 +2,12 @@
 """Build a LittleFS image for the `storage` partition from .etf clock faces.
 
     python tools/storage_image.py partitions/8MB.csv out/storage.bin out/faces/*_135x240.etf
+    python tools/storage_image.py partitions/8MB.csv out/storage.bin --preset nixie-glow
 
-The image has exactly the size of the partition in the given partition table; the tool prints
-the flash offset. Files land in /faces. Files that do not fit are an error.
+`--preset` renders a facegen preset in every display size (repeatable); this is how the initial
+image of a release gets its faces. The image has exactly the size of the partition in the given
+partition table; the tool prints the flash offset. Files land in /faces. Files that do not fit
+are an error.
 """
 
 from __future__ import annotations
@@ -18,6 +21,8 @@ from pathlib import Path
 from littlefs import LittleFS, LittleFSError
 
 BLOCK_SIZE = 4096  # flash sector, fixed in joltwallet/littlefs
+DEFAULT_PRESETS = ["nixie-glow"]  # initial storage content of a release (P4.8)
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def storage_partition(table: Path) -> tuple[int, int]:
@@ -30,14 +35,30 @@ def storage_partition(table: Path) -> tuple[int, int]:
     raise ValueError(f"{table}: no storage partition")
 
 
-def build_image(files: list[Path], size: int) -> bytes:
-    """LittleFS image of `size` bytes with `files` in /faces."""
+def render_presets(names: list[str]) -> dict[str, bytes]:
+    """File name -> .etf content of facegen presets in every display size."""
+    sys.path.insert(0, str(ROOT / "tools" / "facegen"))
+    import facegen  # noqa: E402 (needs Pillow, only loaded when presets are asked for)
+
+    out: dict[str, bytes] = {}
+    for name in names:
+        if name not in facegen.PRESETS:
+            raise ValueError(f"unknown preset {name!r} (see facegen.py list)")
+        for w, h in facegen.SIZES:
+            out[f"{name}_{w}x{h}.etf"] = facegen.encode_face(name, (w, h))[0]
+    return out
+
+
+def build_image(files: list[Path], size: int, extra: dict[str, bytes] | None = None) -> bytes:
+    """LittleFS image of `size` bytes with `files` and `extra` (name -> content) in /faces."""
     fs = LittleFS(block_size=BLOCK_SIZE, block_count=size // BLOCK_SIZE, name_max=255,
                   disk_version=0x00020001)
     fs.mkdir("/faces")
-    for path in sorted(files, key=lambda p: p.name):
-        with fs.open(f"/faces/{path.name}", "wb") as out:
-            out.write(path.read_bytes())
+    content = {p.name: p.read_bytes() for p in files}
+    content.update(extra or {})
+    for name in sorted(content):
+        with fs.open(f"/faces/{name}", "wb") as out:
+            out.write(content[name])
     return bytes(fs.context.buffer)
 
 
@@ -46,19 +67,29 @@ def main(argv: list[str] | None = None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("table", type=Path, help="partition table CSV")
     ap.add_argument("out", type=Path, help="image file to write")
-    ap.add_argument("faces", nargs="+", help=".etf files (wildcards allowed)")
+    ap.add_argument("faces", nargs="*", help=".etf files (wildcards allowed)")
+    ap.add_argument("--preset", action="append", default=[],
+                    help="render a facegen preset in all sizes (repeatable)")
+    ap.add_argument("--default", action="store_true",
+                    help=f"the initial content of a release: {', '.join(DEFAULT_PRESETS)}")
     a = ap.parse_args(argv)
+    presets = a.preset + (DEFAULT_PRESETS if a.default else [])
+    if not a.faces and not presets:
+        ap.error("give .etf files, --preset or --default")
     offset, size = storage_partition(a.table)
     files = [Path(p) for pattern in a.faces for p in (glob.glob(pattern) or [pattern])]
+    extra = render_presets(presets)
     try:
-        image = build_image(files, size)
+        image = build_image(files, size, extra)
     except LittleFSError as e:
-        print(f"error: {e} ({sum(p.stat().st_size for p in files) // 1024} KB of faces, "
-              f"partition {size // 1024} KB)", file=sys.stderr)
+        total = sum(p.stat().st_size for p in files) + sum(len(d) for d in extra.values())
+        print(f"error: {e} ({total // 1024} KB of faces, partition {size // 1024} KB)",
+              file=sys.stderr)
         return 1
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_bytes(image)
-    print(f"{a.out}: {len(files)} faces, {len(image) // 1024} KB, flash offset 0x{offset:X}")
+    print(f"{a.out}: {len(files) + len(extra)} faces, {len(image) // 1024} KB, "
+          f"flash offset 0x{offset:X}")
     return 0
 
 
