@@ -70,6 +70,13 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   2026-12-04; removed from the clock). Wanted: own curved tube shapes, thicker tube with a bright
   core and a strong halo, electrodes at the tube ends, mounting clips, dark blockout where the
   tube passes behind itself. Until then only `neon-outline` is shipped as neon face.
+- [ ] **P1.8** 🔌 – Face sets for software dimming: on clocks without hardware dimming (IPSTube
+  Gen1 without Q1, other boards with `disp.hwdim` off) the generated faces look bad at low
+  levels (user test 2026-12-10): scaling the pixels in RGB565 turns glows, halos and soft edges
+  into coarse bands and dark fringes. Generate separate sets without such edge effects (hard
+  edges, flat or few colour steps, no halo / glow falloff) for these clocks, and decide how a
+  clock gets them (own names, shipped in the storage image of such boards, or chosen in the web
+  UI). Check on the panels at 10–30 % software dimming, not on a monitor. *Needs* P1.7.
 
 ## Phase 2 – Board abstraction & display 🔌
 
