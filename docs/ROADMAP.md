@@ -4,7 +4,7 @@ Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick bo
 finished and note anything surprising under *Progress log*. Architecture decisions live in
 [DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
 
-**Current focus:** Phase 6 – Home Assistant (implemented, waits for a test with a broker); P5.9 after a multi-day run
+**Current focus:** Phase 7 – remaining boards; P5.9 after a multi-day run
 **Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
 **Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
 source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
@@ -142,8 +142,10 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   output differs between zlib implementations), validated against `test/host/fixtures` in CI,
   preview, upload.
 - [x] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
-  present (fallback `minimal` is already embedded, D-021); ship `nixie-glow` in the initial
-  storage image (`tools/storage_image.py --default`; attaching it to releases is part of P5.5).
+  present (fallback `minimal` is already embedded, D-021); ship default faces in the initial
+  storage image (`tools/storage_image.py --default`; attaching it to releases is part of P5.5):
+  nixie-glow, in14, nixie-mesh, neon-outline, vfd, seg7-block-red, seg7-block-bw; 4 MB layouts
+  only nixie-glow, neon-outline, vfd and the two seg7-block faces.
 - [x] **P4.9** – Timezone: picker in the web UI (`/api/timezones`, grouped by region) and the
   browser's own zone with one click; IP geolocation dropped (D-024).
 
@@ -177,11 +179,11 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 ## Phase 6 – Home Assistant 🔌
 
-- [ ] **P6.1** – `components/mqtt_ha` with `esp-mqtt` (TLS optional), broker config via web UI.
-- [ ] **P6.2** – HA discovery (light, select, number, switch, sensor) – check v1 entity set
+- [x] **P6.1** – `components/mqtt_ha` with `esp-mqtt` (TLS optional), broker config via web UI.
+- [x] **P6.2** – HA discovery (light, select, number, switch, sensor) – check v1 entity set
   and keep `unique_id`s compatible where sensible.
-- [ ] **P6.3** – One JSON state topic per device, batched updates (v1 TODO).
-- [ ] **P6.4** – Commands mapped onto the same internal API as REST (no duplicate logic).
+- [x] **P6.3** – One JSON state topic per device, batched updates (v1 TODO).
+- [x] **P6.4** – Commands mapped onto the same internal API as REST (no duplicate logic).
 
 ## Phase 7 – Remaining boards (one task = profile + missing drivers + hardware test)
 
@@ -269,6 +271,19 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-10 – Phase 6 done (P6.1–P6.4), P4.8 default faces – Checked in Home Assistant by the
+  user: 8 entities on the device, lights, select and switches work, no `object_id` warning in
+  the log. The test clock has no Q1 transistor: display dimming from HA showed no effect until
+  `disp.hwdim` was switched off (software dimming; "off" draws black, the panel backlight
+  stays on) - such clocks need that setting; a hint in the web UI / menu would help (follow-up).
+  New: the discovery is sent again when the face list changes (upload / delete), otherwise HA
+  kept offering deleted faces. Default storage content chosen by the user: nixie-glow, in14,
+  nixie-mesh, neon-outline, vfd, seg7-block-red, seg7-block-bw in both panel sizes (~1.5 MB,
+  8 MB and 16 MB layouts); the 4 MB layouts (896 KB) get nixie-glow, neon-outline, vfd and the
+  two seg7-block faces (~730 KB) so own uploads still fit; `minimal` is embedded (D-021).
+  Earlier the IPSTube had been flashed with all 19 generated faces by mistake; reduced via the
+  API to the default set plus the face in use.
 
 - 2026-12-09 – P6.1–P6.4 broker test, D-029 – Second IPSTube H401 (with the 34-LED stripe; v2
   lights the first 6) moved from v1 to v2 over USB without a full erase: bootloader, partition

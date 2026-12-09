@@ -35,6 +35,7 @@ static struct {
     esp_mqtt_client_handle_t client;
     void (*faces)(void (*cb)(const char *name, void *ctx), void *ctx);
     bool (*is_night)(void);
+    uint32_t faces_hash; // face list of the last discovery (resent when faces change)
     mqtt_ha_memory_t mem;
     char id[32], base[32], disc[32], status_topic[MQTT_HA_TOPIC_MAX];
     portMUX_TYPE lock;
@@ -238,6 +239,35 @@ static void add_face(const char *name, void *ctx)
     }
 }
 
+typedef struct {
+    uint32_t h;
+    size_t n;
+} face_hash_t;
+
+/** FNV-1a over the first MAX_FACES names (as many as discovery sends) and their terminators. */
+static void hash_face(const char *name, void *ctx)
+{
+    face_hash_t *f = ctx;
+    if (f->n++ >= MAX_FACES) {
+        return;
+    }
+    for (const char *p = name;; p++) {
+        f->h = (f->h ^ (uint8_t)*p) * 16777619u;
+        if (!*p) {
+            break;
+        }
+    }
+}
+
+static uint32_t faces_hash(void)
+{
+    face_hash_t f = {.h = 2166136261u};
+    if (s.faces) {
+        s.faces(hash_face, &f);
+    }
+    return f.h;
+}
+
 static void publish_discovery(void)
 {
     if (!s.disc[0]) {
@@ -247,6 +277,11 @@ static void publish_discovery(void)
     if (s.faces) {
         s.faces(add_face, &faces);
     }
+    face_hash_t fh = {.h = 2166136261u};
+    for (size_t i = 0; i < faces.n; i++) {
+        hash_face(faces.names[i], &fh);
+    }
+    s.faces_hash = fh.h;
     char dev_name[64] = "", name[96];
     cfg_get_str("dev.name", dev_name, sizeof(dev_name));
     const board_profile_t *board = board_get_active();
@@ -331,7 +366,9 @@ static void task(void *arg)
             const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
             clear_v1_topics(&dev); // a clock moved from v1 keeps no dead v1 entities (D-029)
         }
-        if (bits & (BIT_CONNECTED | BIT_HA_ONLINE)) {
+        // after an upload or delete the face lists (select options, display effects) change
+        if ((bits & (BIT_CONNECTED | BIT_HA_ONLINE)) ||
+            (s.disc[0] && faces_hash() != s.faces_hash)) {
             publish_discovery();
         }
         publish_state(); // on every wake-up and every STATE_EVERY_MS

@@ -32,6 +32,10 @@ board's own name as in v1 while `dev.name` is empty (see API.md, D-029).
 | `<disc>/<component>/<id>/<entity>/config` | clock → | discovery (retained) |
 | `<disc>/status` | → clock | Home Assistant's `online`: the clock sends discovery and state again |
 
+Discovery is sent on every connection, when Home Assistant reports `online`, and when the list
+of clock faces changes (upload or delete; checked with every state message, so within 60 s),
+so the face options stay current.
+
 The state is sent after every change (changes within 0.3 s are combined into one message, so a
 scene that sets several values gives one update) and every 60 s:
 
