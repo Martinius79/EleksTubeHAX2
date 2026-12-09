@@ -45,6 +45,7 @@ source.
 | espressif/led_strip 3.1.1 (component registry) | Apache-2.0 | https://components.espressif.com/components/espressif/led_strip |
 | joltwallet/littlefs 1.23.3 (component registry) | MIT | https://github.com/joltwallet/esp_littlefs |
 | espressif/cjson 1.7.19 (component registry, wraps cJSON by Dave Gamble) | MIT | https://components.espressif.com/components/espressif/cjson |
+| espressif/mqtt 1.1 (component registry, esp-mqtt) | Apache-2.0 | https://components.espressif.com/components/espressif/mqtt |
 | espressif/mdns 1.15.1 (component registry) | Apache-2.0 | https://components.espressif.com/components/espressif/mdns |
 | Preact 11 (web UI, bundled into the firmware) | MIT | https://github.com/preactjs/preact |
 | pako 2 (deflate part, web UI face encoder, bundled into the firmware) | MIT and Zlib | https://github.com/nodeca/pako |

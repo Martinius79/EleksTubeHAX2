@@ -4,7 +4,7 @@ Living work plan for the ESP-IDF rewrite. Work through it top to bottom; tick bo
 finished and note anything surprising under *Progress log*. Architecture decisions live in
 [DECISIONS.md](DECISIONS.md) – change a decision there first, then update this plan.
 
-**Current focus:** Phase 5 – OTA, web flasher, robustness
+**Current focus:** Phase 7 – remaining boards; P5.9 after a multi-day run
 **Reference hardware:** IPSTube H401/H402 Gen1 (ESP32, 8 MB, no LED stripe, with Q1 transistor)
 **Predecessor:** [EleksTubeHAX v1](https://github.com/aly-fly/EleksTubeHAX) – hardware knowledge
 source (`include/GLOBAL_DEFINES.h`, `src/ChipSelect.cpp`, `src/Clock.cpp`, `docs/Hardware *`)
@@ -70,6 +70,13 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   2026-12-04; removed from the clock). Wanted: own curved tube shapes, thicker tube with a bright
   core and a strong halo, electrodes at the tube ends, mounting clips, dark blockout where the
   tube passes behind itself. Until then only `neon-outline` is shipped as neon face.
+- [ ] **P1.8** 🔌 – Face sets for software dimming: on clocks without hardware dimming (IPSTube
+  Gen1 without Q1, other boards with `disp.hwdim` off) the generated faces look bad at low
+  levels (user test 2026-12-10): scaling the pixels in RGB565 turns glows, halos and soft edges
+  into coarse bands and dark fringes. Generate separate sets without such edge effects (hard
+  edges, flat or few colour steps, no halo / glow falloff) for these clocks, and decide how a
+  clock gets them (own names, shipped in the storage image of such boards, or chosen in the web
+  UI). Check on the panels at 10–30 % software dimming, not on a monitor. *Needs* P1.7.
 
 ## Phase 2 – Board abstraction & display 🔌
 
@@ -142,8 +149,10 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   output differs between zlib implementations), validated against `test/host/fixtures` in CI,
   preview, upload.
 - [x] **P4.8** – Face storage management on LittleFS: quota, delete, at least one face always
-  present (fallback `minimal` is already embedded, D-021); ship `nixie-glow` in the initial
-  storage image (`tools/storage_image.py --default`; attaching it to releases is part of P5.5).
+  present (fallback `minimal` is already embedded, D-021); ship default faces in the initial
+  storage image (`tools/storage_image.py --default`; attaching it to releases is part of P5.5):
+  nixie-glow, in14, nixie-mesh, neon-outline, vfd, seg7-block-red, seg7-block-bw; 4 MB layouts
+  only nixie-glow, neon-outline, vfd and the two seg7-block faces.
 - [x] **P4.9** – Timezone: picker in the web UI (`/api/timezones`, grouped by region) and the
   browser's own zone with one click; IP geolocation dropped (D-024).
 
@@ -177,11 +186,11 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 ## Phase 6 – Home Assistant 🔌
 
-- [ ] **P6.1** – `components/mqtt_ha` with `esp-mqtt` (TLS optional), broker config via web UI.
-- [ ] **P6.2** – HA discovery (light, select, number, switch, sensor) – check v1 entity set
+- [x] **P6.1** – `components/mqtt_ha` with `esp-mqtt` (TLS optional), broker config via web UI.
+- [x] **P6.2** – HA discovery (light, select, number, switch, sensor) – check v1 entity set
   and keep `unique_id`s compatible where sensible.
-- [ ] **P6.3** – One JSON state topic per device, batched updates (v1 TODO).
-- [ ] **P6.4** – Commands mapped onto the same internal API as REST (no duplicate logic).
+- [x] **P6.3** – One JSON state topic per device, batched updates (v1 TODO).
+- [x] **P6.4** – Commands mapped onto the same internal API as REST (no duplicate logic).
 
 ## Phase 7 – Remaining boards (one task = profile + missing drivers + hardware test)
 
@@ -270,6 +279,61 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-10 – Phase 6 done (P6.1–P6.4), P4.8 default faces – Checked in Home Assistant by the
+  user: 8 entities on the device, lights, select and switches work, no `object_id` warning in
+  the log. The test clock has no Q1 transistor: display dimming from HA showed no effect until
+  `disp.hwdim` was switched off (software dimming; "off" draws black, the panel backlight
+  stays on) - such clocks need that setting; a hint in the web UI / menu would help (follow-up).
+  New: the discovery is sent again when the face list changes (upload / delete), otherwise HA
+  kept offering deleted faces. Default storage content chosen by the user: nixie-glow, in14,
+  nixie-mesh, neon-outline, vfd, seg7-block-red, seg7-block-bw in both panel sizes (~1.5 MB,
+  8 MB and 16 MB layouts); the 4 MB layouts (896 KB) get nixie-glow, neon-outline, vfd and the
+  two seg7-block faces (~730 KB) so own uploads still fit; `minimal` is embedded (D-021).
+  Earlier the IPSTube had been flashed with all 19 generated faces by mistake; reduced via the
+  API to the default set plus the face in use.
+
+- 2026-12-09 – P6.1–P6.4 broker test, D-029 – Second IPSTube H401 (with the 34-LED stripe; v2
+  lights the first 6) moved from v1 to v2 over USB without a full erase: bootloader, partition
+  table, otadata, app and a storage image with 19 faces written, NVS and coredump regions erased
+  first so no v1 data is read as v2 settings. Setup network joined with a phone and the home
+  WiFi entered through the captive portal (the open point of P4.2). MQTT against the home
+  broker (Mosquitto, plain 1883): connects within a second, 8 discovery messages and the
+  retained state arrive; every command works through the real patch path (face, display
+  on/off restoring the brightness, backlight colour / brightness / effect / off, the three
+  switches); `banana` and brightness 999 handled (refused / clamped). Found and fixed: every
+  command gave **two identical state messages** 0.3 s apart (the command woke the task at once
+  and the settings listener's batch timer fired again) - commands now use the same delay; an
+  **unknown face was accepted** (`clock.face` stored "does-not-exist", HA would show an option
+  that does not exist) - `api_config_patch()` now refuses unknown faces for REST and MQTT
+  (`api_set_face_check`). User decisions: topic base `elekstubehax2`, clock names as in v1
+  (host `ipstube-cd1f64`, HA device "IPSTube Tube Clock (CD1F64)", manufacturer IPSTube) - D-029;
+  verified on the clock after an OTA update. Still to check in Home Assistant itself: entities
+  shown and usable, and whether HA warns about `object_id` (deprecated in favour of
+  `default_entity_id`). Follow-up: LED count of the stripe as a runtime option.
+  Home Assistant check by the user: device "IPSTube Tube Clock (CD1F64)" appeared, but with 15
+  entities - the 7 of v1 hung on the same device id; their retained discovery topics were
+  cleared by hand, and v2 now clears the v1 topics of its own id when it connects (D-029).
+  Dimming and on/off of display and LEDs from HA showed no effect: night mode was on and it was
+  night, so the clock used `night.bright` / `night.led` while MQTT changed the day levels. The
+  lights now show and set the levels of the current period, like the on-device menu, and the
+  state is resent when the period changes (verified at night: state 51 / 26, a dim command sets
+  `night.bright`). 127 host tests.
+
+- 2026-12-05 – fix (backlight, P3) – Some WS2812 backlight LEDs flickered every few seconds
+  (reported by the user, always at least four, i.e. the later LEDs). The frame (6 × 24 RMT
+  symbols) did not fit the 64-symbol RMT block, so the refill interrupt came late now and then
+  under WiFi load and corrupted the rest of the transmission, 40 times a second. Now the RMT
+  channel gets memory for the whole frame (192 symbols on the ESP32, fallback to the default
+  where a chip has too little) and the frame is only sent when it changes.
+- 2026-12-04 – P6.1–P6.4 implemented, not ticked yet – `components/mqtt_ha` (D-028,
+  `docs/MQTT.md`): `espressif/mqtt` client, settings `mqtt.*` (off by default, web UI group,
+  console `mqtt`), discovery for 2 lights (template schema), face select, 3 switches, 2
+  diagnostic sensors; one retained state topic with batched updates; commands -> settings patch ->
+  `api_config_patch()`. Host tests cover discovery, state and every command through the real
+  patch path. On the IPSTube only the client lifecycle is verified (on -> unreachable broker
+  reported, off -> client gone, heap back to ~150 KB); there is no broker in this network yet.
+  Ticks follow after a test with Home Assistant. App +33 KB; `esp32c3-4MB` now has only 10 %
+  (148 KB) of its slot left – the 4 MB layout needs a look before Phase 7 (P7.9).
 - 2026-12-04 – P5.4 done (first deployment with the first release) – Web installer in
   `flasher/` (plain HTML/JS, ESP Web Tools 10.5.2 vendored from npm, no CDN): choose the clock
   (`flasher/clocks.json`, unsupported models listed but disabled), install the factory image plus

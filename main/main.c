@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // EleksTubeHAX2 - firmware entry point.
 
+#include <string.h>
+
 #include "api.h"
 #include "backlight.h"
 #include "board.h"
@@ -17,6 +19,7 @@
 #include "faceview.h"
 #include "hwclock.h"
 #include "input.h"
+#include "mqtt_ha.h"
 #include "net.h"
 #include "nvs_flash.h"
 #include "ota.h"
@@ -81,6 +84,25 @@ static void on_input(const input_event_t *ev, void *arg)
 }
 
 /** Verify and fully decode the embedded fallback faces; logs timing as a first benchmark. */
+typedef struct {
+    const char *name;
+    bool found;
+} face_lookup_t;
+
+static void match_face(const char *name, void *ctx)
+{
+    face_lookup_t *l = ctx;
+    l->found = l->found || strcmp(name, l->name) == 0;
+}
+
+/** True if `name` is a face of the faceview list (REST and MQTT refuse other clock.face values). */
+static bool face_known(const char *name)
+{
+    face_lookup_t l = {.name = name};
+    faceview_list(match_face, &l);
+    return l.found;
+}
+
 static void check_builtin_faces(void)
 {
     for (size_t i = 0; i < faces_fallback_count(); i++) {
@@ -154,6 +176,7 @@ void app_main(void)
             err = faceview_init(display_width(), display_height(), STORAGE_FACES);
         }
         if (err == ESP_OK) {
+            api_set_face_check(face_known);
             err = ui_start();
         }
         if (err != ESP_OK) {
@@ -172,6 +195,12 @@ void app_main(void)
             ESP_LOGW(TAG, "REST API: %s", esp_err_to_name(api_err));
         }
         healthy = healthy && api_err == ESP_OK;
+    }
+    if (!safe && net_err == ESP_OK) {
+        esp_err_t mq_err = mqtt_ha_start(faceview_list, ui_is_night); // Home Assistant (Phase 6)
+        if (mq_err != ESP_OK) {
+            ESP_LOGW(TAG, "MQTT: %s", esp_err_to_name(mq_err));
+        }
     }
     update_init(!safe); // daily release check if upd.mode asks for it (P5.2)
     // a new firmware is kept once display, clock, REST API and WiFi run (P5.1); otherwise it

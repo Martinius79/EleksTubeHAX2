@@ -109,6 +109,10 @@ typedef struct {
 typedef struct {
     const char *id;   // stable identifier stored in NVS, e.g. "ipstube_gen1"
     const char *name; // human readable
+    // Names as in EleksTubeHAX v1 (DEVICE_NAME, DEVICE_MANUFACTURER, DEVICE_MODEL): `device` is
+    // the default device name (host name = lower(device)-<mac3>), `vendor` and `model` name the
+    // clock in Home Assistant.
+    const char *device, *vendor, *model;
     board_chip_t chip;
     board_panel_t panel;
     board_spi_t spi;

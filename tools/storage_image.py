@@ -22,7 +22,14 @@ from pathlib import Path
 from littlefs import LittleFS, LittleFSError
 
 BLOCK_SIZE = 4096  # flash sector, fixed in joltwallet/littlefs
-DEFAULT_PRESETS = ["nixie-glow"]  # initial storage content of a release (P4.8)
+# Initial storage content of a release (P4.8), chosen by the user; `minimal` is embedded in the
+# app (D-021). Every preset goes in in both panel sizes, because one image variant serves clocks
+# with either size. The full set needs ~1.5 MB, so 4 MB layouts (896 KB) get a smaller set that
+# leaves room for own uploads.
+DEFAULT_PRESETS = ["nixie-glow", "in14", "nixie-mesh", "neon-outline", "vfd", "seg7-block-red",
+                   "seg7-block-bw"]
+DEFAULT_PRESETS_SMALL = ["nixie-glow", "neon-outline", "vfd", "seg7-block-red", "seg7-block-bw"]
+SMALL_PARTITION = 1024 * 1024  # storage partitions below this get DEFAULT_PRESETS_SMALL
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -34,6 +41,11 @@ def storage_partition(table: Path) -> tuple[int, int]:
             if cells and cells[0] == "storage":
                 return int(cells[3], 0), int(cells[4], 0)
     raise ValueError(f"{table}: no storage partition")
+
+
+def default_presets(partition_size: int) -> list[str]:
+    """Default faces for a storage partition of `partition_size` bytes."""
+    return DEFAULT_PRESETS if partition_size >= SMALL_PARTITION else DEFAULT_PRESETS_SMALL
 
 
 def render_presets(names: list[str]) -> dict[str, bytes]:
@@ -83,12 +95,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--trim", action="store_true",
                     help="leave out erased blocks at the end (faster to flash)")
     ap.add_argument("--default", action="store_true",
-                    help=f"the initial content of a release: {', '.join(DEFAULT_PRESETS)}")
+                    help=f"the initial content of a release: {', '.join(DEFAULT_PRESETS)} "
+                         f"(storage below 1 MB: {', '.join(DEFAULT_PRESETS_SMALL)})")
     a = ap.parse_args(argv)
-    presets = a.preset + (DEFAULT_PRESETS if a.default else [])
-    if not a.faces and not presets:
+    if not a.faces and not a.preset and not a.default:
         ap.error("give .etf files, --preset or --default")
     offset, size = storage_partition(a.table)
+    presets = a.preset + [p for p in (default_presets(size) if a.default else [])
+                          if p not in a.preset]
     files = [Path(p) for pattern in a.faces for p in (glob.glob(pattern) or [pattern])]
     extra = render_presets(presets)
     try:

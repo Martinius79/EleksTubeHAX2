@@ -59,6 +59,10 @@ static void test_ipstube_gen1_matches_v1(void)
     TEST_ASSERT_EQUAL(BOARD_INPUT_ONE_BUTTON, p.input.type);
     TEST_ASSERT_EQUAL(0, p.input.mode);
     TEST_ASSERT_EQUAL(BOARD_RTC_DS1302, p.rtc.type);
+    // v1 DEVICE_NAME / DEVICE_MANUFACTURER / DEVICE_MODEL (host name, Home Assistant)
+    TEST_ASSERT_EQUAL_STRING("IPSTube", p.device);
+    TEST_ASSERT_EQUAL_STRING("IPSTube", p.vendor);
+    TEST_ASSERT_EQUAL_STRING("IPSTube Tube Clock", p.model);
 }
 
 static void test_validation_catches_profile_errors(void)
@@ -66,6 +70,10 @@ static void test_validation_catches_profile_errors(void)
     board_profile_t p = gen1_copy();
     p.cs.pins[3] = 15; // same as cs0
     expect_invalid(&p, "used twice");
+
+    p = gen1_copy();
+    p.device = "";
+    expect_invalid(&p, "device/vendor/model");
 
     p = gen1_copy();
     p.spi.dc = 7; // SPI flash pin on ESP32

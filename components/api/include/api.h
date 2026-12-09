@@ -32,6 +32,12 @@ char *api_config_json(bool schema);
 esp_err_t api_config_patch(const char *json, size_t len, char *msg, size_t msg_size);
 
 /**
+ * Let api_config_patch() refuse clock.face values for which `known` returns false (unknown
+ * clock faces). NULL (the default) accepts every name.
+ */
+void api_set_face_check(bool (*known)(const char *name));
+
+/**
  * True if `password` is empty or the Authorization header carries it (Basic, any user name).
  * The comparison takes the same time for every wrong password of a given length.
  */

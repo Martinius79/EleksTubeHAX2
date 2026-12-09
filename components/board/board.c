@@ -16,6 +16,7 @@ static const board_profile_t s_profiles[] = {
         // Values from EleksTubeHAX v1 (include/GLOBAL_DEFINES.h, src/ChipSelect.cpp).
         .id = "ipstube_gen1",
         .name = "IPSTube H401/H402 (Gen1, ESP32)",
+        .device = "IPSTube", .vendor = "IPSTube", .model = "IPSTube Tube Clock",
         .chip = BOARD_CHIP_ESP32,
         // Verified on hardware: BGR order, visible area at (52, 40) in the controller RAM.
         // (v1's TFT_eSPI sets CGRAM_OFFSET, and with it BGR, for every 135x240 panel - the
@@ -192,6 +193,9 @@ esp_err_t board_validate(const board_profile_t *p, char *msg, size_t msg_size)
 {
     if (!p || !p->id || !*p->id || strlen(p->id) >= BOARD_ID_MAX_LEN || !p->name) {
         FAIL("missing or too long id/name");
+    }
+    if (!p->device || !*p->device || !p->vendor || !p->model) {
+        FAIL("missing device/vendor/model name");
     }
     if (p->panel.width == 0 || p->panel.height == 0 || p->panel.spi_mode > 3) {
         FAIL("bad panel geometry or SPI mode");

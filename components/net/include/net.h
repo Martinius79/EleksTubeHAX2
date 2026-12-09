@@ -40,7 +40,7 @@ typedef struct {
     net_state_t state;
     char ssid[33];
     char ip[16];      // "" while not connected
-    char host[32];    // host name, e.g. "elekstube-a1b2c3"
+    char host[32];    // host name, e.g. "ipstube-a1b2c3"
     int8_t rssi;      // dBm, 0 while not connected
     uint32_t retries; // failed attempts since the last connection
     uint8_t reason;   // last disconnect reason (wifi_err_reason_t), 0 = none
