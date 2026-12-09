@@ -288,6 +288,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   verified on the clock after an OTA update. Still to check in Home Assistant itself: entities
   shown and usable, and whether HA warns about `object_id` (deprecated in favour of
   `default_entity_id`). Follow-up: LED count of the stripe as a runtime option.
+  Home Assistant check by the user: device "IPSTube Tube Clock (CD1F64)" appeared, but with 15
+  entities - the 7 of v1 hung on the same device id; their retained discovery topics were
+  cleared by hand, and v2 now clears the v1 topics of its own id when it connects (D-029).
+  Dimming and on/off of display and LEDs from HA showed no effect: night mode was on and it was
+  night, so the clock used `night.bright` / `night.led` while MQTT changed the day levels. The
+  lights now show and set the levels of the current period, like the on-device menu, and the
+  state is resent when the period changes (verified at night: state 51 / 26, a dim command sets
+  `night.bright`). 127 host tests.
 
 - 2026-12-05 – fix (backlight, P3) – Some WS2812 backlight LEDs flickered every few seconds
   (reported by the user, always at least four, i.e. the later LEDs). The frame (6 × 24 RMT

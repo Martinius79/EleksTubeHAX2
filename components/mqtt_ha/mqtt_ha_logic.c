@@ -195,13 +195,56 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
     return *payload ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
+/** Brightness settings of the current period, as the on-device menu uses them. */
+static const char *bright_key(bool display, bool night)
+{
+    if (night) {
+        return display ? "night.bright" : "night.led";
+    }
+    return display ? "disp.bright" : "led.bright";
+}
+
+// Entities of EleksTubeHAX v1 (src/MQTT_client_ips.cpp): component and topic name
+static const char *const V1_ENTITIES[][2] = {
+    {"light", "main"},
+    {"light", "back"},
+    {"switch", "use_twelve_hours"},
+    {"switch", "blank_zero_hours"},
+    {"number", "pulse_bpm"},
+    {"number", "breath_bpm"},
+    {"number", "rainbow_duration"},
+};
+#define V1_ENTITY_COUNT (sizeof(V1_ENTITIES) / sizeof(V1_ENTITIES[0]))
+
+size_t mqtt_ha_v1_topic_count(void)
+{
+    return V1_ENTITY_COUNT + 1; // + the v1 status topic
+}
+
+bool mqtt_ha_v1_topic(const mqtt_ha_device_t *dev, size_t index, char *topic, size_t size)
+{
+    int n;
+    if (index < V1_ENTITY_COUNT) {
+        if (!dev->disc[0]) {
+            return false; // no discovery: nothing of v1's to remove there either
+        }
+        n = snprintf(topic, size, "%s/%s/%s/%s/config", dev->disc, V1_ENTITIES[index][0], dev->id,
+                     V1_ENTITIES[index][1]);
+    } else if (index == V1_ENTITY_COUNT) {
+        n = snprintf(topic, size, "elekstubehax/%s/status", dev->id);
+    } else {
+        return false;
+    }
+    return n > 0 && (size_t)n < size;
+}
+
 char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
 {
     char face[CFG_STR_MAX] = "";
     cfg_get_str("clock.face", face, sizeof(face));
     cJSON *o = cJSON_CreateObject();
     cJSON *d = cJSON_AddObjectToObject(o, "display");
-    int32_t bright = get_int("disp.bright");
+    int32_t bright = get_int(bright_key(true, live->night));
     cJSON_AddBoolToObject(d, "on", bright > 0);
     cJSON_AddNumberToObject(d, "brightness", bright);
     cJSON_AddStringToObject(d, "effect", face);
@@ -209,7 +252,7 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
     int32_t mode = get_int("led.mode");
     uint32_t color = (uint32_t)get_int("led.color");
     cJSON_AddBoolToObject(b, "on", mode > 0);
-    cJSON_AddNumberToObject(b, "brightness", get_int("led.bright"));
+    cJSON_AddNumberToObject(b, "brightness", get_int(bright_key(false, live->night)));
     cJSON_AddStringToObject(
         b, "effect", mode >= 1 && mode <= (int32_t)LED_EFFECT_COUNT ? LED_EFFECTS[mode - 1] : "");
     cJSON_AddNumberToObject(b, "r", (color >> 16) & 0xFF);
@@ -263,9 +306,10 @@ static int clamp_byte(double v)
 }
 
 /** {"state":"on"|"off","brightness":n,"effect":"x","r":..,"g":..,"b":..} of a template light. */
-static esp_err_t light_command(bool display, const char *payload, size_t len, mqtt_ha_memory_t *mem,
-                               cJSON *patch)
+static esp_err_t light_command(bool display, const char *payload, size_t len, bool night,
+                               mqtt_ha_memory_t *mem, cJSON *patch)
 {
+    const char *key = bright_key(display, night);
     cJSON *cmd = cJSON_ParseWithLength(payload, len);
     const char *state = cJSON_GetStringValue(cJSON_GetObjectItem(cmd, "state"));
     if (!state || (strcmp(state, "on") != 0 && strcmp(state, "off") != 0)) {
@@ -277,17 +321,17 @@ static esp_err_t light_command(bool display, const char *payload, size_t len, mq
     const char *effect = cJSON_GetStringValue(cJSON_GetObjectItem(cmd, "effect"));
     esp_err_t err = ESP_OK;
     if (display) {
-        int32_t now = get_int("disp.bright");
+        int32_t now = get_int(key);
         if (!on) {
             if (now > 0) {
                 mem->display_bright = now;
             }
-            cJSON_AddNumberToObject(patch, "disp.bright", 0);
+            cJSON_AddNumberToObject(patch, key, 0);
         } else if (cJSON_IsNumber(bright)) {
             int b = clamp_byte(bright->valuedouble);
-            cJSON_AddNumberToObject(patch, "disp.bright", b ? b : 1);
+            cJSON_AddNumberToObject(patch, key, b ? b : 1);
         } else if (now == 0) {
-            cJSON_AddNumberToObject(patch, "disp.bright",
+            cJSON_AddNumberToObject(patch, key,
                                     mem->display_bright > 0 ? mem->display_bright : 255);
         }
         if (on && effect) {
@@ -317,7 +361,7 @@ static esp_err_t light_command(bool display, const char *payload, size_t len, mq
                 cJSON_AddNumberToObject(patch, "led.mode", want);
             }
             if (cJSON_IsNumber(bright)) {
-                cJSON_AddNumberToObject(patch, "led.bright", clamp_byte(bright->valuedouble));
+                cJSON_AddNumberToObject(patch, key, clamp_byte(bright->valuedouble));
             }
             cJSON *r = cJSON_GetObjectItem(cmd, "r"), *g = cJSON_GetObjectItem(cmd, "g"),
                   *b = cJSON_GetObjectItem(cmd, "b");
@@ -333,7 +377,7 @@ static esp_err_t light_command(bool display, const char *payload, size_t len, mq
     return err;
 }
 
-esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len,
+esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len, bool night,
                           mqtt_ha_memory_t *mem, char **patch)
 {
     *patch = NULL;
@@ -341,7 +385,7 @@ esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len,
     esp_err_t err = ESP_OK;
     bool on = false;
     if (strcmp(entity, "display") == 0 || strcmp(entity, "backlight") == 0) {
-        err = light_command(entity[0] == 'd', payload, len, mem, p);
+        err = light_command(entity[0] == 'd', payload, len, night, mem, p);
     } else if (strcmp(entity, "face") == 0) {
         char name[CFG_STR_MAX];
         if (len == 0 || len >= sizeof(name)) {

@@ -46,14 +46,23 @@ scene that sets several values gives one update) and every 60 s:
 
 | Entity | Type | Command payload | Setting |
 |--------|------|-----------------|---------|
-| `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.bright` (off = 0; on restores the previous value), `clock.face` |
-| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath), `led.bright`, `led.color` |
+| `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.bright` / `night.bright` (off = 0; on restores the previous value), `clock.face` |
+| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath), `led.bright` / `night.led`, `led.color` |
 | `face` | select | face name | `clock.face` |
 | `twelve_hour` | switch | `ON` / `OFF` | `clock.24h` (inverted) |
 | `leading_zero` | switch | `ON` / `OFF` | `clock.lead0` |
 | `night_mode` | switch | `ON` / `OFF` | `night.on` |
 | `wifi_signal` | sensor (diagnostic, dBm) | – | – |
 | `uptime` | sensor (diagnostic, s) | – | – |
+
+Brightness works like the on-device menu: by day the lights show and set the day levels
+(`disp.bright`, `led.bright`), while the night levels apply (night mode on and inside its window)
+the night levels (`night.bright`, `night.led`). The state is sent again when the period changes.
+
+When it connects, the clock publishes empty retained messages to the discovery topics a v1
+clock with the **same id** left (`main`, `back`, `use_twelve_hours`, `blank_zero_hours`,
+`pulse_bpm`, `breath_bpm`, `rainbow_duration`) and to `elekstubehax/<id>/status`, so Home
+Assistant drops the dead v1 entities of this device. Other clocks' topics are never touched.
 
 Commands become a settings patch and go through the same checks as `PATCH /api/config` (an
 unknown clock face is refused there); an invalid value is logged and the state is sent again, so
@@ -62,5 +71,5 @@ Home Assistant shows the real value. A command gives one state message (the same
 Device in Home Assistant (D-029): identifier `<id>` as in v1, name `dev.name` or, as in v1,
 `<board model> (<MAC3>)` (e.g. `IPSTube Tube Clock (A1B2C3)`), manufacturer the board vendor,
 model the board profile name. Unique ids are `<id>_<entity>`; the entities differ from v1's,
-so a clock moved from v1 keeps its device in Home Assistant but gets new entities (remove the
-old ones there).
+so a clock moved from v1 keeps its device in Home Assistant and gets new entities; the old
+ones are removed as described above.

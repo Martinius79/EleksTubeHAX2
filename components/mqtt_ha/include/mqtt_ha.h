@@ -39,11 +39,12 @@ typedef struct {
 typedef struct {
     int rssi;       // dBm, 0 if not connected
     int64_t uptime; // seconds
+    bool night;     // night levels apply now (the lights show and set night.bright / night.led)
 } mqtt_ha_live_t;
 
 /** What "on" restores after "off" (kept in RAM). */
 typedef struct {
-    int32_t display_bright; // disp.bright before the display was switched off
+    int32_t display_bright; // brightness before the display was switched off
     int32_t led_mode;       // led.mode before the backlight was switched off
 } mqtt_ha_memory_t;
 
@@ -68,6 +69,15 @@ size_t mqtt_ha_entity_count(void);
 esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *topic,
                             size_t topic_size, char **payload);
 
+/**
+ * Retained topics a v1 clock with the same id (host name) left on the broker (its discovery
+ * messages and status, v1 base "elekstubehax"): the clock publishes an empty retained message
+ * to each when it connects, so Home Assistant drops the old v1 entities of this device. Topic
+ * `index` (0 .. mqtt_ha_v1_topic_count() - 1); false if it does not fit or `index` is too big.
+ */
+size_t mqtt_ha_v1_topic_count(void);
+bool mqtt_ha_v1_topic(const mqtt_ha_device_t *dev, size_t index, char *topic, size_t size);
+
 /** The state JSON from the current settings and `live` (malloc'd, free() it; NULL: no memory). */
 char *mqtt_ha_state_json(const mqtt_ha_live_t *live);
 
@@ -81,18 +91,25 @@ bool mqtt_ha_command_entity(const char *base, const char *id, const char *topic,
 /**
  * Turn a command for `entity` into a settings patch (malloc'd JSON object for api_config_patch,
  * free() it), using the current settings and `mem` (updated when something is switched off).
+ * Brightness goes to the level of the current period as in the on-device menu: disp.bright /
+ * led.bright by day, night.bright / night.led while `night`.
  * ESP_ERR_NOT_FOUND: unknown entity; ESP_ERR_INVALID_ARG: payload not understood.
  */
-esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len,
+esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len, bool night,
                           mqtt_ha_memory_t *mem, char **patch);
 
 // --- chips -----------------------------------------------------------------------------------
 
 /**
  * Start the MQTT client if mqtt.on (and again whenever an mqtt.* setting changes). `faces` is
- * called to list the clock faces for discovery. Needs the network and cfg.
+ * called to list the clock faces for discovery, `is_night` (may be NULL: always day) tells
+ * whether night levels apply now. Needs the network and cfg.
  */
-esp_err_t mqtt_ha_start(void (*faces)(void (*cb)(const char *name, void *ctx), void *ctx));
+esp_err_t mqtt_ha_start(void (*faces)(void (*cb)(const char *name, void *ctx), void *ctx),
+                        bool (*is_night)(void));
+
+/** Send the state soon (e.g. after a change between day and night levels). */
+void mqtt_ha_publish_soon(void);
 
 typedef struct {
     const char *state; // "off", "connecting", "connected", "error"

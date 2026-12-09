@@ -37,6 +37,7 @@
 #include "freertos/task.h"
 #include "hwclock.h"
 #include "menu.h"
+#include "mqtt_ha.h"
 #include "net.h"
 #include "text.h"
 #include "timekeeping.h"
@@ -178,6 +179,7 @@ static void update_levels(const struct tm *t)
     if (clock_night_update(&s.night, &nc, clock_minute_of_day(t), &lv)) {
         ESP_LOGI(TAG, "%s: display %u, backlight %u", s.night.night ? "night" : "day", lv.display,
                  lv.backlight);
+        mqtt_ha_publish_soon(); // Home Assistant shows the levels of the new period
     }
     backlight_set_level(lv.backlight);
     bool redraw;
@@ -194,6 +196,11 @@ static void update_levels_now(void)
     struct tm t;
     local_now(&t);
     update_levels(&t);
+}
+
+bool ui_is_night(void)
+{
+    return s.night.night;
 }
 
 /** Load the face of the settings if it changed. */

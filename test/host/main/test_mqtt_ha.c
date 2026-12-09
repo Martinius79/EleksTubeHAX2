@@ -122,6 +122,37 @@ static void test_device_name(void)
     TEST_ASSERT_EQUAL_STRING("IPSTube Tube Clock", name);
 }
 
+static void test_v1_topics(void)
+{
+    char topic[MQTT_HA_TOPIC_MAX];
+    size_t n = mqtt_ha_v1_topic_count();
+    TEST_ASSERT_EQUAL(8, n); // seven v1 entities + the v1 status topic
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 0, topic, sizeof(topic)));
+    TEST_ASSERT_EQUAL_STRING("homeassistant/light/ipstube-a1b2c3/main/config", topic);
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 6, topic, sizeof(topic)));
+    TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/rainbow_duration/config", topic);
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 7, topic, sizeof(topic)));
+    TEST_ASSERT_EQUAL_STRING("elekstubehax/ipstube-a1b2c3/status", topic);
+    TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&DEV, 8, topic, sizeof(topic)));
+    // never a topic of v2 itself or of another clock
+    for (size_t i = 0; i < n; i++) {
+        TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, i, topic, sizeof(topic)));
+        TEST_ASSERT_NOT_NULL(strstr(topic, "/ipstube-a1b2c3/"));
+        for (size_t j = 0; j < mqtt_ha_entity_count(); j++) {
+            char own[MQTT_HA_TOPIC_MAX];
+            char *payload;
+            TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_discovery(&DEV, j, own, sizeof(own), &payload));
+            free(payload);
+            TEST_ASSERT_NOT_EQUAL(0, strcmp(own, topic));
+        }
+    }
+    mqtt_ha_device_t no_disc = DEV;
+    no_disc.disc = "";
+    TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&no_disc, 0, topic, sizeof(topic)));
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&no_disc, 7, topic, sizeof(topic)));
+    TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&DEV, 0, topic, 20)); // does not fit
+}
+
 static void test_state(void)
 {
     setup();
@@ -169,7 +200,7 @@ static void test_command_topics(void)
 static esp_err_t run(const char *entity, const char *payload, mqtt_ha_memory_t *mem)
 {
     char *patch;
-    esp_err_t err = mqtt_ha_command(entity, payload, strlen(payload), mem, &patch);
+    esp_err_t err = mqtt_ha_command(entity, payload, strlen(payload), false, mem, &patch);
     if (err != ESP_OK) {
         return err;
     }
@@ -224,6 +255,51 @@ static void test_backlight_light(void)
     TEST_ASSERT_EQUAL(2, value("led.mode"));
 }
 
+static void test_night_levels(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    char *patch;
+    char msg[96];
+    // at night the lights set and show night.bright / night.led, as the on-device menu does
+    const char *cmds[][2] = {{"display", "{\"state\":\"on\",\"brightness\":20}"},
+                             {"backlight", "{\"state\":\"on\",\"brightness\":10}"}};
+    for (size_t i = 0; i < 2; i++) {
+        TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_command(cmds[i][0], cmds[i][1], strlen(cmds[i][1]), true,
+                                                  &mem, &patch));
+        TEST_ASSERT_EQUAL(ESP_OK, api_config_patch(patch, strlen(patch), msg, sizeof(msg)));
+        free(patch);
+    }
+    TEST_ASSERT_EQUAL(20, value("night.bright"));
+    TEST_ASSERT_EQUAL(10, value("night.led"));
+    TEST_ASSERT_EQUAL(255, value("disp.bright")); // day levels untouched
+    TEST_ASSERT_EQUAL(128, value("led.bright"));
+    const char *off = "{\"state\":\"off\"}";
+    TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_command("display", off, strlen(off), true, &mem, &patch));
+    TEST_ASSERT_EQUAL(ESP_OK, api_config_patch(patch, strlen(patch), msg, sizeof(msg)));
+    free(patch);
+    TEST_ASSERT_EQUAL(0, value("night.bright"));
+    TEST_ASSERT_EQUAL(255, value("disp.bright"));
+
+    mqtt_ha_live_t live = {.night = true};
+    char *text = mqtt_ha_state_json(&live);
+    cJSON *o = cJSON_Parse(text);
+    free(text);
+    cJSON *d = cJSON_GetObjectItem(o, "display");
+    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(d, "on")));
+    TEST_ASSERT_EQUAL(0, cJSON_GetObjectItem(d, "brightness")->valueint);
+    TEST_ASSERT_EQUAL(
+        10, cJSON_GetObjectItem(cJSON_GetObjectItem(o, "backlight"), "brightness")->valueint);
+    cJSON_Delete(o);
+    live.night = false; // by day the same lights show the day levels
+    text = mqtt_ha_state_json(&live);
+    o = cJSON_Parse(text);
+    free(text);
+    TEST_ASSERT_EQUAL(
+        255, cJSON_GetObjectItem(cJSON_GetObjectItem(o, "display"), "brightness")->valueint);
+    cJSON_Delete(o);
+}
+
 static void test_select_and_switches(void)
 {
     setup();
@@ -249,9 +325,11 @@ void run_mqtt_ha_tests(void)
 {
     RUN_TEST(test_discovery);
     RUN_TEST(test_device_name);
+    RUN_TEST(test_v1_topics);
     RUN_TEST(test_state);
     RUN_TEST(test_command_topics);
     RUN_TEST(test_display_light);
     RUN_TEST(test_backlight_light);
+    RUN_TEST(test_night_levels);
     RUN_TEST(test_select_and_switches);
 }

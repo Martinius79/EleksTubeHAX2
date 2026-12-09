@@ -34,6 +34,7 @@ static struct {
     esp_timer_handle_t state_timer, restart_timer;
     esp_mqtt_client_handle_t client;
     void (*faces)(void (*cb)(const char *name, void *ctx), void *ctx);
+    bool (*is_night)(void);
     mqtt_ha_memory_t mem;
     char id[32], base[32], disc[32], status_topic[MQTT_HA_TOPIC_MAX];
     portMUX_TYPE lock;
@@ -86,6 +87,18 @@ static void on_setting(const char *key, void *arg)
     }
 }
 
+static bool night_now(void)
+{
+    return s.is_night && s.is_night();
+}
+
+void mqtt_ha_publish_soon(void)
+{
+    if (s.state_timer) {
+        delay_wake(s.state_timer, STATE_DELAY_MS);
+    }
+}
+
 static void handle_data(esp_mqtt_event_handle_t e)
 {
     if (e->current_data_offset != 0 || e->data_len != e->total_data_len) {
@@ -106,7 +119,8 @@ static void handle_data(esp_mqtt_event_handle_t e)
         return;
     }
     char *patch = NULL;
-    esp_err_t err = mqtt_ha_command(entity, e->data, (size_t)e->data_len, &s.mem, &patch);
+    esp_err_t err =
+        mqtt_ha_command(entity, e->data, (size_t)e->data_len, night_now(), &s.mem, &patch);
     char msg[96] = "";
     if (err == ESP_OK) {
         err = api_config_patch(patch, strlen(patch), msg, sizeof(msg));
@@ -261,11 +275,23 @@ static void publish_discovery(void)
     }
 }
 
+/** Empty retained messages: Home Assistant forgets the entities a v1 clock of this id left. */
+static void clear_v1_topics(const mqtt_ha_device_t *dev)
+{
+    char topic[MQTT_HA_TOPIC_MAX];
+    for (size_t i = 0; i < mqtt_ha_v1_topic_count(); i++) {
+        if (mqtt_ha_v1_topic(dev, i, topic, sizeof(topic))) {
+            esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1);
+        }
+    }
+}
+
 static void publish_state(void)
 {
     net_status_t net;
     net_get_status(&net);
-    mqtt_ha_live_t live = {.rssi = net.rssi, .uptime = esp_timer_get_time() / 1000000};
+    mqtt_ha_live_t live = {
+        .rssi = net.rssi, .uptime = esp_timer_get_time() / 1000000, .night = night_now()};
     char *text = mqtt_ha_state_json(&live);
     if (text) {
         char topic[MQTT_HA_TOPIC_MAX];
@@ -302,6 +328,8 @@ static void task(void *arg)
                 snprintf(topic, sizeof(topic), "%s/status", s.disc);
                 esp_mqtt_client_subscribe(s.client, topic, 1);
             }
+            const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
+            clear_v1_topics(&dev); // a clock moved from v1 keeps no dead v1 entities (D-029)
         }
         if (bits & (BIT_CONNECTED | BIT_HA_ONLINE)) {
             publish_discovery();
@@ -310,12 +338,14 @@ static void task(void *arg)
     }
 }
 
-esp_err_t mqtt_ha_start(void (*faces)(void (*cb)(const char *name, void *ctx), void *ctx))
+esp_err_t mqtt_ha_start(void (*faces)(void (*cb)(const char *name, void *ctx), void *ctx),
+                        bool (*is_night)(void))
 {
     if (s.task) {
         return ESP_ERR_INVALID_STATE;
     }
     s.faces = faces;
+    s.is_night = is_night;
     const esp_timer_create_args_t st = {.callback = on_state_timer, .name = "mqtt_state"};
     const esp_timer_create_args_t rt = {.callback = on_restart_timer, .name = "mqtt_restart"};
     esp_err_t err = esp_timer_create(&st, &s.state_timer);

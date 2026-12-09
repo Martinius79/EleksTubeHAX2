@@ -197,7 +197,7 @@ void app_main(void)
         healthy = healthy && api_err == ESP_OK;
     }
     if (!safe && net_err == ESP_OK) {
-        esp_err_t mq_err = mqtt_ha_start(faceview_list); // Home Assistant, if mqtt.on (Phase 6)
+        esp_err_t mq_err = mqtt_ha_start(faceview_list, ui_is_night); // Home Assistant (Phase 6)
         if (mq_err != ESP_OK) {
             ESP_LOGW(TAG, "MQTT: %s", esp_err_to_name(mq_err));
         }
