@@ -3,7 +3,7 @@
 // commands turned into a settings patch that goes through the same code as REST PATCH
 // /api/config (api_config_patch), so MQTT has no logic of its own.
 //
-// Topics (<base> = mqtt.base, <id> = host name, e.g. elekstube-a1b2c3):
+// Topics (<base> = mqtt.base, default elekstubehax2; <id> = host name, e.g. ipstube-a1b2c3):
 //   <base>/<id>/status        "online" / "offline" (retained, last will)
 //   <base>/<id>/state         JSON with every entity's value (retained)
 //   <base>/<id>/<entity>/set  commands
@@ -25,7 +25,8 @@ extern "C" {
 
 typedef struct {
     const char *id;           // host name, unique per clock
-    const char *name;         // device name shown in Home Assistant
+    const char *name;         // device name shown in Home Assistant (mqtt_ha_device_name())
+    const char *vendor;       // board vendor (manufacturer in Home Assistant)
     const char *model;        // board name
     const char *version;      // firmware version
     const char *base;         // mqtt.base
@@ -49,6 +50,13 @@ typedef struct {
 #define MQTT_HA_MEMORY_INIT {.display_bright = 255, .led_mode = 1}
 
 // --- pure (host-tested) ----------------------------------------------------------------------
+
+/**
+ * Device name shown in Home Assistant: `dev_name` (setting dev.name) if set, otherwise as in v1
+ * the board model with the host name's MAC part, e.g. "IPSTube Tube Clock (A1B2C3)".
+ */
+void mqtt_ha_device_name(const char *dev_name, const char *model, const char *id, char *out,
+                         size_t size);
 
 /** Number of discovery messages (one per entity). */
 size_t mqtt_ha_entity_count(void);

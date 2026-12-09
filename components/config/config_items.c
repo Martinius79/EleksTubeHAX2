@@ -45,7 +45,7 @@ const cfg_item_t cfg_items[] = {
     {"mqtt.url",     CFG_TYPE_STR,  0,         0,   0,         "",              63, "MQTT broker, e.g. mqtt://homeassistant.local (mqtts:// for TLS)", 0},
     {"mqtt.user",    CFG_TYPE_STR,  0,         0,   0,         "",              63, "MQTT user name", 0},
     {"mqtt.pass",    CFG_TYPE_STR,  0,         0,   0,         "",              63, "MQTT password", 1},
-    {"mqtt.base",    CFG_TYPE_STR,  0,         0,   0,         "elekstube",     31, "Base of the clock's MQTT topics (<base>/<host name>/...)", 0},
+    {"mqtt.base",    CFG_TYPE_STR,  0,         0,   0,         "elekstubehax2", 31, "Base of the clock's MQTT topics (<base>/<host name>/...)", 0},
     {"mqtt.disc",    CFG_TYPE_STR,  0,         0,   0,         "homeassistant", 31, "Home Assistant discovery prefix (empty: no discovery)", 0},
     {"upd.mode",     CFG_TYPE_INT,  0,         0,   2,         NULL,            0,  "Firmware updates from GitHub: 0 only on request, 1 check daily, 2 also install at night", 0},
     {"upd.repo",     CFG_TYPE_STR,  0,         0,   0,         "Martinius79/EleksTubeHAX2", 63, "Release source: GitHub repository owner/name, or URL of a directory with manifest.json", 0},

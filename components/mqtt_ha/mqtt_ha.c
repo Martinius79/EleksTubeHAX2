@@ -69,12 +69,21 @@ static void on_restart_timer(void *arg)
     wake(BIT_RESTART);
 }
 
+/** (Re)start `t`: several changes within the delay give one wake-up. */
+static void delay_wake(esp_timer_handle_t t, uint32_t ms)
+{
+    esp_timer_stop(t); // fails harmlessly if not running
+    esp_timer_start_once(t, (uint64_t)ms * 1000);
+}
+
 static void on_setting(const char *key, void *arg)
 {
     (void)arg;
-    esp_timer_handle_t t = strncmp(key, "mqtt.", 5) == 0 ? s.restart_timer : s.state_timer;
-    esp_timer_stop(t); // restart the delay: several changes give one message
-    esp_timer_start_once(t, (uint64_t)(t == s.restart_timer ? 1000 : STATE_DELAY_MS) * 1000);
+    if (strncmp(key, "mqtt.", 5) == 0) {
+        delay_wake(s.restart_timer, 1000);
+    } else {
+        delay_wake(s.state_timer, STATE_DELAY_MS);
+    }
 }
 
 static void handle_data(esp_mqtt_event_handle_t e)
@@ -112,7 +121,9 @@ static void handle_data(esp_mqtt_event_handle_t e)
                  msg[0] ? msg : esp_err_to_name(err));
     }
     free(patch);
-    wake(BIT_STATE); // also after an error, so Home Assistant shows the real state again
+    // also after an error, so Home Assistant shows the real state again; through the same
+    // delay as the settings listener, so a command gives one state message, not two
+    delay_wake(s.state_timer, STATE_DELAY_MS);
 }
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -222,12 +233,14 @@ static void publish_discovery(void)
     if (s.faces) {
         s.faces(add_face, &faces);
     }
-    char name[64] = "";
-    cfg_get_str("dev.name", name, sizeof(name));
+    char dev_name[64] = "", name[96];
+    cfg_get_str("dev.name", dev_name, sizeof(dev_name));
     const board_profile_t *board = board_get_active();
+    mqtt_ha_device_name(dev_name, board ? board->model : "EleksTubeHAX2", s.id, name, sizeof(name));
     mqtt_ha_device_t dev = {
         .id = s.id,
-        .name = name[0] ? name : s.id,
+        .name = name,
+        .vendor = board ? board->vendor : "EleksTubeHAX2",
         .model = board ? board->name : "EleksTubeHAX2",
         .version = esp_app_get_description()->version,
         .base = s.base,

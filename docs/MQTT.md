@@ -13,7 +13,7 @@ Settings (web UI *Settings > Home Assistant (MQTT)*, `PATCH /api/config` or cons
 | `mqtt.on` | `false` | Connect to the broker |
 | `mqtt.url` | – | `mqtt://host[:port]`, or `mqtts://host[:port]` for TLS (server certificate checked against the ESP-IDF certificate bundle) |
 | `mqtt.user`, `mqtt.pass` | – | Credentials (the password is never sent out by the API) |
-| `mqtt.base` | `elekstube` | First part of the clock's topics |
+| `mqtt.base` | `elekstubehax2` | First part of the clock's topics (v1 used `elekstubehax`) |
 | `mqtt.disc` | `homeassistant` | Home Assistant discovery prefix; empty: no discovery messages |
 
 A change of a `mqtt.*` setting reconnects after one second. The console command `mqtt` shows
@@ -21,7 +21,8 @@ the connection state and the last error.
 
 ## Topics
 
-`<id>` is the clock's host name, e.g. `elekstube-a1b2c3` (from `dev.name`, see API.md).
+`<id>` is the clock's host name, e.g. `ipstube-a1b2c3`: `lower(dev.name)-<mac3>`, or the
+board's own name as in v1 while `dev.name` is empty (see API.md, D-029).
 
 | Topic | Direction | Content |
 |-------|-----------|---------|
@@ -54,7 +55,12 @@ scene that sets several values gives one update) and every 60 s:
 | `wifi_signal` | sensor (diagnostic, dBm) | – | – |
 | `uptime` | sensor (diagnostic, s) | – | – |
 
-Commands become a settings patch and go through the same checks as `PATCH /api/config`; an
-invalid value is logged and the state is sent again, so Home Assistant shows the real value.
-Unique ids are `<id>_<entity>`. They are not the v1 ids (v1 built them from its own device
-name), so a clock moved from v1 appears as a new device.
+Commands become a settings patch and go through the same checks as `PATCH /api/config` (an
+unknown clock face is refused there); an invalid value is logged and the state is sent again, so
+Home Assistant shows the real value. A command gives one state message (the same 0.3 s delay).
+
+Device in Home Assistant (D-029): identifier `<id>` as in v1, name `dev.name` or, as in v1,
+`<board model> (<MAC3>)` (e.g. `IPSTube Tube Clock (A1B2C3)`), manufacturer the board vendor,
+model the board profile name. Unique ids are `<id>_<entity>`; the entities differ from v1's,
+so a clock moved from v1 keeps its device in Home Assistant but gets new entities (remove the
+old ones there).

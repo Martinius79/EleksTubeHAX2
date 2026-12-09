@@ -2,7 +2,8 @@
 
 HTTP on port 80 of the clock, JSON bodies (`Content-Type: application/json`) unless noted. The
 clock is found as `<host>.local` via mDNS (service `_http._tcp`); the host name is
-`lower(dev.name)-<last 3 MAC bytes>`, `elekstube-<mac3>` while `dev.name` is empty. The console
+`lower(dev.name)-<last 3 MAC bytes>`; while `dev.name` is empty the board's own name is used as in
+v1, e.g. `ipstube-<mac3>` (D-029). The console
 command `wifi` shows it.
 
 Implementation: `components/api`. Decisions: D-008 (REST is the primary interface), D-023

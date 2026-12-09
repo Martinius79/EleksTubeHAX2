@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board.h"
 #include "config.h"
 #include "esp_check.h"
 #include "esp_event.h"
@@ -68,28 +69,43 @@ void net_get_status(net_status_t *out)
     }
 }
 
-/** Host name: lower-case device name (or "elekstube") + the last three MAC bytes (P4.3). */
+/** Lower-case `name` with every run of other characters as one '-'; returns the length. */
+static size_t host_part(const char *name, char *out, size_t size)
+{
+    size_t n = 0;
+    for (const char *p = name ? name : ""; *p && n < size - 1; p++) {
+        char c = (char)tolower((unsigned char)*p);
+        if (isalnum((unsigned char)c) || c == '-') {
+            out[n++] = c;
+        } else if (n && out[n - 1] != '-') {
+            out[n++] = '-'; // spaces and other characters become one '-'
+        }
+    }
+    while (n && out[n - 1] == '-') {
+        n--;
+    }
+    out[n] = '\0';
+    return n;
+}
+
+/**
+ * Host name as in v1: lower-case device name + the last three MAC bytes (P4.3). The device name
+ * is `dev.name`, or the board's own name (e.g. "IPSTube") while that is empty.
+ */
 static void make_host_name(char *out, size_t size)
 {
     char name[CFG_STR_MAX] = "";
     cfg_get_str("dev.name", name, sizeof(name));
     char base[20];
-    size_t n = 0;
-    for (const char *p = name; *p && n < sizeof(base) - 1; p++) {
-        char c = (char)tolower((unsigned char)*p);
-        if (isalnum((unsigned char)c) || c == '-') {
-            base[n++] = c;
-        } else if (n && base[n - 1] != '-') {
-            base[n++] = '-'; // spaces and other characters become one '-'
+    if (!host_part(name, base, sizeof(base))) {
+        const board_profile_t *board = board_get_active();
+        if (!host_part(board ? board->device : NULL, base, sizeof(base))) {
+            strlcpy(base, "elekstubehax2", sizeof(base));
         }
     }
-    while (n && base[n - 1] == '-') {
-        n--;
-    }
-    base[n] = '\0';
     uint8_t mac[6] = {0};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    snprintf(out, size, "%s-%02x%02x%02x", n ? base : "elekstube", mac[3], mac[4], mac[5]);
+    snprintf(out, size, "%s-%02x%02x%02x", base, mac[3], mac[4], mac[5]);
 }
 
 static void schedule(uint32_t ms)

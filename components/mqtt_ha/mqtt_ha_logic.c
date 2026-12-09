@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pure part of MQTT / Home Assistant (Phase 6): discovery, state JSON, commands -> settings patch.
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,6 +53,29 @@ static const char ON_TEMPLATE_BACKLIGHT[] =
     "{%- if red is defined -%},\"r\":{{ red }},\"g\":{{ green }},\"b\":{{ blue }}{%- endif -%}"
     "{%- if effect is defined -%},\"effect\":{{ effect | tojson }}{%- endif -%}}";
 static const char OFF_TEMPLATE[] = "{\"state\":\"off\"}";
+
+void mqtt_ha_device_name(const char *dev_name, const char *model, const char *id, char *out,
+                         size_t size)
+{
+    if (dev_name && *dev_name) {
+        snprintf(out, size, "%s", dev_name);
+        return;
+    }
+    const char *dash = id ? strrchr(id, '-') : NULL;
+    char suffix[16] = "";
+    if (dash && dash[1]) {
+        size_t n = 0;
+        for (const char *p = dash + 1; *p && n < sizeof(suffix) - 1; p++) {
+            suffix[n++] = (char)toupper((unsigned char)*p);
+        }
+        suffix[n] = '\0';
+    }
+    if (suffix[0]) {
+        snprintf(out, size, "%s (%s)", model, suffix);
+    } else {
+        snprintf(out, size, "%s", model);
+    }
+}
 
 size_t mqtt_ha_entity_count(void)
 {
@@ -110,7 +134,7 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
     cJSON *d = cJSON_AddObjectToObject(o, "device");
     cJSON_AddItemToArray(cJSON_AddArrayToObject(d, "identifiers"), cJSON_CreateString(dev->id));
     cJSON_AddStringToObject(d, "name", dev->name);
-    cJSON_AddStringToObject(d, "manufacturer", "EleksTubeHAX2");
+    cJSON_AddStringToObject(d, "manufacturer", dev->vendor);
     cJSON_AddStringToObject(d, "model", dev->model);
     cJSON_AddStringToObject(d, "sw_version", dev->version);
     snprintf(buf, sizeof(buf), "http://%s.local/", dev->id);

@@ -270,6 +270,25 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-09 – P6.1–P6.4 broker test, D-029 – Second IPSTube H401 (with the 34-LED stripe; v2
+  lights the first 6) moved from v1 to v2 over USB without a full erase: bootloader, partition
+  table, otadata, app and a storage image with 19 faces written, NVS and coredump regions erased
+  first so no v1 data is read as v2 settings. Setup network joined with a phone and the home
+  WiFi entered through the captive portal (the open point of P4.2). MQTT against the home
+  broker (Mosquitto, plain 1883): connects within a second, 8 discovery messages and the
+  retained state arrive; every command works through the real patch path (face, display
+  on/off restoring the brightness, backlight colour / brightness / effect / off, the three
+  switches); `banana` and brightness 999 handled (refused / clamped). Found and fixed: every
+  command gave **two identical state messages** 0.3 s apart (the command woke the task at once
+  and the settings listener's batch timer fired again) - commands now use the same delay; an
+  **unknown face was accepted** (`clock.face` stored "does-not-exist", HA would show an option
+  that does not exist) - `api_config_patch()` now refuses unknown faces for REST and MQTT
+  (`api_set_face_check`). User decisions: topic base `elekstubehax2`, clock names as in v1
+  (host `ipstube-cd1f64`, HA device "IPSTube Tube Clock (CD1F64)", manufacturer IPSTube) - D-029;
+  verified on the clock after an OTA update. Still to check in Home Assistant itself: entities
+  shown and usable, and whether HA warns about `object_id` (deprecated in favour of
+  `default_entity_id`). Follow-up: LED count of the stripe as a runtime option.
+
 - 2026-12-05 – fix (backlight, P3) – Some WS2812 backlight LEDs flickered every few seconds
   (reported by the user, always at least four, i.e. the later LEDs). The frame (6 × 24 RMT
   symbols) did not fit the 64-symbol RMT block, so the refill interrupt came late now and then

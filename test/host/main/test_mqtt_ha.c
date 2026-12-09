@@ -24,11 +24,12 @@ static void setup(void)
 
 static const char *const FACES[] = {"minimal", "nixie-glow"};
 static const mqtt_ha_device_t DEV = {
-    .id = "elekstube-a1b2c3",
+    .id = "ipstube-a1b2c3",
     .name = "Kitchen clock",
+    .vendor = "IPSTube",
     .model = "IPSTube H401/H402 (Gen1, ESP32)",
     .version = "v0.3.0",
-    .base = "elekstube",
+    .base = "elekstubehax2",
     .disc = "homeassistant",
     .faces = FACES,
     .face_count = 2,
@@ -60,28 +61,33 @@ static void test_discovery(void)
     for (size_t i = 0; i < n; i++) {
         cJSON *o = discovery(i, topic);
         TEST_ASSERT_EQUAL(0, strncmp(topic, "homeassistant/", 14));
-        TEST_ASSERT_EQUAL(0, strncmp(str(o, "unique_id"), "elekstube-a1b2c3_", 17));
-        TEST_ASSERT_EQUAL_STRING("elekstube/elekstube-a1b2c3/status", str(o, "availability_topic"));
-        TEST_ASSERT_EQUAL_STRING("elekstube/elekstube-a1b2c3/state", str(o, "state_topic"));
+        TEST_ASSERT_EQUAL(0, strncmp(str(o, "unique_id"), "ipstube-a1b2c3_", 15));
+        TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/status",
+                                 str(o, "availability_topic"));
+        TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "state_topic"));
         cJSON *d = cJSON_GetObjectItem(o, "device");
         TEST_ASSERT_EQUAL_STRING("Kitchen clock", str(d, "name"));
+        TEST_ASSERT_EQUAL_STRING("IPSTube", str(d, "manufacturer"));
+        TEST_ASSERT_EQUAL_STRING(
+            "ipstube-a1b2c3",
+            cJSON_GetArrayItem(cJSON_GetObjectItem(d, "identifiers"), 0)->valuestring);
         TEST_ASSERT_EQUAL_STRING("v0.3.0", str(d, "sw_version"));
         cJSON_Delete(o);
     }
     cJSON *o = discovery(0, topic);
-    TEST_ASSERT_EQUAL_STRING("homeassistant/light/elekstube-a1b2c3/display/config", topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/light/ipstube-a1b2c3/display/config", topic);
     TEST_ASSERT_EQUAL_STRING("template", str(o, "schema"));
-    TEST_ASSERT_EQUAL_STRING("elekstube/elekstube-a1b2c3/display/set", str(o, "command_topic"));
+    TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/display/set", str(o, "command_topic"));
     cJSON *effects = cJSON_GetObjectItem(o, "effect_list");
     TEST_ASSERT_EQUAL(2, cJSON_GetArraySize(effects));
     TEST_ASSERT_EQUAL_STRING("nixie-glow", cJSON_GetArrayItem(effects, 1)->valuestring);
     cJSON_Delete(o);
     o = discovery(2, topic);
-    TEST_ASSERT_EQUAL_STRING("homeassistant/select/elekstube-a1b2c3/face/config", topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/select/ipstube-a1b2c3/face/config", topic);
     TEST_ASSERT_EQUAL(2, cJSON_GetArraySize(cJSON_GetObjectItem(o, "options")));
     cJSON_Delete(o);
     o = discovery(6, topic);
-    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/elekstube-a1b2c3/wifi_signal/config", topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/ipstube-a1b2c3/wifi_signal/config", topic);
     TEST_ASSERT_NULL(cJSON_GetObjectItem(o, "command_topic"));
     TEST_ASSERT_EQUAL_STRING("diagnostic", str(o, "entity_category"));
     cJSON_Delete(o);
@@ -100,6 +106,20 @@ static cJSON *state(void)
     free(text);
     TEST_ASSERT_TRUE(cJSON_IsObject(o));
     return o;
+}
+
+static void test_device_name(void)
+{
+    char name[64];
+    mqtt_ha_device_name("", "IPSTube Tube Clock", "ipstube-a1b2c3", name, sizeof(name));
+    TEST_ASSERT_EQUAL_STRING("IPSTube Tube Clock (A1B2C3)", name); // as in v1
+    mqtt_ha_device_name(NULL, "IPSTube Tube Clock", "kitchen-clock-a1b2c3", name, sizeof(name));
+    TEST_ASSERT_EQUAL_STRING("IPSTube Tube Clock (A1B2C3)", name);
+    mqtt_ha_device_name("Kitchen clock", "IPSTube Tube Clock", "ipstube-a1b2c3", name,
+                        sizeof(name));
+    TEST_ASSERT_EQUAL_STRING("Kitchen clock", name); // dev.name wins
+    mqtt_ha_device_name("", "IPSTube Tube Clock", "nodash", name, sizeof(name));
+    TEST_ASSERT_EQUAL_STRING("IPSTube Tube Clock", name);
 }
 
 static void test_state(void)
@@ -129,17 +149,17 @@ static void test_state(void)
 static void test_command_topics(void)
 {
     char e[24];
-    const char *t = "elekstube/elekstube-a1b2c3/display/set";
+    const char *t = "elekstubehax2/ipstube-a1b2c3/display/set";
     TEST_ASSERT_TRUE(
-        mqtt_ha_command_entity("elekstube", "elekstube-a1b2c3", t, strlen(t), e, sizeof(e)));
+        mqtt_ha_command_entity("elekstubehax2", "ipstube-a1b2c3", t, strlen(t), e, sizeof(e)));
     TEST_ASSERT_EQUAL_STRING("display", e);
     const char *bad[] = {
-        "elekstube/elekstube-a1b2c3/state",        "elekstube/other/display/set",
-        "elekstube/elekstube-a1b2c3//set",         "elekstube/elekstube-a1b2c3/a/b/set",
-        "elekstubeX/elekstube-a1b2c3/display/set", "elekstube/elekstube-a1b2c3/set",
+        "elekstubehax2/ipstube-a1b2c3/state",        "elekstubehax2/other/display/set",
+        "elekstubehax2/ipstube-a1b2c3//set",         "elekstubehax2/ipstube-a1b2c3/a/b/set",
+        "elekstubehax2X/ipstube-a1b2c3/display/set", "elekstubehax2/ipstube-a1b2c3/set",
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-        TEST_ASSERT_FALSE_MESSAGE(mqtt_ha_command_entity("elekstube", "elekstube-a1b2c3", bad[i],
+        TEST_ASSERT_FALSE_MESSAGE(mqtt_ha_command_entity("elekstubehax2", "ipstube-a1b2c3", bad[i],
                                                          strlen(bad[i]), e, sizeof(e)),
                                   bad[i]);
     }
@@ -228,6 +248,7 @@ static void test_select_and_switches(void)
 void run_mqtt_ha_tests(void)
 {
     RUN_TEST(test_discovery);
+    RUN_TEST(test_device_name);
     RUN_TEST(test_state);
     RUN_TEST(test_command_topics);
     RUN_TEST(test_display_light);

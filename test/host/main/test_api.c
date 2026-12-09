@@ -97,6 +97,27 @@ static void test_patch_sets_and_resets(void)
     TEST_ASSERT_EQUAL(ESP_OK, patch("{}", msg));
 }
 
+static bool known_face(const char *name)
+{
+    return strcmp(name, "minimal") == 0 || strcmp(name, "nixie-glow") == 0;
+}
+
+static void test_patch_refuses_unknown_faces(void)
+{
+    setup();
+    char msg[96];
+    TEST_ASSERT_EQUAL(ESP_OK, patch("{\"clock.face\":\"anything\"}", msg)); // no check set
+    api_set_face_check(known_face);
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, patch("{\"clock.face\":\"does-not-exist\"}", msg));
+    TEST_ASSERT_EQUAL_STRING("clock.face: unknown clock face", msg);
+    TEST_ASSERT_EQUAL(ESP_OK, patch("{\"clock.face\":\"nixie-glow\"}", msg));
+    char face[32];
+    cfg_get_str("clock.face", face, sizeof(face));
+    TEST_ASSERT_EQUAL_STRING("nixie-glow", face);
+    TEST_ASSERT_EQUAL(ESP_OK, patch("{\"clock.face\":null}", msg)); // back to the default
+    api_set_face_check(NULL);
+}
+
 static void test_patch_is_all_or_nothing(void)
 {
     setup();
@@ -153,6 +174,7 @@ void run_api_tests(void)
     RUN_TEST(test_schema_describes_items);
     RUN_TEST(test_patch_sets_and_resets);
     RUN_TEST(test_patch_is_all_or_nothing);
+    RUN_TEST(test_patch_refuses_unknown_faces);
     RUN_TEST(test_base64);
     RUN_TEST(test_auth);
     cfg_deinit();

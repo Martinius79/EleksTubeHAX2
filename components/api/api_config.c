@@ -117,6 +117,13 @@ static esp_err_t fail(esp_err_t err, char *msg, size_t size, const char *fmt, ..
     return err;
 }
 
+static bool (*s_face_known)(const char *name);
+
+void api_set_face_check(bool (*known)(const char *name))
+{
+    s_face_known = known;
+}
+
 /** Check one value against its item; ESP_OK or an error with a message. */
 static esp_err_t check(const cfg_item_t *it, const cJSON *v, char *msg, size_t size)
 {
@@ -145,6 +152,10 @@ static esp_err_t check(const cfg_item_t *it, const cJSON *v, char *msg, size_t s
             }
             if (strcmp(it->key, "time.tz") == 0 && !tz_posix(v->valuestring)) {
                 return fail(ESP_ERR_INVALID_ARG, msg, size, "%s: unknown time zone", it->key);
+            }
+            if (strcmp(it->key, "clock.face") == 0 && s_face_known &&
+                !s_face_known(v->valuestring)) {
+                return fail(ESP_ERR_INVALID_ARG, msg, size, "%s: unknown clock face", it->key);
             }
             return ESP_OK;
     }
