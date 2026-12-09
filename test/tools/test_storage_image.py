@@ -37,18 +37,35 @@ class StorageImage(unittest.TestCase):
                 self.assertEqual(f.read(), face.read_bytes())
 
     def test_default_content_fits_every_table(self):
-        extra = storage_image.render_presets(storage_image.DEFAULT_PRESETS)
-        self.assertEqual(len(extra), 2 * len(storage_image.DEFAULT_PRESETS))  # both panel sizes
-        smallest = min(storage_image.storage_partition(t)[1]
-                       for t in (ROOT / "partitions").glob("*.csv"))
-        image = storage_image.build_image([], smallest, extra)
-        fs = LittleFS(block_size=4096, block_count=smallest // 4096, mount=False)
-        fs.context.buffer[:] = image
-        fs.mount()
-        self.assertEqual(sorted(fs.listdir("/faces")), sorted(extra))
-        name = sorted(extra)[0]
-        with fs.open(f"/faces/{name}", "rb") as f:
-            self.assertEqual(f.read(), extra[name])
+        rendered: dict[str, bytes] = {}
+        for table in sorted((ROOT / "partitions").glob("*.csv")):
+            _, size = storage_image.storage_partition(table)
+            presets = storage_image.default_presets(size)
+            for p in presets:
+                if not any(n.startswith(p + "_") for n in rendered):
+                    rendered.update(storage_image.render_presets([p]))
+            extra = {n: d for n, d in rendered.items() if n.rsplit("_", 1)[0] in presets}
+            self.assertEqual(len(extra), 2 * len(presets), table.name)  # both panel sizes
+            image = storage_image.build_image([], size, extra)
+            fs = LittleFS(block_size=4096, block_count=size // 4096, mount=False)
+            fs.context.buffer[:] = image
+            fs.mount()
+            self.assertEqual(sorted(fs.listdir("/faces")), sorted(extra), table.name)
+            name = sorted(extra)[0]
+            with fs.open(f"/faces/{name}", "rb") as f:
+                self.assertEqual(f.read(), extra[name])
+            used = sum(len(d) for d in extra.values())
+            # room for own uploads on every layout
+            self.assertGreater(size - used, 128 * 1024, table.name)
+
+    def test_default_sets(self):
+        self.assertEqual(storage_image.default_presets(0xE0000),  # 4 MB layout
+                         storage_image.DEFAULT_PRESETS_SMALL)
+        self.assertEqual(storage_image.default_presets(0x1E0000),  # 8 MB layout
+                         storage_image.DEFAULT_PRESETS)
+        self.assertNotIn("minimal", storage_image.DEFAULT_PRESETS)  # embedded (D-021)
+        self.assertLessEqual(set(storage_image.DEFAULT_PRESETS_SMALL),
+                             set(storage_image.DEFAULT_PRESETS))
 
     def test_trimmed_image_mounts_over_old_flash_content(self):
         extra = {"a_80x160.etf": bytes(range(256)) * 40, "b_80x160.etf": b"x" * 5000}
