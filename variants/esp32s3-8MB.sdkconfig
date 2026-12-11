@@ -2,6 +2,10 @@
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/8MB.csv"
 
+# IPSTube S3: native USB only (USB Serial/JTAG), no UART bridge; with the default UART0
+# console the USB port only mirrors the log and takes no console input
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
 # Image variant name (OTA updates pick the matching release image, P5.2).
 CONFIG_BOARD_DEFAULT_ID="ipstube_s3"
 
