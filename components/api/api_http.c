@@ -215,7 +215,9 @@ static esp_err_t get_status(httpd_req_t *req)
         cJSON_AddNumberToObject(d, "width", display_width());
         cJSON_AddNumberToObject(d, "height", display_height());
         // the panels can be dimmed by PWM (disp.hwdim); some boards lack the part (no Q1)
-        cJSON_AddBoolToObject(d, "hwdim", board && board->dim.mode == BOARD_DIM_PWM);
+        cJSON_AddBoolToObject(d, "hwdim",
+                              board && (board->dim.mode == BOARD_DIM_PWM ||
+                                        board->dim.mode == BOARD_DIM_I2C_EXPANDER));
     }
     add_time(o);
     add_wifi(o);

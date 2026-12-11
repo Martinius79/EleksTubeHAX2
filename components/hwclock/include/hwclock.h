@@ -2,7 +2,8 @@
 // Battery-backed real-time clocks. The RTC keeps UTC (never local time - no DST trouble).
 //
 // DS1302 (IPSTube): 3-wire serial, implemented over a small bus interface so the protocol can be
-// tested on the host against a simulated chip. DS3231 / RX8025T (I2C) follow in Phase 7.
+// tested on the host against a simulated chip. DS3231 (EleksTube, Xunfeng, DEsign) and RX8025T
+// (NovelLife SE, MarvelTubes) on I2C: the register layout is host-tested, the bus is the chip's.
 
 #pragma once
 
@@ -38,6 +39,22 @@ esp_err_t ds1302_read(const ds1302_bus_t *bus, struct tm *utc);
 
 /** Write date and time (UTC, years 2000-2099), start the oscillator, 24-hour mode. */
 esp_err_t ds1302_write(const ds1302_bus_t *bus, const struct tm *utc);
+
+// --- I2C RTCs (DS3231, RX8025T) -------------------------------------------------------------
+
+#define RTC_I2C_TIME_REGS 7 // seconds .. year, starting at register 0
+
+/**
+ * Time registers 0..6 and the status register (DS3231: 0x0F, RX8025T: 0x0E) -> UTC.
+ * ESP_ERR_INVALID_STATE if the chip reports a stopped oscillator / lost data,
+ * ESP_ERR_INVALID_RESPONSE for implausible values.
+ */
+esp_err_t rtc_i2c_decode(board_rtc_type_t type, const uint8_t regs[RTC_I2C_TIME_REGS],
+                         uint8_t status, struct tm *utc);
+
+/** UTC (years 2000-2099) -> time registers 0..6 (24-hour mode). */
+esp_err_t rtc_i2c_encode(board_rtc_type_t type, const struct tm *utc,
+                         uint8_t regs[RTC_I2C_TIME_REGS]);
 
 // --- board RTC -------------------------------------------------------------------------------
 

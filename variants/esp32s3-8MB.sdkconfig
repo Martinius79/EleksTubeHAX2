@@ -3,4 +3,6 @@ CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/8MB.csv"
 
 # Image variant name (OTA updates pick the matching release image, P5.2).
+CONFIG_BOARD_DEFAULT_ID="ipstube_s3"
+
 CONFIG_APP_VARIANT="esp32s3-8MB"

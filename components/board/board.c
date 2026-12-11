@@ -10,6 +10,66 @@
 
 #define NONE BOARD_PIN_NONE
 
+// Every pin field must be set: an omitted one would be 0, which is GPIO0. The macros below fill
+// the fields of the parts a board does not have with NONE.
+#define NO_PINS6 {NONE, NONE, NONE, NONE, NONE, NONE}
+#define CS_GPIO(...)                                                                               \
+    {.backend = BOARD_CS_GPIO,                                                                     \
+     .active_low = true,                                                                           \
+     .pins = {__VA_ARGS__},                                                                        \
+     .data = NONE,                                                                                 \
+     .clock = NONE,                                                                                \
+     .latch = NONE,                                                                                \
+     .oe = NONE,                                                                                   \
+     .mr = NONE,                                                                                   \
+     .sda = NONE,                                                                                  \
+     .scl = NONE}
+#define CS_HC595(data_, clock_, latch_, oe_, mr_)                                                  \
+    {.backend = BOARD_CS_HC595,                                                                    \
+     .pins = NO_PINS6,                                                                             \
+     .data = (data_),                                                                              \
+     .clock = (clock_),                                                                            \
+     .latch = (latch_),                                                                            \
+     .oe = (oe_),                                                                                  \
+     .mr = (mr_),                                                                                  \
+     .sda = NONE,                                                                                  \
+     .scl = NONE}
+#define CS_EXPANDER(sda_, scl_, addr_)                                                             \
+    {.backend = BOARD_CS_I2C_EXPANDER,                                                             \
+     .pins = NO_PINS6,                                                                             \
+     .data = NONE,                                                                                 \
+     .clock = NONE,                                                                                \
+     .latch = NONE,                                                                                \
+     .oe = NONE,                                                                                   \
+     .mr = NONE,                                                                                   \
+     .sda = (sda_),                                                                                \
+     .scl = (scl_),                                                                                \
+     .i2c_addr = (addr_)}
+#define BUTTONS(left_, mode_, right_, power_)                                                      \
+    {.type = BOARD_INPUT_BUTTONS,                                                                  \
+     .left = (left_),                                                                              \
+     .mode = (mode_),                                                                              \
+     .right = (right_),                                                                            \
+     .power = (power_),                                                                            \
+     .sda = NONE,                                                                                  \
+     .scl = NONE,                                                                                  \
+     .irq = NONE}
+#define RTC_NONE {.type = BOARD_RTC_NONE, .pin_a = NONE, .pin_b = NONE, .pin_c = NONE}
+#define RTC_I2C(type_, scl_, sda_)                                                                 \
+    {.type = (type_), .pin_a = (scl_), .pin_b = (sda_), .pin_c = NONE}
+
+// The 135x240 ST7789 panels of all clocks: v1's TFT_eSPI uses the same settings for every one
+// of them (CGRAM_OFFSET: visible area at (52, 40), BGR; INVON; SPI mode 3 without CS line).
+#define PANEL_ST7789_135x240                                                                       \
+    {.type = BOARD_PANEL_ST7789,                                                                   \
+     .width = 135,                                                                                 \
+     .height = 240,                                                                                \
+     .x_offset = 52,                                                                               \
+     .y_offset = 40,                                                                               \
+     .bgr = true,                                                                                  \
+     .invert = true,                                                                               \
+     .spi_mode = 3}
+
 // clang-format off
 static const board_profile_t s_profiles[] = {
     {
@@ -21,21 +81,187 @@ static const board_profile_t s_profiles[] = {
         // Verified on hardware: BGR order, visible area at (52, 40) in the controller RAM.
         // (v1's TFT_eSPI sets CGRAM_OFFSET, and with it BGR, for every 135x240 panel - the
         // commented-out define in GLOBAL_DEFINES.h has no effect.) SPI mode 3 as in TFT_eSPI.
-        .panel = {.type = BOARD_PANEL_ST7789, .width = 135, .height = 240,
-                  .x_offset = 52, .y_offset = 40, .bgr = true, .invert = true, .spi_mode = 3},
+        .panel = PANEL_ST7789_135x240,
         .spi = {.mosi = 32, .sclk = 33, .dc = 25, .rst = 26, .freq_hz = 40000000},
-        .cs = {.backend = BOARD_CS_GPIO, .active_low = true,
-               .pins = {15, 2, 27, 14, 12, 13},
-               .data = NONE, .clock = NONE, .latch = NONE, .sda = NONE, .scl = NONE},
+        .cs = CS_GPIO(15, 2, 27, 14, 12, 13),
         // Q1 transistor: GPIO4 low = panels on; PWM dims in hardware. Boards without Q1
-        // ignore the pin (always on) - handled as a runtime option in P2.8.
+        // ignore the pin (always on): setting disp.hwdim off switches to software dimming.
         .dim = {.mode = BOARD_DIM_PWM, .pin = 4, .active_low = true, .pwm_freq_hz = 20000},
-        .leds = {.pin = 5, .count = 6}, // 34 with the optional LED stripe (runtime option)
+        .leds = {.pin = 5, .count = 6}, // 34 with the optional LED stripe (setting led.count)
         .input = {.type = BOARD_INPUT_ONE_BUTTON, .left = NONE, .mode = 0, .right = NONE,
-                  .power = NONE},
+                  .power = NONE, .sda = NONE, .scl = NONE, .irq = NONE},
         .rtc = {.type = BOARD_RTC_DS1302, .pin_a = 22, .pin_b = 19, .pin_c = 21},
         .buzzer = NONE,
         .digits_reversed = false,
+    },
+    {
+        // P7.10: ESP32-S3 IPSTube (v1 env IPSTUBE_GEN3). No RTC chip: time from NTP only.
+        .id = "ipstube_s3",
+        .name = "IPSTube S3 (ESP32-S3)",
+        .device = "IPSTube-Gen3", .vendor = "IPSTube", .model = "IPSTube Gen3 Clock",
+        .chip = BOARD_CHIP_ESP32S3,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 6, .sclk = 7, .dc = 5, .rst = 4, .freq_hz = 40000000},
+        .cs = CS_GPIO(3, 8, 18, 17, 16, 15),
+        .dim = {.mode = BOARD_DIM_PWM, .pin = 9, .active_low = true, .pwm_freq_hz = 20000},
+        .leds = {.pin = 42, .count = 6},
+        .input = {.type = BOARD_INPUT_ONE_BUTTON, .left = NONE, .mode = 0, .right = NONE,
+                  .power = NONE, .sda = NONE, .scl = NONE, .irq = NONE},
+        .rtc = RTC_NONE,
+        .buzzer = NONE,
+    },
+    {
+        // P7.1: original EleksTube IPS (2021/22). Panels switched by a MOSFET (active high),
+        // no hardware dimming.
+        .id = "elekstube",
+        .name = "EleksTube IPS (original)",
+        .device = "EleksTube", .vendor = "EleksMaker", .model = "EleksTube IPS Tube Clock",
+        .chip = BOARD_CHIP_ESP32,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 23, .sclk = 18, .dc = 25, .rst = 26, .freq_hz = 40000000},
+        .cs = CS_HC595(14, 16, 17, NONE, NONE),
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 27, .active_low = false},
+        .leds = {.pin = 12, .count = 6},
+        .input = BUTTONS(33, 32, 35, 34),
+        .rtc = RTC_I2C(BOARD_RTC_DS3231, 22, 21),
+        .buzzer = NONE,
+    },
+    {
+        // P7.2: EleksTube Gen2 (Classic / PRO / PR1 / PR2 since 2022, ESP32-PICO-D4): like the
+        // original, but the shift register clock and latch moved to GPIO9 / 10.
+        .id = "elekstube_gen2",
+        .name = "EleksTube IPS Gen2 (Classic, PRO, PR1, PR2)",
+        .device = "EleksTubeG2", .vendor = "EleksMaker",
+        .model = "EleksTube IPS Tube Clock - Gen2",
+        .chip = BOARD_CHIP_ESP32,
+        .pico_d4 = true,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 23, .sclk = 18, .dc = 25, .rst = 26, .freq_hz = 40000000},
+        .cs = CS_HC595(14, 9, 10, NONE, NONE),
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 27, .active_low = false},
+        .leds = {.pin = 12, .count = 6},
+        .input = BUTTONS(33, 32, 35, 34),
+        .rtc = RTC_I2C(BOARD_RTC_DS3231, 22, 21),
+        .buzzer = NONE,
+    },
+    {
+        // P7.3: PunkCyber / RGB Glow Tube / PCBway: the EleksTube board with mirrored digits.
+        .id = "punkcyber",
+        .name = "PunkCyber / RGB Glow Tube",
+        .device = "PunkCyber", .vendor = "PunkCyber", .model = "PunkCyber IPS Tube Clock",
+        .chip = BOARD_CHIP_ESP32,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 23, .sclk = 18, .dc = 25, .rst = 26, .freq_hz = 40000000},
+        .cs = CS_HC595(14, 16, 17, NONE, NONE),
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 27, .active_low = false},
+        .leds = {.pin = 12, .count = 6},
+        .input = BUTTONS(33, 32, 35, 34),
+        .rtc = RTC_I2C(BOARD_RTC_DS3231, 22, 21),
+        .buzzer = NONE,
+        .digits_reversed = true,
+    },
+    {
+        // P7.4: NovelLife SE: no buttons, an APDS-9960 gesture sensor (first I2C bus, interrupt
+        // on GPIO5), RX8025T RTC on a second I2C bus, buzzer. Panels switched by a MOSFET.
+        .id = "novellife_se",
+        .name = "NovelLife SE",
+        .device = "NovelLife", .vendor = "NovelLife", .model = "NovelLife SE Tube Clock",
+        .chip = BOARD_CHIP_ESP32,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 23, .sclk = 18, .dc = 25, .rst = 26, .freq_hz = 40000000},
+        .cs = CS_HC595(14, 13, 15, NONE, NONE),
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 4, .active_low = false},
+        .leds = {.pin = 12, .count = 6},
+        .input = {.type = BOARD_INPUT_GESTURE, .left = NONE, .mode = NONE, .right = NONE,
+                  .power = NONE, .sda = 21, .scl = 22, .irq = 5},
+        .rtc = RTC_I2C(BOARD_RTC_RX8025T, 32, 33),
+        .buzzer = 19,
+    },
+    {
+        // P7.5: DEsign: small 80x160 ST7735S panels (red tab: visible area at (24, 0), BGR, no
+        // inversion), direct CS lines, capacitive touch rings left / right, DS3231, buzzer.
+        .id = "design",
+        .name = "DEsign (touch rings, 80x160)",
+        .device = "D-Esign", .vendor = "D-Esign", .model = "D-Esign IPS Tube Clock",
+        .chip = BOARD_CHIP_ESP32,
+        .panel = {.type = BOARD_PANEL_ST7735, .width = 80, .height = 160, .x_offset = 24,
+                  .y_offset = 0, .bgr = true, .invert = false, .spi_mode = 0},
+        .spi = {.mosi = 13, .sclk = 2, .dc = 16, .rst = 4, .freq_hz = 27000000},
+        .cs = CS_GPIO(25, 26, 12, 14, 18, 17),
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 15, .active_low = true},
+        .leds = {.pin = 19, .count = 6},
+        .input = {.type = BOARD_INPUT_TOUCH, .left = 32, .mode = NONE, .right = 33,
+                  .power = NONE, .sda = NONE, .scl = NONE, .irq = NONE},
+        .rtc = RTC_I2C(BOARD_RTC_DS3231, 22, 23),
+        .buzzer = 21,
+    },
+    {
+        // P7.6: Xunfeng (ESP32-S2): shift register with output enable (GPIO14, low) and master
+        // reset (GPIO17, high), mirrored digits, panels switched by a MOSFET.
+        .id = "xunfeng",
+        .name = "Xunfeng (ESP32-S2)",
+        .device = "Xunfeng", .vendor = "Xunfeng", .model = "Xunfeng IPS Tube Clock",
+        .chip = BOARD_CHIP_ESP32S2,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 9, .sclk = 10, .dc = 11, .rst = 12, .freq_hz = 40000000},
+        .cs = CS_HC595(13, 16, 15, 14, 17),
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 21, .active_low = false},
+        .leds = {.pin = 38, .count = 6},
+        .input = BUTTONS(7, 6, 5, 4),
+        .rtc = RTC_I2C(BOARD_RTC_DS3231, 33, 34),
+        .buzzer = NONE,
+        .digits_reversed = true,
+    },
+    {
+        // P7.7: MarvelTubes (ESP32-S2, 16 MB): direct CS lines, PWM dimming (active low),
+        // RX8025T-compatible RTC. v1 found SPI working only at 20 MHz.
+        .id = "marveltubes",
+        .name = "MarvelTubes (ESP32-S2)",
+        .device = "MarvelTubes", .vendor = "MarvelTubes", .model = "MarvelTubes IPS Tube Clock",
+        .chip = BOARD_CHIP_ESP32S2,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 40, .sclk = 39, .dc = 41, .rst = 42, .freq_hz = 20000000},
+        .cs = CS_GPIO(15, 33, 34, 35, 36, 37),
+        .dim = {.mode = BOARD_DIM_PWM, .pin = 19, .active_low = true, .pwm_freq_hz = 20000},
+        .leds = {.pin = 38, .count = 6},
+        .input = BUTTONS(13, 12, 11, 10),
+        .rtc = RTC_I2C(BOARD_RTC_RX8025T, 20, 21),
+        .buzzer = NONE,
+    },
+    {
+        // P7.8: MarvelTubes Gen2 (ESP32, 16 MB): no RTC, SPI 20 MHz, PWM dimming (active low).
+        .id = "marveltubes_gen2",
+        .name = "MarvelTubes Gen2 (ESP32)",
+        .device = "MarvelTubesG2", .vendor = "MarvelTubes",
+        .model = "MarvelTubes IPS Tube Clock - Gen2",
+        .chip = BOARD_CHIP_ESP32,
+        .panel = PANEL_ST7789_135x240,
+        .spi = {.mosi = 18, .sclk = 16, .dc = 21, .rst = 23, .freq_hz = 20000000},
+        .cs = CS_GPIO(14, 27, 17, 5, 19, 22),
+        .dim = {.mode = BOARD_DIM_PWM, .pin = 26, .active_low = true, .pwm_freq_hz = 20000},
+        .leds = {.pin = 4, .count = 6},
+        .input = BUTTONS(35, 34, 39, 36),
+        .rtc = RTC_NONE,
+        .buzzer = NONE,
+    },
+    {
+        // P7.9: MarvelTubes Mini (ESP32-C3, native USB): 80x160 ST7735 (green tab: visible
+        // area at (26, 1), BGR, inverted); chip selects, panel reset and brightness through an
+        // I2C IO expander at 0x19. No RTC.
+        .id = "marveltubes_mini",
+        .name = "MarvelTubes Mini (ESP32-C3, 80x160)",
+        .device = "MarvelTubes Mini", .vendor = "MarvelTubes",
+        .model = "MarvelTubes Mini IPS Tube Clock",
+        .chip = BOARD_CHIP_ESP32C3,
+        .panel = {.type = BOARD_PANEL_ST7735, .width = 80, .height = 160, .x_offset = 26,
+                  .y_offset = 1, .bgr = true, .invert = true, .spi_mode = 0},
+        .spi = {.mosi = 8, .sclk = 7, .dc = 10, .rst = NONE, .freq_hz = 10000000},
+        .cs = CS_EXPANDER(3, 4, 0x19),
+        .dim = {.mode = BOARD_DIM_I2C_EXPANDER, .pin = NONE},
+        .leds = {.pin = 6, .count = 6},
+        .input = BUTTONS(9, 0, 1, 2),
+        .rtc = RTC_NONE,
+        .buzzer = NONE, // GPIO5 per v1, never driven there - not used until confirmed
     },
 };
 // clang-format on
@@ -101,12 +327,15 @@ typedef struct {
 } pin_use_t;
 
 /** Pin exists on the chip and is not reserved for the SPI flash. */
-static bool pin_usable(board_chip_t chip, int pin)
+static bool pin_usable(board_chip_t chip, bool pico_d4, int pin)
 {
     switch (chip) {
         case BOARD_CHIP_ESP32:
             if (pin < 0 || pin > 39 || pin == 20 || pin == 24 || (pin >= 28 && pin <= 31)) {
                 return false;
+            }
+            if (pico_d4) { // in-package flash: GPIO6-8, 11, 16, 17
+                return !((pin >= 6 && pin <= 8) || pin == 11 || pin == 16 || pin == 17);
             }
             return !(pin >= 6 && pin <= 11); // flash
         case BOARD_CHIP_ESP32S2:
@@ -150,6 +379,8 @@ static size_t collect_pins(const board_profile_t *p, pin_use_t *u, size_t max)
             ADD(p->cs.data, "cs.data", true, NULL);
             ADD(p->cs.clock, "cs.clock", true, NULL);
             ADD(p->cs.latch, "cs.latch", true, NULL);
+            ADD(p->cs.oe, "cs.oe", true, NULL);
+            ADD(p->cs.mr, "cs.mr", true, NULL);
             break;
         case BOARD_CS_I2C_EXPANDER:
             ADD(p->cs.sda, "cs.sda", true, "i2c_sda");
@@ -162,6 +393,11 @@ static size_t collect_pins(const board_profile_t *p, pin_use_t *u, size_t max)
     ADD(p->input.mode, "input.mode", false, NULL);
     ADD(p->input.right, "input.right", false, NULL);
     ADD(p->input.power, "input.power", false, NULL);
+    if (p->input.type == BOARD_INPUT_GESTURE) {
+        ADD(p->input.sda, "input.sda", true, "i2c_sda");
+        ADD(p->input.scl, "input.scl", true, "i2c_scl");
+        ADD(p->input.irq, "input.irq", false, NULL);
+    }
     switch (p->rtc.type) {
         case BOARD_RTC_NONE:
             break;
@@ -231,11 +467,20 @@ esp_err_t board_validate(const board_profile_t *p, char *msg, size_t msg_size)
     if (p->input.type == BOARD_INPUT_ONE_BUTTON && p->input.mode == NONE) {
         FAIL("one-button input needs input.mode");
     }
+    if (p->input.type == BOARD_INPUT_GESTURE && (p->input.sda == NONE || p->input.scl == NONE)) {
+        FAIL("gesture input needs sda and scl");
+    }
+    if (p->input.type == BOARD_INPUT_TOUCH && p->input.left == NONE && p->input.right == NONE) {
+        FAIL("touch input needs a pad");
+    }
+    if (p->dim.mode == BOARD_DIM_I2C_EXPANDER && p->cs.backend != BOARD_CS_I2C_EXPANDER) {
+        FAIL("expander dimming needs the expander CS backend");
+    }
 
     pin_use_t uses[32];
     size_t n = collect_pins(p, uses, sizeof(uses) / sizeof(uses[0]));
     for (size_t i = 0; i < n; i++) {
-        if (!pin_usable(p->chip, uses[i].pin)) {
+        if (!pin_usable(p->chip, p->pico_d4, uses[i].pin)) {
             FAIL("%s: GPIO%d not usable on %s", uses[i].role, uses[i].pin,
                  board_chip_name(p->chip));
         }

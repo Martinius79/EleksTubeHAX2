@@ -41,12 +41,16 @@ class ReleaseAssets(unittest.TestCase):
             st.mkdir()
             (st / "storage-8MB.bin").write_bytes(b"lfs")
             out = tmp / "out"
-            files = release_assets.collect("v1.2.3", tmp / "build", st, out, vdir)
+            clocks = [{"variant": "esp32-8MB-dio", "board": "ipstube_gen1", "supported": True},
+                      {"variant": "esp32-8MB-dio", "board": "other", "supported": False},
+                      {"variant": "esp32s3-8MB", "board": "ipstube_s3", "supported": True}]
+            files = release_assets.collect("v1.2.3", tmp / "build", st, out, vdir, clocks)
             names = sorted(f.name for f in files)
             self.assertEqual(names, sorted([
                 "elekstubehax2-esp32-8MB-dio.bin", "elekstubehax2-esp32-8MB-dio.elf",
                 "elekstubehax2-esp32-8MB-dio-factory.bin", "storage-8MB.bin",
-                "webflasher-esp32-8MB-dio.json", "manifest.json", "SHA256SUMS"]))
+                "webflasher-esp32-8MB-dio.json", "nvs-ipstube_gen1.bin",
+                "webflasher-board-ipstube_gen1.json", "manifest.json", "SHA256SUMS"]))
             man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(man["version"], "v1.2.3")
             app = man["variants"]["esp32-8MB-dio"]
@@ -58,9 +62,30 @@ class ReleaseAssets(unittest.TestCase):
             self.assertEqual(parts[0], {"path": "elekstubehax2-esp32-8MB-dio-factory.bin",
                                         "offset": 0})
             self.assertEqual(parts[1], {"path": "storage-8MB.bin", "offset": 0x610000})
+            bf = json.loads((out / "webflasher-board-ipstube_gen1.json").read_text(
+                encoding="utf-8"))
+            self.assertEqual(bf["builds"][0]["parts"], [
+                parts[0], {"path": "nvs-ipstube_gen1.bin", "offset": 0xA000}, parts[1]])
+            nvs = (out / "nvs-ipstube_gen1.bin").read_bytes()
+            self.assertEqual(len(nvs), 0x4000)
+            self.assertIn(b"board", nvs)
+            self.assertIn(b"profile", nvs)
+            self.assertIn(b"ipstube_gen1", nvs)
             sums = (out / "SHA256SUMS").read_text(encoding="utf-8")
             self.assertIn("  manifest.json\n", sums)
             self.assertNotIn("SHA256SUMS", sums)
+
+    def test_bad_board_id_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                release_assets.board_nvs_image("x,y", 0x4000, Path(tmp) / "nvs.bin")
+
+    def test_clocks_name_real_boards(self):
+        board_c = (ROOT / "components" / "board" / "board.c").read_text(encoding="utf-8")
+        variants = {p.stem for p in (ROOT / "variants").glob("*.sdkconfig")}
+        for c in release_assets.load_clocks():
+            self.assertIn(f'.id = "{c["board"]}"', board_c, c["name"])
+            self.assertIn(c["variant"], variants, c["name"])
 
     def test_variant_name_mismatch_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:

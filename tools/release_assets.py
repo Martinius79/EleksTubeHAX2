@@ -14,17 +14,24 @@ that stay the same from release to release (so .../releases/latest/download/<nam
   storage-<size>.bin                    LittleFS image with the default faces (P4.8)
   manifest.json                         OTA manifest: version and app image per variant
   webflasher-<variant>.json             ESP Web Tools manifest (P5.4), paths relative to it
+  nvs-<board>.bin                       NVS image that selects the board profile (P5.4c)
+  webflasher-board-<board>.json         manifest per clock of flasher/clocks.json: factory image,
+                                        board NVS image and default faces - a variant serves
+                                        several clocks, so the installer stores the profile
   SHA256SUMS
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -51,6 +58,33 @@ def variant_info(variant_file: Path) -> dict:
             "flash": Path(table.group(1)).stem}
 
 
+def partition(table: Path, name: str) -> tuple[int, int]:
+    """(offset, size) of partition `name` of a partition table CSV."""
+    with table.open(encoding="utf-8") as f:
+        for row in csv.reader(line for line in f if not line.lstrip().startswith("#")):
+            cells = [c.strip() for c in row]
+            if cells and cells[0] == name:
+                return int(cells[3], 0), int(cells[4], 0)
+    raise ValueError(f"{table}: no {name} partition")
+
+
+def board_nvs_image(board: str, size: int, out: Path) -> None:
+    """NVS partition image with namespace "board", key "profile" = `board` (components/board,
+    board_nvs.c), made by ESP-IDF's NVS partition generator."""
+    if not re.fullmatch(r"[a-z0-9_]{1,23}", board):
+        raise ValueError(f"bad board id {board!r}")
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "board.csv"
+        src.write_text(f"key,type,encoding,value\nboard,namespace,,\nprofile,data,string,{board}\n",
+                       encoding="utf-8")
+        subprocess.run([sys.executable, "-m", "esp_idf_nvs_partition_gen", "generate", str(src),
+                        str(out), hex(size)], check=True, capture_output=True)
+
+
+def load_clocks(path: Path = ROOT / "flasher" / "clocks.json") -> list[dict]:
+    return json.loads(path.read_text(encoding="utf-8"))["clocks"]
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -68,9 +102,13 @@ def ota_manifest(version: str, apps: dict[str, Path], published: str) -> dict:
 
 
 def web_flasher_manifest(version: str, chip: str, factory: str, storage: str | None,
-                         storage_offset: int | None) -> dict:
-    """ESP Web Tools manifest for one variant: the factory image and, if any, the storage."""
+                         storage_offset: int | None, nvs: tuple[str, int] | None = None) -> dict:
+    """ESP Web Tools manifest for one variant: the factory image and, if any, the storage. With
+    `nvs` (file, offset) the board NVS image follows the factory image, which leaves the NVS
+    region erased."""
     parts = [{"path": factory, "offset": 0}]
+    if nvs:
+        parts.append({"path": nvs[0], "offset": nvs[1]})
     if storage and storage_offset is not None:
         parts.append({"path": storage, "offset": storage_offset})
     return {
@@ -82,7 +120,8 @@ def web_flasher_manifest(version: str, chip: str, factory: str, storage: str | N
 
 
 def collect(version: str, build: Path, storage: Path, out: Path,
-            variants_dir: Path = ROOT / "variants") -> list[Path]:
+            variants_dir: Path = ROOT / "variants", clocks: list[dict] | None = None) -> list[Path]:
+    clocks = load_clocks() if clocks is None else clocks
     out.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     apps: dict[str, Path] = {}
@@ -113,12 +152,26 @@ def collect(version: str, build: Path, storage: Path, out: Path,
             if not (out / st_name).exists():
                 copy(st_src, st_name)
             st_offset = storage_partition(ROOT / info["table"])[0]
+        st_file = st_name if st_offset is not None else None
         wf = out / f"webflasher-{variant}.json"
         wf.write_text(json.dumps(web_flasher_manifest(version, info["chip"], factory.name,
-                                                      st_name if st_offset is not None else None,
-                                                      st_offset), indent=2) + "\n",
+                                                      st_file, st_offset), indent=2) + "\n",
                       encoding="utf-8")
         written.append(wf)
+        nvs_offset, nvs_size = partition(ROOT / info["table"], "nvs")
+        for clock in clocks:
+            board = clock.get("board")
+            if not board or not clock.get("supported") or clock["variant"] != variant:
+                continue
+            nvs = out / f"nvs-{board}.bin"
+            board_nvs_image(board, nvs_size, nvs)
+            written.append(nvs)
+            bf = out / f"webflasher-board-{board}.json"
+            bf.write_text(json.dumps(web_flasher_manifest(version, info["chip"], factory.name,
+                                                          st_file, st_offset,
+                                                          (nvs.name, nvs_offset)), indent=2)
+                          + "\n", encoding="utf-8")
+            written.append(bf)
     if not apps:
         raise ValueError("no variant was built")
     published = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

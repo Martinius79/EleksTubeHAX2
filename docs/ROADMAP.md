@@ -279,6 +279,32 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-11 – Phase 7 boards (P7.1–P7.10) and P5.4c, awaiting the owner's visual check – All
+  ten profiles are in `components/board` (pins from v1). New parts: `i2cbus` component (shared
+  `i2c_master` buses), 74HC595 CS backend (bit-banged, optional OE/MR pins), I2C-expander CS
+  backend with expander dimming (MarvelTubes Mini), ST7735 init (80×160, BGR), DS3231 and
+  RX8025T over I2C (oscillator-stop / voltage-low flags mean "not set"), ESP32 touch pads
+  (DEsign: hold right = MODE hold, hold left = POWER) and APDS-9960 swipes (up/down =
+  left/right, left = POWER, right = MODE), buzzer held low at boot, PICO-D4 pin rules
+  (EleksTube Gen2). Variant defaults: esp32s2-4MB xunfeng, esp32s2-16MB marveltubes,
+  esp32-16MB marveltubes_gen2, esp32s3-8MB ipstube_s3, esp32c3-4MB marveltubes_mini (console on
+  USB-Serial-JTAG); esp32-4MB serves five clocks and has no default, so the web installer now
+  writes an NVS image with `board/profile` per clock (`webflasher-board-<id>.json`,
+  `nvs-<id>.bin` after the factory image; `esp-idf-nvs-partition-gen` 0.4.0). Host tests
+  133/133. Migrated over USB from v1 and booted without errors: EleksTube (DS3231 found),
+  EleksTube Gen2 ×2 (PICO-D4, QIO 80 MHz works), PunkCyber ×2, NovelLife SE (RX8025T found,
+  APDS-9960 ID 0xa8), DEsign (ST7735 at 27 MHz, DS3231 found, OTA over the API worked, touch
+  baselines about 900 / 700), Xunfeng (DS3231 found), MarvelTubes (RX8025T found, SPI 20 MHz),
+  MarvelTubes Mini (expander ready, SPI 10 MHz). Not connected: MarvelTubes Gen2 (P7.8) and
+  IPSTube S3 (P7.10) - built, not run; both stay "not supported" in `flasher/clocks.json` until
+  tested. Checklist for the visual check per clock (tick P7.x after it): picture right side up,
+  colours right (BGR), no offset or garbage lines on the ST7735 clocks; digit order left to
+  right (PunkCyber, Xunfeng reversed); all buttons / touch pads / swipes; display dimming (PWM,
+  switch or expander) and night mode; backlight LEDs in digit order; buzzer silent; time kept
+  over a power cycle without WiFi on the RTC clocks. P5.4c still needs one real install from
+  the Pages site. Follow-ups: esp32c3-4MB has only 9 % of its app slot free; the menu hints say
+  "MODE" also on the touch clock; v1 also knows a BeFunS HG6 clock (not planned yet).
+
 - 2026-12-11 – follow-ups from the Phase 6 test – New setting `led.count` (0: board value,
   up to 64; applies after a restart) for the IPSTube with the 34-LED stripe. 34 LEDs need 816
   RMT symbols, more than the ESP32 has for one channel: the backlight now takes the largest RMT
