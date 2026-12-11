@@ -134,6 +134,7 @@ function Field({
         {meta.label}
       </label>
       {input}
+      {meta.hint && <small class="hint">{meta.hint}</small>}
     </div>
   );
 }

@@ -64,7 +64,10 @@ esp_err_t backlight_start(const board_profile_t *board)
     if (board->leds.pin == BOARD_PIN_NONE || board->leds.count == 0) {
         return ESP_ERR_NOT_SUPPORTED;
     }
-    s.count = board->leds.count;
+    // led.count: LEDs on the data line, e.g. an IPSTube with the 34-LED stripe (0: board value)
+    int32_t count = 0;
+    cfg_get_int("led.count", &count);
+    s.count = count > 0 ? (int)count : board->leds.count;
     s.reversed = board->digits_reversed;
     s.frame = calloc((size_t)s.count, sizeof(bl_rgb_t));
     s.sent = calloc((size_t)s.count, sizeof(bl_rgb_t));
@@ -78,13 +81,19 @@ esp_err_t backlight_start(const board_profile_t *board)
     };
     // RMT memory for the whole frame (24 symbols per LED), so the transmission needs no refill
     // interrupt: a late refill (WiFi / flash activity) corrupted the bits of the later LEDs and
-    // made them flicker. Chips without enough RMT memory fall back to the default size.
+    // made them flicker. A long stripe may not fit the chip's RMT memory: then take the largest
+    // size that can be allocated (fewer, less urgent refills), at last the default.
     size_t block = SOC_RMT_MEM_WORDS_PER_CHANNEL;
     led_strip_rmt_config_t rmt_cfg = {
         .resolution_hz = 10 * 1000 * 1000,
         .mem_block_symbols = ((size_t)s.count * 24 + block - 1) / block * block,
     };
-    if (led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s.strip) != ESP_OK) {
+    esp_err_t err;
+    while ((err = led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s.strip)) != ESP_OK &&
+           rmt_cfg.mem_block_symbols > block) {
+        rmt_cfg.mem_block_symbols -= block;
+    }
+    if (err != ESP_OK) {
         ESP_LOGW(TAG, "no RMT memory for %u symbols, using the default",
                  (unsigned)rmt_cfg.mem_block_symbols);
         rmt_cfg.mem_block_symbols = 0;

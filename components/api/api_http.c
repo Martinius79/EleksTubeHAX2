@@ -23,6 +23,7 @@
 #include "esp_partition.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "faces.h"
 #include "faceview.h"
 #include "factory.h"
 #include "lwip/sockets.h"
@@ -213,6 +214,8 @@ static esp_err_t get_status(httpd_req_t *req)
         cJSON *d = cJSON_AddObjectToObject(o, "display");
         cJSON_AddNumberToObject(d, "width", display_width());
         cJSON_AddNumberToObject(d, "height", display_height());
+        // the panels can be dimmed by PWM (disp.hwdim); some boards lack the part (no Q1)
+        cJSON_AddBoolToObject(d, "hwdim", board && board->dim.mode == BOARD_DIM_PWM);
     }
     add_time(o);
     add_wifi(o);
@@ -742,6 +745,9 @@ static esp_err_t delete_face(httpd_req_t *req)
     char name[CFG_STR_MAX];
     if (!authorised(req) || !face_name(req, name, sizeof(name))) {
         return ESP_OK;
+    }
+    if (strcmp(name, FACES_BUILTIN_NAME) == 0) {
+        return send_error(req, "400 Bad Request", "the embedded face cannot be deleted");
     }
     esp_err_t err = faceview_remove(name);
     return err == ESP_OK ? send_ok(req) : send_error(req, status_for(err), "cannot delete");
