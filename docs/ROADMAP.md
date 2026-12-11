@@ -206,6 +206,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 | P7.8 | MarvelTubes Gen2 | esp32-16MB | no RTC, SPI 20 MHz |
 | P7.9 | MarvelTubes Mini | esp32c3-4MB | `i2c_expander` CS + dimming, ST7735 80×160, USB-CDC |
 | P7.10 | IPSTube S3 | esp32s3-8MB | S3 pins, CGRAM offset, no RTC |
+| P7.11 | BeFunS HG6 | esp32-8MB-dio | ST7735 80×160, `ds1307` (XL1307), 3 buttons, no hardware dimming |
 
 SI HAI is not supported in v2. Each board without owner hardware is released as
 "community tested" until confirmed.
@@ -278,6 +279,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-11 – P7.11 BeFunS HG6 (new) – Profile from the v1 measurements (`docs/Hardware BeFunS
+  HG6` in v1): ST7735 80x160 red tab as on the DEsign (BGR: TFT_eSPI's REDTAB160x80 default),
+  direct CS lines, hard-wired backlight (software dimming only), three buttons (no power
+  button), XL1307 = DS1307 clone (new RTC type; the clock-halt bit means "not set"), buzzer.
+  Shares the image variant `esp32-8MB-dio` with the IPSTube Gen1 (both DIO 40 MHz); the
+  variant now enables the Boya flash driver (the generic one warned at every boot). Migrated
+  from v1 over USB after a full flash backup (kept locally): DS1307 found with a valid time, 6
+  panels at SPI 20 MHz, 6 LEDs, nixie-glow and the 80x160 default faces (580 KB of 1.9 MB). The
+  IPSTube H402 got the current build and `varisymbol` over the API. Visual check open (also the
+  LED order: the chain starts at the leftmost tube).
 
 - 2026-12-11 – P7.8 MarvelTubes Gen2 on hardware, all clocks updated – Migrated from v1 over
   USB: build default profile, 6 panels at SPI 20 MHz, NTP time (no RTC), no errors in the boot

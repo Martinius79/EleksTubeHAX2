@@ -13,3 +13,6 @@ CONFIG_BOARD_DEFAULT_ID="ipstube_gen1"
 
 # Image variant name (OTA updates pick the matching release image, P5.2).
 CONFIG_APP_VARIANT="esp32-8MB-dio"
+
+# BeFunS HG6: BoyaMicro 25Q64 flash (the generic driver works, but warns at every boot).
+CONFIG_SPI_FLASH_SUPPORT_BOYA_CHIP=y
