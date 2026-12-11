@@ -2,7 +2,7 @@
   "_comment": "Clock models of the web flasher (P5.4): image variant, board profile id (components/board, stored by the installer, P5.4c), panel size (selects the storage image with the default faces) and whether the clock is supported. Keep in step with the board profiles and ROADMAP Phase 7.",
   "clocks": [
     {"name": "IPSTube H401 / H402 (Gen1)", "variant": "esp32-8MB-dio", "board": "ipstube_gen1", "panel": "135x240", "supported": true},
-    {"name": "IPSTube S3", "variant": "esp32s3-8MB", "board": "ipstube_s3", "panel": "135x240", "supported": false},
+    {"name": "IPSTube S3", "variant": "esp32s3-8MB", "board": "ipstube_s3", "panel": "135x240", "supported": true},
     {"name": "EleksTube (original)", "variant": "esp32-4MB", "board": "elekstube", "panel": "135x240", "supported": true},
     {"name": "EleksTube Gen2", "variant": "esp32-4MB", "board": "elekstube_gen2", "panel": "135x240", "supported": true},
     {"name": "PunkCyber / RGB Glow Tube", "variant": "esp32-4MB", "board": "punkcyber", "panel": "135x240", "supported": true},
