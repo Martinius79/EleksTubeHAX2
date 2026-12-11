@@ -666,7 +666,7 @@ esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len, b
             err = parse_switch(payload, len, &on);
             cJSON_AddBoolToObject(p, e->cfg, on != (e->factor < 0));
         } else if (e->kind == KIND_NUMBER) {
-            double v;
+            double v = 0;
             err = parse_number(payload, len, &v);
             // the settings check the range (api_config_patch)
             cJSON_AddNumberToObject(p, e->cfg, round(v * e->factor));
