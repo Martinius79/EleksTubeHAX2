@@ -386,7 +386,8 @@ static const menu_item_t ITEMS_DISPLAY[] = {
      .get = get_bright,
      .set = set_bright},
     {.label = "Night mode", .kind = MENU_SUB, .sub = ITEMS_NIGHT, .count = COUNT(ITEMS_NIGHT)},
-    // off for clocks whose PWM dimming shows no effect (IPSTube without the Q1 transistor)
+    // off for clocks whose PWM dimming shows no effect (IPSTube without the Q1 transistor);
+    // must stay last: hidden on boards that cannot dim in hardware (ui_start)
     {.label = "Hardware dimming", .kind = MENU_BOOL, .key = "disp.hwdim"},
 };
 
@@ -403,7 +404,10 @@ static const menu_item_t ITEMS_SYSTEM[] = {
     {.label = "Free memory", .kind = MENU_INFO, .info = info_memory},
 };
 
-static const menu_item_t ITEMS_ROOT[] = {
+#define ROOT_DISPLAY 2 // index in ITEMS_ROOT
+
+static menu_item_t ITEMS_ROOT[] = {
+    // not const: ui_start() hides what a board cannot do
     {.label = "Clock face", .kind = MENU_FACE},
     {.label = "Light", .kind = MENU_SUB, .sub = ITEMS_LIGHT, .count = COUNT(ITEMS_LIGHT)},
     {.label = "Display", .kind = MENU_SUB, .sub = ITEMS_DISPLAY, .count = COUNT(ITEMS_DISPLAY)},
@@ -1038,6 +1042,11 @@ esp_err_t ui_start(void)
                  : MENU_KEYS_FOUR;
     const input_timing_t timing = INPUT_TIMING_DEFAULT;
     s.long_ms = timing.long_ms;
+    bool hw_dim =
+        board && (board->dim.mode == BOARD_DIM_PWM || board->dim.mode == BOARD_DIM_I2C_EXPANDER);
+    if (!hw_dim) { // "Hardware dimming" (the last display entry) would change nothing
+        ITEMS_ROOT[ROOT_DISPLAY].count = COUNT(ITEMS_DISPLAY) - 1;
+    }
     s.style = -1;
     s.events = xQueueCreate(8, sizeof(input_event_t));
     if (!s.events) {
