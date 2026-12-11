@@ -65,7 +65,10 @@ the night levels (`night.bright`, `night.led`). The state is sent again when the
 
 When it connects, the clock subscribes to the topics v1 left retained: the discovery topics of
 the v1 entities (`main`, `back`, `use_twelve_hours`, `blank_zero_hours`, `pulse_bpm`,
-`breath_bpm`, `rainbow_duration`) and `elekstubehax/<id>/status`, each with `+` as node id.
+`breath_bpm`, `rainbow_duration`, and from later v1 versions `tz_auto`, `tz_offset`,
+`night_dimming`, `night_start`, `day_start`, `night_screen`, `night_backlight`) and
+`elekstubehax/<id>/status`, each with `+` as node id and `#` at the end (v1 cut its topics to 63
+characters, so `.../config` could end up as `.../confi`). v2 entities never use these names.
 Every one whose node id ends in the clock's own MAC suffix (`-a1b2c3`) gets an empty retained
 message, so Home Assistant drops the dead v1 entities of this device, also those v1 published
 under an older name of the clock (D-031). Other clocks' topics are never touched.

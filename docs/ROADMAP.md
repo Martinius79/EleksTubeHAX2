@@ -280,7 +280,7 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
-- 2026-12-11 – fix (P6.2, D-031) – Home Assistant still showed v1 entities on the BeFunS ("Main", "Back", "Blank Zero Hours" twice): v1 had used the node ids `befuns-96e080` and `f-v2024-96e080` there, the v2 id is `befuns-hg6-96e080`, and HA merges devices by MAC. The broker also still held `marveltubes_mini-54e438` (v2: `marveltubes-mini-54e438`). The clock now subscribes to the v1 topic patterns and empties every retained v1 topic whose node id ends in its own MAC suffix. 136 host tests.
+- 2026-12-11 – fix (P6.2, D-031) – Home Assistant still showed v1 entities on the BeFunS ("Main", "Back", "Blank Zero Hours" twice): v1 had used the node ids `befuns-96e080` and `f-v2024-96e080` there, the v2 id is `befuns-hg6-96e080`, and HA merges devices by MAC. The broker also still held `marveltubes_mini-54e438` (v2: `marveltubes-mini-54e438`). The clock now subscribes to the v1 topic patterns and empties every retained v1 topic whose node id ends in its own MAC suffix. Second clock (IPSTube S3): v1 had also published seven later entities (`tz_auto`, `night_start`, ...) and cut long topics to 63 characters (`.../rainbow_duration/confi`); both are matched now (subscription filters end in `#`). 136 host tests.
 - 2026-12-11 – P7.11 BeFunS HG6 (new) – Profile from the v1 measurements (`docs/Hardware BeFunS
   HG6` in v1): ST7735 80x160 red tab as on the DEsign (BGR: TFT_eSPI's REDTAB160x80 default),
   direct CS lines, hard-wired backlight (software dimming only), three buttons (no power

@@ -126,14 +126,16 @@ static void test_v1_topics(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_v1_topic_count();
-    TEST_ASSERT_EQUAL(8, n); // seven v1 entities + the v1 status topic
+    TEST_ASSERT_EQUAL(15, n); // fourteen v1 entities + the v1 status topic
     TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 0, topic, sizeof(topic)));
     TEST_ASSERT_EQUAL_STRING("homeassistant/light/ipstube-a1b2c3/main/config", topic);
     TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 6, topic, sizeof(topic)));
     TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/rainbow_duration/config", topic);
-    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 7, topic, sizeof(topic)));
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 13, topic, sizeof(topic)));
+    TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/night_backlight/config", topic);
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, 14, topic, sizeof(topic)));
     TEST_ASSERT_EQUAL_STRING("elekstubehax/ipstube-a1b2c3/status", topic);
-    TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&DEV, 8, topic, sizeof(topic)));
+    TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&DEV, 15, topic, sizeof(topic)));
     // never a topic of v2 itself or of another clock
     for (size_t i = 0; i < n; i++) {
         TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&DEV, i, topic, sizeof(topic)));
@@ -149,13 +151,13 @@ static void test_v1_topics(void)
     mqtt_ha_device_t no_disc = DEV;
     no_disc.disc = "";
     TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&no_disc, 0, topic, sizeof(topic)));
-    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&no_disc, 7, topic, sizeof(topic)));
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&no_disc, 14, topic, sizeof(topic)));
     TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&DEV, 0, topic, 20)); // does not fit
     mqtt_ha_device_t any = DEV;
     any.id = "+"; // the subscription filters
     TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&any, 1, topic, sizeof(topic)));
-    TEST_ASSERT_EQUAL_STRING("homeassistant/light/+/back/config", topic);
-    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&any, 7, topic, sizeof(topic)));
+    TEST_ASSERT_EQUAL_STRING("homeassistant/light/+/back/#", topic);
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&any, 14, topic, sizeof(topic)));
     TEST_ASSERT_EQUAL_STRING("elekstubehax/+/status", topic);
 }
 
@@ -172,6 +174,14 @@ static void test_v1_match(void)
     TEST_ASSERT_TRUE(v1_match("homeassistant/switch/ipstube_gen1-a1b2c3/blank_zero_hours/config"));
     TEST_ASSERT_TRUE(v1_match("homeassistant/number/x-a1b2c3/rainbow_duration/config"));
     TEST_ASSERT_TRUE(v1_match("elekstubehax/old-name-a1b2c3/status"));
+    TEST_ASSERT_TRUE(v1_match("homeassistant/switch/ipstube-a1b2c3/tz_auto/config"));
+    TEST_ASSERT_TRUE(v1_match("homeassistant/number/ipstube-a1b2c3/night_backlight/config"));
+    // v1 cut topics to 63 characters
+    TEST_ASSERT_TRUE(v1_match("homeassistant/number/ipstube-gen3-a1b2c3/rainbow_duration/confi"));
+    TEST_ASSERT_TRUE(v1_match("homeassistant/switch/ipstube-gen3-a1b2c3/use_twelve_hours/c"));
+    TEST_ASSERT_FALSE(v1_match("homeassistant/switch/ipstube-a1b2c3/use_twelve_hours/"));
+    TEST_ASSERT_FALSE(v1_match("homeassistant/switch/ipstube-a1b2c3/use_twelve_hours/configx"));
+    TEST_ASSERT_FALSE(v1_match("homeassistant/switch/ipstube-a1b2c3/use_twelve_hours/conf/x"));
     // another clock, a v2 entity, a malformed or unrelated topic
     TEST_ASSERT_FALSE(v1_match("homeassistant/light/ipstube-a1b2c4/main/config"));
     TEST_ASSERT_FALSE(v1_match("homeassistant/light/ipstube-a1b2c3/display/config"));

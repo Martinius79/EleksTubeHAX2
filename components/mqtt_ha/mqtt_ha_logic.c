@@ -213,6 +213,14 @@ static const char *const V1_ENTITIES[][2] = {
     {"number", "pulse_bpm"},
     {"number", "breath_bpm"},
     {"number", "rainbow_duration"},
+    // later v1 versions ("extras")
+    {"switch", "tz_auto"},
+    {"number", "tz_offset"},
+    {"switch", "night_dimming"},
+    {"number", "night_start"},
+    {"number", "day_start"},
+    {"number", "night_screen"},
+    {"number", "night_backlight"},
 };
 #define V1_ENTITY_COUNT (sizeof(V1_ENTITIES) / sizeof(V1_ENTITIES[0]))
 
@@ -228,8 +236,9 @@ bool mqtt_ha_v1_topic(const mqtt_ha_device_t *dev, size_t index, char *topic, si
         if (!dev->disc[0]) {
             return false; // no discovery: nothing of v1's to remove there either
         }
-        n = snprintf(topic, size, "%s/%s/%s/%s/config", dev->disc, V1_ENTITIES[index][0], dev->id,
-                     V1_ENTITIES[index][1]);
+        // the filter ends in '#': v1 cut topics to 63 characters (".../config" became ".../confi")
+        n = snprintf(topic, size, "%s/%s/%s/%s/%s", dev->disc, V1_ENTITIES[index][0], dev->id,
+                     V1_ENTITIES[index][1], strcmp(dev->id, "+") == 0 ? "#" : "config");
     } else if (index == V1_ENTITY_COUNT) {
         n = snprintf(topic, size, "elekstubehax/%s/status", dev->id);
     } else {
@@ -272,13 +281,31 @@ static bool v1_pattern(const mqtt_ha_device_t *dev, const char *topic, size_t le
     return v1_node_of(dev, topic, len - t);
 }
 
+/** "<head><node>/<name>/<config or a cut-off start of it>" with a v1 node id of this clock. */
+static bool v1_entity(const mqtt_ha_device_t *dev, const char *topic, size_t len, const char *head,
+                      const char *name)
+{
+    if (!eat(&topic, &len, head)) {
+        return false;
+    }
+    const char *slash = memchr(topic, '/', len);
+    if (!slash || !v1_node_of(dev, topic, (size_t)(slash - topic))) {
+        return false;
+    }
+    len -= (size_t)(slash - topic) + 1;
+    topic = slash + 1;
+    if (!eat(&topic, &len, name) || !eat(&topic, &len, "/")) {
+        return false;
+    }
+    return len > 0 && len <= 6 && memcmp(topic, "config", len) == 0;
+}
+
 bool mqtt_ha_v1_match(const mqtt_ha_device_t *dev, const char *topic, size_t len)
 {
-    char head[MQTT_HA_TOPIC_MAX], tail[48];
+    char head[MQTT_HA_TOPIC_MAX];
     for (size_t i = 0; i < V1_ENTITY_COUNT && dev->disc[0]; i++) {
         snprintf(head, sizeof(head), "%s/%s/", dev->disc, V1_ENTITIES[i][0]);
-        snprintf(tail, sizeof(tail), "/%s/config", V1_ENTITIES[i][1]);
-        if (v1_pattern(dev, topic, len, head, tail)) {
+        if (v1_entity(dev, topic, len, head, V1_ENTITIES[i][1])) {
             return true;
         }
     }
