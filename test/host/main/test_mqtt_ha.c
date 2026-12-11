@@ -356,6 +356,9 @@ static void test_select_and_switches(void)
     TEST_ASSERT_EQUAL_STRING("nixie-glow", face);
     TEST_ASSERT_EQUAL(ESP_OK, run("twelve_hour", "ON", &mem));
     TEST_ASSERT_EQUAL(0, value("clock.24h"));
+    TEST_ASSERT_EQUAL(1, value("clock.lead0")); // on by default
+    TEST_ASSERT_EQUAL(ESP_OK, run("leading_zero", "OFF", &mem));
+    TEST_ASSERT_EQUAL(0, value("clock.lead0"));
     TEST_ASSERT_EQUAL(ESP_OK, run("leading_zero", "ON", &mem));
     TEST_ASSERT_EQUAL(1, value("clock.lead0"));
     TEST_ASSERT_EQUAL(ESP_OK, run("night_mode", "ON", &mem));

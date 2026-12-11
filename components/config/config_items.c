@@ -22,7 +22,7 @@ const cfg_item_t cfg_items[] = {
     {"time.ntp_min", CFG_TYPE_INT,  60,        1,   1440,      NULL,            0,  "NTP sync interval in minutes", 0},
     {"time.ntp_dhcp", CFG_TYPE_BOOL, 0,        0,   1,         NULL,            0,  "Also use the NTP server from DHCP (router)", 0},
     {"clock.24h",    CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "24-hour format", 0},
-    {"clock.lead0",  CFG_TYPE_BOOL, 0,         0,   1,         NULL,            0,  "Show leading zero of the hour", 0},
+    {"clock.lead0",  CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Show leading zero of the hour", 0},
     {"clock.face",   CFG_TYPE_STR,  0,         0,   0,         "nixie-glow",    31, "Active clock face", 0},
     {"disp.bright",  CFG_TYPE_INT,  255,       0,   255,       NULL,            0,  "Display brightness", 0},
     {"disp.hwdim",   CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Dim by PWM if the board can (off: scale the pixels)", 0},

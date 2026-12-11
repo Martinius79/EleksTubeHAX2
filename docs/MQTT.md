@@ -42,7 +42,7 @@ scene that sets several values gives one update) and every 60 s:
 ```json
 {"display": {"on": true, "brightness": 255, "effect": "nixie-glow"},
  "backlight": {"on": true, "brightness": 128, "effect": "Constant", "r": 255, "g": 96, "b": 0},
- "face": "nixie-glow", "twelve_hour": false, "leading_zero": false, "night_mode": false,
+ "face": "nixie-glow", "twelve_hour": false, "leading_zero": true, "night_mode": false,
  "rssi": -61, "uptime": 3600}
 ```
 
