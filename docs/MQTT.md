@@ -63,10 +63,12 @@ Brightness works like the on-device menu: by day the lights show and set the day
 (`disp.bright`, `led.bright`), while the night levels apply (night mode on and inside its window)
 the night levels (`night.bright`, `night.led`). The state is sent again when the period changes.
 
-When it connects, the clock publishes empty retained messages to the discovery topics a v1
-clock with the **same id** left (`main`, `back`, `use_twelve_hours`, `blank_zero_hours`,
-`pulse_bpm`, `breath_bpm`, `rainbow_duration`) and to `elekstubehax/<id>/status`, so Home
-Assistant drops the dead v1 entities of this device. Other clocks' topics are never touched.
+When it connects, the clock subscribes to the topics v1 left retained: the discovery topics of
+the v1 entities (`main`, `back`, `use_twelve_hours`, `blank_zero_hours`, `pulse_bpm`,
+`breath_bpm`, `rainbow_duration`) and `elekstubehax/<id>/status`, each with `+` as node id.
+Every one whose node id ends in the clock's own MAC suffix (`-a1b2c3`) gets an empty retained
+message, so Home Assistant drops the dead v1 entities of this device, also those v1 published
+under an older name of the clock (D-031). Other clocks' topics are never touched.
 
 Commands become a settings patch and go through the same checks as `PATCH /api/config` (an
 unknown clock face is refused there); an invalid value is logged and the state is sent again, so

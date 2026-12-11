@@ -238,6 +238,53 @@ bool mqtt_ha_v1_topic(const mqtt_ha_device_t *dev, size_t index, char *topic, si
     return n > 0 && (size_t)n < size;
 }
 
+/** True if [s, s + len) starts with `prefix`; advances s and len past it. */
+static bool eat(const char **s, size_t *len, const char *prefix)
+{
+    size_t n = strlen(prefix);
+    if (*len < n || memcmp(*s, prefix, n) != 0) {
+        return false;
+    }
+    *s += n;
+    *len -= n;
+    return true;
+}
+
+/** A v1 node id of this clock: "<something>-<mac suffix of dev->id>", no '/' in it. */
+static bool v1_node_of(const mqtt_ha_device_t *dev, const char *node, size_t len)
+{
+    const char *suffix = strrchr(dev->id, '-');
+    if (!suffix || len <= strlen(suffix) || memchr(node, '/', len)) {
+        return false;
+    }
+    size_t n = strlen(suffix);
+    return memcmp(node + len - n, suffix, n) == 0;
+}
+
+/** Matches `topic` against "<head><node><tail>" with a v1 node id of this clock. */
+static bool v1_pattern(const mqtt_ha_device_t *dev, const char *topic, size_t len, const char *head,
+                       const char *tail)
+{
+    size_t t = strlen(tail);
+    if (!eat(&topic, &len, head) || len <= t || memcmp(topic + len - t, tail, t) != 0) {
+        return false;
+    }
+    return v1_node_of(dev, topic, len - t);
+}
+
+bool mqtt_ha_v1_match(const mqtt_ha_device_t *dev, const char *topic, size_t len)
+{
+    char head[MQTT_HA_TOPIC_MAX], tail[48];
+    for (size_t i = 0; i < V1_ENTITY_COUNT && dev->disc[0]; i++) {
+        snprintf(head, sizeof(head), "%s/%s/", dev->disc, V1_ENTITIES[i][0]);
+        snprintf(tail, sizeof(tail), "/%s/config", V1_ENTITIES[i][1]);
+        if (v1_pattern(dev, topic, len, head, tail)) {
+            return true;
+        }
+    }
+    return v1_pattern(dev, topic, len, "elekstubehax/", "/status");
+}
+
 char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
 {
     char face[CFG_STR_MAX] = "";

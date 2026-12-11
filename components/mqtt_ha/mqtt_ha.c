@@ -102,6 +102,21 @@ void mqtt_ha_publish_soon(void)
 
 static void handle_data(esp_mqtt_event_handle_t e)
 {
+    const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
+    if (e->current_data_offset == 0 && e->total_data_len > 0 &&
+        mqtt_ha_v1_match(&dev, e->topic, (size_t)e->topic_len)) {
+        char topic[MQTT_HA_TOPIC_MAX];
+        if ((size_t)e->topic_len < sizeof(topic)) {
+            memcpy(topic, e->topic, e->topic_len);
+            topic[e->topic_len] = '\0';
+            if (strcmp(topic, s.status_topic) == 0) {
+                return; // mqtt.base "elekstubehax": that is our own status
+            }
+            ESP_LOGI(TAG, "clearing v1 topic %s", topic);
+            esp_mqtt_client_enqueue(s.client, topic, "", 0, 1, 1, true);
+        }
+        return;
+    }
     if (e->current_data_offset != 0 || e->data_len != e->total_data_len) {
         return; // commands are small; fragments are not ours
     }
@@ -310,13 +325,14 @@ static void publish_discovery(void)
     }
 }
 
-/** Empty retained messages: Home Assistant forgets the entities a v1 clock of this id left. */
-static void clear_v1_topics(const mqtt_ha_device_t *dev)
+/** The broker sends what v1 left retained; handle_data() clears what belongs to this clock. */
+static void subscribe_v1_topics(void)
 {
+    const mqtt_ha_device_t any = {.id = "+", .disc = s.disc};
     char topic[MQTT_HA_TOPIC_MAX];
     for (size_t i = 0; i < mqtt_ha_v1_topic_count(); i++) {
-        if (mqtt_ha_v1_topic(dev, i, topic, sizeof(topic))) {
-            esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1);
+        if (mqtt_ha_v1_topic(&any, i, topic, sizeof(topic))) {
+            esp_mqtt_client_subscribe(s.client, topic, 0);
         }
     }
 }
@@ -363,8 +379,7 @@ static void task(void *arg)
                 snprintf(topic, sizeof(topic), "%s/status", s.disc);
                 esp_mqtt_client_subscribe(s.client, topic, 1);
             }
-            const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
-            clear_v1_topics(&dev); // a clock moved from v1 keeps no dead v1 entities (D-029)
+            subscribe_v1_topics(); // a clock moved from v1 keeps no dead v1 entities (D-031)
         }
         // after an upload or delete the face lists (select options, display effects) change
         if ((bits & (BIT_CONNECTED | BIT_HA_ONLINE)) ||

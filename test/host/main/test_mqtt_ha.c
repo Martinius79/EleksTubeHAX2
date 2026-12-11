@@ -151,6 +151,42 @@ static void test_v1_topics(void)
     TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&no_disc, 0, topic, sizeof(topic)));
     TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&no_disc, 7, topic, sizeof(topic)));
     TEST_ASSERT_FALSE(mqtt_ha_v1_topic(&DEV, 0, topic, 20)); // does not fit
+    mqtt_ha_device_t any = DEV;
+    any.id = "+"; // the subscription filters
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&any, 1, topic, sizeof(topic)));
+    TEST_ASSERT_EQUAL_STRING("homeassistant/light/+/back/config", topic);
+    TEST_ASSERT_TRUE(mqtt_ha_v1_topic(&any, 7, topic, sizeof(topic)));
+    TEST_ASSERT_EQUAL_STRING("elekstubehax/+/status", topic);
+}
+
+static bool v1_match(const char *topic)
+{
+    return mqtt_ha_v1_match(&DEV, topic, strlen(topic));
+}
+
+static void test_v1_match(void)
+{
+    // every name v1 ever used for this clock: same MAC suffix
+    TEST_ASSERT_TRUE(v1_match("homeassistant/light/ipstube-a1b2c3/main/config"));
+    TEST_ASSERT_TRUE(v1_match("homeassistant/light/f-v2024-a1b2c3/back/config"));
+    TEST_ASSERT_TRUE(v1_match("homeassistant/switch/ipstube_gen1-a1b2c3/blank_zero_hours/config"));
+    TEST_ASSERT_TRUE(v1_match("homeassistant/number/x-a1b2c3/rainbow_duration/config"));
+    TEST_ASSERT_TRUE(v1_match("elekstubehax/old-name-a1b2c3/status"));
+    // another clock, a v2 entity, a malformed or unrelated topic
+    TEST_ASSERT_FALSE(v1_match("homeassistant/light/ipstube-a1b2c4/main/config"));
+    TEST_ASSERT_FALSE(v1_match("homeassistant/light/ipstube-a1b2c3/display/config"));
+    TEST_ASSERT_FALSE(v1_match("homeassistant/light/-a1b2c3/main/config"));
+    TEST_ASSERT_FALSE(v1_match("homeassistant/light/a/b-a1b2c3/main/config"));
+    TEST_ASSERT_FALSE(v1_match("homeassistant/sensor/ipstube-a1b2c3/main/config"));
+    TEST_ASSERT_FALSE(v1_match("elekstubehax2/ipstube-a1b2c3/status"));
+    TEST_ASSERT_FALSE(v1_match("elekstubehax/ipstube-a1b2c3/state"));
+    TEST_ASSERT_FALSE(mqtt_ha_v1_match(&DEV, "elekstubehax/ipstube-a1b2c3/status", 20));
+    mqtt_ha_device_t no_disc = DEV;
+    no_disc.disc = "";
+    const char *t = "homeassistant/light/ipstube-a1b2c3/main/config";
+    TEST_ASSERT_FALSE(mqtt_ha_v1_match(&no_disc, t, strlen(t)));
+    t = "elekstubehax/ipstube-a1b2c3/status";
+    TEST_ASSERT_TRUE(mqtt_ha_v1_match(&no_disc, t, strlen(t)));
 }
 
 static void test_state(void)
@@ -326,6 +362,7 @@ void run_mqtt_ha_tests(void)
     RUN_TEST(test_discovery);
     RUN_TEST(test_device_name);
     RUN_TEST(test_v1_topics);
+    RUN_TEST(test_v1_match);
     RUN_TEST(test_state);
     RUN_TEST(test_command_topics);
     RUN_TEST(test_display_light);

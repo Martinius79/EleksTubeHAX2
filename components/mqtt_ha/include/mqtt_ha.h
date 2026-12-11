@@ -70,13 +70,22 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
                             size_t topic_size, char **payload);
 
 /**
- * Retained topics a v1 clock with the same id (host name) left on the broker (its discovery
- * messages and status, v1 base "elekstubehax"): the clock publishes an empty retained message
- * to each when it connects, so Home Assistant drops the old v1 entities of this device. Topic
- * `index` (0 .. mqtt_ha_v1_topic_count() - 1); false if it does not fit or `index` is too big.
+ * Retained topics v1 left on the broker (its discovery messages and status, v1 base
+ * "elekstubehax"), topic `index` (0 .. mqtt_ha_v1_topic_count() - 1) for the node id
+ * `dev->id`; false if it does not fit or `index` is too big. With `dev->id` "+" these are the
+ * filters the clock subscribes to when it connects (D-031).
  */
 size_t mqtt_ha_v1_topic_count(void);
 bool mqtt_ha_v1_topic(const mqtt_ha_device_t *dev, size_t index, char *topic, size_t size);
+
+/**
+ * True if `topic` (`len` bytes, not terminated) is one of the v1 topics above with a node id
+ * of this clock: any name that ends in the MAC suffix of `dev->id` ("-96e080"). v1 changed its
+ * names over time (befuns-96e080, f-v2024-96e080, marveltubes_mini-54e438), and Home Assistant
+ * puts all of them on the v2 device because they share the MAC; the clock clears every such
+ * retained topic with an empty retained message (D-031).
+ */
+bool mqtt_ha_v1_match(const mqtt_ha_device_t *dev, const char *topic, size_t len);
 
 /** The state JSON from the current settings and `live` (malloc'd, free() it; NULL: no memory). */
 char *mqtt_ha_state_json(const mqtt_ha_live_t *live);
