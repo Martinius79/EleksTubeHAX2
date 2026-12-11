@@ -37,35 +37,64 @@ class StorageImage(unittest.TestCase):
                 self.assertEqual(f.read(), face.read_bytes())
 
     def test_default_content_fits_every_table(self):
-        rendered: dict[str, bytes] = {}
-        for table in sorted((ROOT / "partitions").glob("*.csv")):
-            _, size = storage_image.storage_partition(table)
-            presets = storage_image.default_presets(size)
-            for p in presets:
-                if not any(n.startswith(p + "_") for n in rendered):
-                    rendered.update(storage_image.render_presets([p]))
-            extra = {n: d for n, d in rendered.items() if n.rsplit("_", 1)[0] in presets}
-            self.assertEqual(len(extra), 2 * len(presets), table.name)  # both panel sizes
-            image = storage_image.build_image([], size, extra)
-            fs = LittleFS(block_size=4096, block_count=size // 4096, mount=False)
-            fs.context.buffer[:] = image
-            fs.mount()
-            self.assertEqual(sorted(fs.listdir("/faces")), sorted(extra), table.name)
-            name = sorted(extra)[0]
-            with fs.open(f"/faces/{name}", "rb") as f:
-                self.assertEqual(f.read(), extra[name])
-            used = sum(len(d) for d in extra.values())
-            # room for own uploads on every layout
-            self.assertGreater(size - used, 128 * 1024, table.name)
+        rendered: dict[tuple[int, int], dict[str, bytes]] = {}
+
+        def render(names, sizes=None):  # render each panel size once
+            out = {}
+            for size in sizes:
+                if size not in rendered:
+                    rendered[size] = real_render(storage_image.DEFAULT_PRESETS, [size])
+                out.update({n: d for n, d in rendered[size].items()
+                            if n.rsplit("_", 1)[0] in names})
+            return out
+
+        real_render = storage_image.render_presets
+        storage_image.render_presets = render
+        try:
+            chosen = {}
+            for table in sorted((ROOT / "partitions").glob("*.csv")):
+                _, size = storage_image.storage_partition(table)
+                for panel in [(135, 240), (80, 160)]:
+                    what = f"{table.name} {panel}"
+                    extra = storage_image.default_faces(size, [panel])
+                    self.assertTrue(all(n.endswith(f"_{panel[0]}x{panel[1]}.etf")
+                                        for n in extra), what)  # only the clock's panel size
+                    image = storage_image.build_image([], size, extra)
+                    fs = LittleFS(block_size=4096, block_count=size // 4096, mount=False)
+                    fs.context.buffer[:] = image
+                    fs.mount()
+                    self.assertEqual(sorted(fs.listdir("/faces")), sorted(extra), what)
+                    name = sorted(extra)[0]
+                    with fs.open(f"/faces/{name}", "rb") as f:
+                        self.assertEqual(f.read(), extra[name])
+                    used = sum(len(d) for d in extra.values())
+                    # room for own uploads on every layout
+                    self.assertGreater(size - used, 192 * 1024, what)
+                    chosen[(table.stem, panel)] = {n.rsplit("_", 1)[0] for n in extra}
+        finally:
+            storage_image.render_presets = real_render
+        full, small = set(storage_image.DEFAULT_PRESETS), set(storage_image.DEFAULT_PRESETS_SMALL)
+        self.assertEqual(chosen[("4MB", (135, 240))], small)
+        self.assertEqual(chosen[("4MB", (80, 160))], full)
+        self.assertEqual(chosen[("8MB", (135, 240))], full)
+        self.assertEqual(chosen[("16MB", (135, 240))], full)
 
     def test_default_sets(self):
-        self.assertEqual(storage_image.default_presets(0xE0000),  # 4 MB layout
-                         storage_image.DEFAULT_PRESETS_SMALL)
-        self.assertEqual(storage_image.default_presets(0x1E0000),  # 8 MB layout
-                         storage_image.DEFAULT_PRESETS)
         self.assertNotIn("minimal", storage_image.DEFAULT_PRESETS)  # embedded (D-021)
+        self.assertEqual(storage_image.DEFAULT_PRESETS[0], "nixie-glow")  # default clock.face
+        self.assertIn("varisymbol", storage_image.DEFAULT_PRESETS_SMALL)
         self.assertLessEqual(set(storage_image.DEFAULT_PRESETS_SMALL),
                              set(storage_image.DEFAULT_PRESETS))
+        config = (ROOT / "components" / "config" / "config_items.c").read_text(encoding="utf-8")
+        self.assertRegex(config, r'"clock\.face",[^\n]*"nixie-glow"')
+
+    def test_panel_sizes(self):
+        self.assertEqual(storage_image.parse_size("80x160"), (80, 160))
+        for bad in ("80", "x160", "80x", "80*160"):
+            with self.assertRaises(ValueError):
+                storage_image.parse_size(bad)
+        with self.assertRaises(ValueError):
+            storage_image.render_presets(["nixie-glow"], [(64, 64)])
 
     def test_trimmed_image_mounts_over_old_flash_content(self):
         extra = {"a_80x160.etf": bytes(range(256)) * 40, "b_80x160.etf": b"x" * 5000}

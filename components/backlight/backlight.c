@@ -3,6 +3,8 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
+#include <time.h>
 
 #include "backlight.h"
 #include "config.h"
@@ -24,7 +26,8 @@ static struct {
     bool reversed;
     volatile int level_override; // -1 = use setting
     bl_rgb_t *frame;
-    bl_rgb_t *sent; // last frame sent to the LEDs
+    bl_rgb_t *sent;                        // last frame sent to the LEDs
+    volatile int64_t changed_ms[BL_TUBES]; // when digit d last changed (esp_timer ms)
 } s = {.level_override = -1};
 
 void backlight_set_level(int level)
@@ -32,18 +35,60 @@ void backlight_set_level(int level)
     s.level_override = level < 0 ? -1 : (level > 255 ? 255 : level);
 }
 
+void backlight_digits_changed(uint32_t mask)
+{
+    int64_t now = esp_timer_get_time() / 1000;
+    for (int d = 0; d < BL_TUBES; d++) {
+        if (mask & (1u << d)) {
+            s.changed_ms[d] = now;
+        }
+    }
+}
+
+/** Local time in ms after midnight, -1 while the clock has no time yet. */
+static int32_t day_ms(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    struct tm t;
+    time_t secs = tv.tv_sec;
+    localtime_r(&secs, &t);
+    if (t.tm_year < 2024 - 1900) {
+        return -1;
+    }
+    return ((t.tm_hour * 60 + t.tm_min) * 60 + t.tm_sec) * 1000 + (int32_t)(tv.tv_usec / 1000);
+}
+
 static void backlight_task(void *unused)
 {
     for (;;) {
         int32_t mode = BL_MODE_CONSTANT, color = 0xFF6000, bright = 128;
+        int32_t rainbow = BL_RAINBOW_PERIOD_MS, pulse = 30, breath = 12, color2 = 0xFF0040;
+        bool chime = false;
         cfg_get_int("led.mode", &mode);
+        cfg_get_int("led.color2", &color2);
+        cfg_get_bool("led.chime", &chime);
         cfg_get_int("led.color", &color);
         cfg_get_int("led.bright", &bright);
+        cfg_get_int("led.rainbow", &rainbow);
+        cfg_get_int("led.pulse", &pulse);   // per minute
+        cfg_get_int("led.breath", &breath); // per minute
         bl_params_t p = {.mode = (bl_mode_t)mode,
                          .color = (uint32_t)color,
                          .brightness = (uint8_t)(s.level_override >= 0 ? s.level_override : bright),
-                         .reversed = s.reversed};
-        bl_render(&p, (uint32_t)(esp_timer_get_time() / 1000), s.count, s.frame);
+                         .reversed = s.reversed,
+                         .rainbow_ms = (uint32_t)rainbow,
+                         .pulse_ms = pulse > 0 ? 60000u / (uint32_t)pulse : 0,
+                         .breath_ms = breath > 0 ? 60000u / (uint32_t)breath : 0,
+                         .color2 = (uint32_t)color2,
+                         .day_ms = day_ms(),
+                         .chime = chime};
+        int64_t now = esp_timer_get_time() / 1000;
+        for (int d = 0; d < BL_TUBES; d++) {
+            int64_t age = s.changed_ms[d] ? now - s.changed_ms[d] : INT32_MAX;
+            p.digit_age_ms[d] = age > INT32_MAX ? INT32_MAX : (uint32_t)age;
+        }
+        bl_render(&p, (uint32_t)now, s.count, s.frame);
         // WS2812s keep their colour: send only changes (a constant colour is sent once), so a
         // disturbed transmission cannot show as flicker again and again
         if (memcmp(s.frame, s.sent, (size_t)s.count * sizeof(bl_rgb_t)) != 0) {

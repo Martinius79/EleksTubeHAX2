@@ -38,6 +38,7 @@ static struct {
     FILE *file; // NULL: embedded face
     bool open;
     char name[FACES_NAME_MAX + 1];
+    char want[FACES_NAME_MAX + 1]; // last face asked for; shown as soon as it is installed
     uint8_t shown[BOARD_NUM_DIGITS];
     bool force;
 } s;
@@ -134,6 +135,7 @@ esp_err_t faceview_load(const char *name)
 {
     ESP_RETURN_ON_FALSE(s.lock && name, ESP_ERR_INVALID_STATE, TAG, "not initialised");
     lock();
+    strlcpy(s.want, name, sizeof(s.want));
     esp_err_t err;
     if (strcmp(name, FACES_BUILTIN_NAME) == 0) {
         err = open_fallback();
@@ -197,7 +199,8 @@ esp_err_t faceview_install(const char *tmp_path, const char *name)
     }
     if (err == ESP_OK) {
         lock();
-        bool active = release_if_active(name);
+        // also the face the settings ask for while it was missing (empty or formatted storage)
+        bool active = release_if_active(name) || (!s.file && strcmp(s.want, name) == 0);
         err = rename(tmp_path, path) == 0 ? ESP_OK : ESP_FAIL;
         if (active) {
             faceview_load(name);

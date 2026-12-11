@@ -13,3 +13,6 @@ esp_err_t cs_init(const board_profile_t *board);
 
 /** Select exactly the digits in `mask` (bit n = digit n), deselect all others. */
 esp_err_t cs_select(uint8_t mask);
+
+/** Panel brightness 0..255 through the IO expander (BOARD_DIM_I2C_EXPANDER). */
+esp_err_t cs_set_brightness(uint8_t level);

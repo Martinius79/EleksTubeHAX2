@@ -4,7 +4,8 @@
 //
 // Digit index convention (same as v1): 0 = seconds ones, 1 = seconds tens, 2 = minutes ones,
 // 3 = minutes tens, 4 = hours ones, 5 = hours tens. Per-digit hardware data (e.g. cs.pins[])
-// is indexed this way; `digits_reversed` marks boards whose hardware order is mirrored.
+// is indexed this way; `digits_reversed` marks boards whose hardware order is mirrored (it
+// applies to the shift-register outputs and the backlight LEDs).
 
 #pragma once
 
@@ -59,6 +60,7 @@ typedef enum {
     BOARD_RTC_DS1302,  // 3-wire: pins sclk, io, ce
     BOARD_RTC_DS3231,  // I2C: pins scl, sda
     BOARD_RTC_RX8025T, // I2C: pins scl, sda
+    BOARD_RTC_DS1307,  // I2C: pins scl, sda (also XL1307 clones)
 } board_rtc_type_t;
 
 typedef struct {
@@ -80,6 +82,8 @@ typedef struct {
     bool active_low;
     int8_t pins[BOARD_NUM_DIGITS]; // BOARD_CS_GPIO, by digit index
     int8_t data, clock, latch;     // BOARD_CS_HC595
+    int8_t oe, mr;                 // BOARD_CS_HC595: output enable / master reset (both
+                                   // active low; held low / high), NONE if hard-wired
     int8_t sda, scl;               // BOARD_CS_I2C_EXPANDER
     uint8_t i2c_addr;
 } board_cs_t;
@@ -98,7 +102,9 @@ typedef struct {
 
 typedef struct {
     board_input_type_t type;
-    int8_t left, mode, right, power; // buttons, active low; ONE_BUTTON uses `mode`
+    int8_t left, mode, right, power; // buttons, active low; ONE_BUTTON uses `mode`; TOUCH:
+                                     // touch pads (left / right)
+    int8_t sda, scl, irq;            // GESTURE: I2C bus and interrupt pin of the sensor
 } board_input_t;
 
 typedef struct {
@@ -114,6 +120,8 @@ typedef struct {
     // clock in Home Assistant.
     const char *device, *vendor, *model;
     board_chip_t chip;
+    // ESP32-PICO-D4: the in-package flash uses GPIO16 / 17 instead of GPIO9 / 10
+    bool pico_d4;
     board_panel_t panel;
     board_spi_t spi;
     board_cs_t cs;
@@ -121,7 +129,7 @@ typedef struct {
     board_leds_t leds;
     board_input_t input;
     board_rtc_t rtc;
-    int8_t buzzer;
+    int8_t buzzer; // active high, idle low
     bool digits_reversed;
 } board_profile_t;
 

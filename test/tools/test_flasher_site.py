@@ -36,6 +36,12 @@ def fake_release(base: Path) -> Path:
         wf = release_assets.web_flasher_manifest("v1.0.0", chip, factory, f"storage-{size}.bin",
                                                  0x10000)
         (rel / f"webflasher-{variant}.json").write_text(json.dumps(wf), encoding="utf-8")
+    (rel / "nvs-elekstube.bin").write_bytes(b"nvs")
+    wf = release_assets.web_flasher_manifest("v1.0.0", "esp32",
+                                             "elekstubehax2-esp32-4MB-factory.bin",
+                                             "storage-4MB.bin", 0x10000,
+                                             ("nvs-elekstube.bin", 0xA000))
+    (rel / "webflasher-board-elekstube.json").write_text(json.dumps(wf), encoding="utf-8")
     return rel
 
 
@@ -53,6 +59,9 @@ class FlasherSite(unittest.TestCase):
             self.assertEqual(index["variants"][1],
                              {"variant": "esp32-8MB-dio",
                               "manifest": "webflasher-esp32-8MB-dio.json", "chip": "ESP32"})
+            self.assertEqual(index["boards"], [{"board": "elekstube",
+                                                "manifest": "webflasher-board-elekstube.json",
+                                                "chip": "ESP32"}])
             self.assertFalse((out / "stale.txt").exists())
             for name in flasher_site.PAGE_FILES + [".nojekyll"]:
                 self.assertTrue((out / name).exists(), name)
@@ -62,7 +71,7 @@ class FlasherSite(unittest.TestCase):
             fw = out / "firmware"
             self.assertEqual(json.loads((fw / "index.json").read_text(encoding="utf-8")), index)
             # every file a manifest names sits next to it (paths are relative to the manifest)
-            for v in index["variants"]:
+            for v in index["variants"] + index["boards"]:
                 wf = json.loads((fw / v["manifest"]).read_text(encoding="utf-8"))
                 for part in wf["builds"][0]["parts"]:
                     self.assertTrue((fw / part["path"]).exists(), part["path"])

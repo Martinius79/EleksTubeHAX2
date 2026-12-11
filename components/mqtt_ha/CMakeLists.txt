@@ -4,9 +4,10 @@ if(IDF_TARGET STREQUAL "linux")
     idf_component_register(SRCS "mqtt_ha_logic.c"
                            INCLUDE_DIRS "include"
                            PRIV_REQUIRES config espressif__cjson)
+    target_link_libraries(${COMPONENT_LIB} PRIVATE m)  # round() from libm on the host
 else()
     idf_component_register(SRCS "mqtt_ha_logic.c" "mqtt_ha.c"
                            INCLUDE_DIRS "include"
                            PRIV_REQUIRES api board config esp_app_format esp_timer espressif__cjson
-                                         espressif__mqtt mbedtls net)
+                                         espressif__mqtt mbedtls net storage update)
 endif()

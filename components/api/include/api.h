@@ -51,6 +51,9 @@ int api_base64_decode(const char *in, unsigned char *out, size_t out_size);
 /** Start the HTTP server on API_PORT (needs esp_netif, cfg and the face store). */
 esp_err_t api_start(void);
 
+/** Save the settings and restart after a short delay, so a pending answer can leave first. */
+esp_err_t api_schedule_reboot(void);
+
 #ifdef __cplusplus
 }
 #endif

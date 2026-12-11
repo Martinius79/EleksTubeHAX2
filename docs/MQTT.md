@@ -42,31 +42,58 @@ scene that sets several values gives one update) and every 60 s:
 ```json
 {"display": {"on": true, "brightness": 255, "effect": "nixie-glow"},
  "backlight": {"on": true, "brightness": 128, "effect": "Constant", "r": 255, "g": 96, "b": 0},
- "face": "nixie-glow", "twelve_hour": false, "leading_zero": false, "night_mode": false,
- "rssi": -61, "uptime": 3600}
+ "face": "nixie-glow", "twelve_hour": false, "leading_zero": true, "night_mode": true,
+ "night_from": "22:00", "night_to": "07:00", "night_display": 20,
+ "night_leds": 10, "led_pulse": 30, "led_breath": 12, "led_rainbow": 8, "led_chime": false, "led_count": 0,
+ "hw_dimming": true, "time_zone": "Europe/Berlin",
+ "rssi": -61, "uptime": 3600, "ip": "192.0.2.7", "storage_free": 676,
+ "fw": {"installed": "v0.3.0", "latest": "v0.3.0"}}
 ```
+
+Values are in Home Assistant units: percent for the night levels (settings 0-255), seconds for
+the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after midnight).
+`fw.latest` is the newest release only when one can be installed (P5.2); otherwise it equals
+`fw.installed`, so Home Assistant offers no update.
 
 ## Entities
 
 | Entity | Type | Command payload | Setting |
 |--------|------|-----------------|---------|
 | `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.bright` / `night.bright` (off = 0; on restores the previous value), `clock.face` |
-| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath), `led.bright` / `night.led`, `led.color` |
+| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath, Gradient, Nixie glow, Daylight, Seconds, Digit flash, Candle, Sparkle, Scanner), `led.bright` / `night.led`, `led.color` |
 | `face` | select | face name | `clock.face` |
 | `twelve_hour` | switch | `ON` / `OFF` | `clock.24h` (inverted) |
 | `leading_zero` | switch | `ON` / `OFF` | `clock.lead0` |
 | `night_mode` | switch | `ON` / `OFF` | `night.on` |
 | `wifi_signal` | sensor (diagnostic, dBm) | – | – |
 | `uptime` | sensor (diagnostic, s) | – | – |
+| `night_from`, `night_to` | text `HH:MM` | `23:30` | `night.start`, `night.end` |
+| `night_display`, `night_leds` | number, % | `0`-`100` | `night.bright`, `night.led` |
+| `led_pulse` | number, bpm | `20`-`120` | `led.pulse` |
+| `led_breath` | number, bpm | `5`-`60` | `led.breath` |
+| `led_rainbow` | number, s | `0.2`-`10` | `led.rainbow` (ms) |
+| `led_chime` | switch: a rainbow runs across at every full hour | `ON` / `OFF` | `led.chime` |
+| `led_count` | number | `0`-`64` (0: board default; applies after a restart) | `led.count` |
+| `hw_dimming` | switch, only on boards that dim in hardware (elsewhere the topic is emptied) | `ON` / `OFF` | `disp.hwdim` |
+| `time_zone` | text | IANA name, e.g. `Europe/Berlin` | `time.tz` |
+| `restart` | button | `PRESS` | restarts the clock |
+| `firmware` | update: installed / latest version | `install` | installs the newest release (P5.2) |
+| `ip` | sensor (diagnostic) | – | – |
+| `storage_free` | sensor (diagnostic, kB): free space for faces | – | – |
 
 Brightness works like the on-device menu: by day the lights show and set the day levels
 (`disp.bright`, `led.bright`), while the night levels apply (night mode on and inside its window)
 the night levels (`night.bright`, `night.led`). The state is sent again when the period changes.
 
-When it connects, the clock publishes empty retained messages to the discovery topics a v1
-clock with the **same id** left (`main`, `back`, `use_twelve_hours`, `blank_zero_hours`,
-`pulse_bpm`, `breath_bpm`, `rainbow_duration`) and to `elekstubehax/<id>/status`, so Home
-Assistant drops the dead v1 entities of this device. Other clocks' topics are never touched.
+When it connects, the clock subscribes to the topics v1 left retained: the discovery topics of
+the v1 entities (`main`, `back`, `use_twelve_hours`, `blank_zero_hours`, `pulse_bpm`,
+`breath_bpm`, `rainbow_duration`, and from later v1 versions `tz_auto`, `tz_offset`,
+`night_dimming`, `night_start`, `day_start`, `night_screen`, `night_backlight`) and
+`elekstubehax/<id>/status`, each with `+` as node id and `#` at the end (v1 cut its topics to 63
+characters, so `.../config` could end up as `.../confi`). v2 entities never use these names.
+Every one whose node id ends in the clock's own MAC suffix (`-a1b2c3`) gets an empty retained
+message, so Home Assistant drops the dead v1 entities of this device, also those v1 published
+under an older name of the clock (D-031). Other clocks' topics are never touched.
 
 Commands become a settings patch and go through the same checks as `PATCH /api/config` (an
 unknown clock face is refused there); an invalid value is logged and the state is sent again, so

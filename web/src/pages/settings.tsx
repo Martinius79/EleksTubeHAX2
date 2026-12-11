@@ -143,6 +143,7 @@ export function SettingsPage() {
   const schema = useLoad(api.schema);
   const faces = useLoad(api.faces);
   const zones = useLoad(api.timezones);
+  const status = useLoad(api.status);
   const [changes, setChanges] = useState<Changes>({});
   const [advanced, setAdvanced] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string }>();
@@ -156,11 +157,15 @@ export function SettingsPage() {
       .map(([prefix, title]) => ({
         title,
         items: items.filter(
-          (i) => groupOf(i.key) === prefix && (advanced || !metaOf(i.key, i.help).advanced),
+          (i) =>
+            groupOf(i.key) === prefix &&
+            (advanced || !metaOf(i.key, i.help).advanced) &&
+            // without hardware dimming (no PWM pin) the switch changes nothing
+            !(i.key === 'disp.hwdim' && status.data?.display?.hwdim === false),
         ),
       }))
       .filter((g) => g.items.length);
-  }, [schema.data, advanced]);
+  }, [schema.data, advanced, status.data]);
 
   const dirty = Object.keys(changes).length > 0;
 

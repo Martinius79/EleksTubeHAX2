@@ -132,6 +132,9 @@ static esp_err_t apply_dimming(bool *redraw)
     if (plan.pixels != s.lut.level) {
         dim_lut_build(&s.lut, plan.pixels);
     }
+    if (dim->mode == BOARD_DIM_I2C_EXPANDER) {
+        return cs_set_brightness(plan.pin);
+    }
     if (dim->pin == BOARD_PIN_NONE) {
         return ESP_OK;
     }

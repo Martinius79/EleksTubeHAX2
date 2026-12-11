@@ -3,4 +3,6 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/16MB.csv"
 
 # Image variant name (OTA updates pick the matching release image, P5.2).
+CONFIG_BOARD_DEFAULT_ID="marveltubes"
+
 CONFIG_APP_VARIANT="esp32s2-16MB"

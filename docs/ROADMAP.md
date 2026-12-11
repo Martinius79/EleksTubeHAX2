@@ -206,6 +206,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 | P7.8 | MarvelTubes Gen2 | esp32-16MB | no RTC, SPI 20 MHz |
 | P7.9 | MarvelTubes Mini | esp32c3-4MB | `i2c_expander` CS + dimming, ST7735 80×160, USB-CDC |
 | P7.10 | IPSTube S3 | esp32s3-8MB | S3 pins, CGRAM offset, no RTC |
+| P7.11 | BeFunS HG6 | esp32-8MB-dio | ST7735 80×160, `ds1307` (XL1307), 3 buttons, no hardware dimming |
 
 SI HAI is not supported in v2. Each board without owner hardware is released as
 "community tested" until confirmed.
@@ -231,6 +232,12 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
     selectable patterns; alarm indicator on the display;
   - snooze / stop via button, REST and Home Assistant. Try out on boards with buzzer
     (NovelLife SE, DEsign) and on boards with only light.
+  - notification: Home Assistant (and REST) makes the backlight LEDs flash in a chosen colour
+    for a few seconds (e.g. blue when the doorbell rings), then the effect returns.
+- [x] **P8.15** 🔌 – More backlight effects (chosen by the owner): gradient (colour to colour 2),
+  nixie glow, daylight (colour follows the time of day), seconds (a light steps from tube to
+  tube), digit flash (a tube lights up when its digit changes), candle, sparkle, scanner, and the
+  hour chime (a rainbow runs across at every full hour, over any effect). Visual check open.
 - [ ] **P8.7** – Info/weather tile on one digit (provider TBD, D-012).
 - [ ] **P8.8** – Web UI as PWA (replaces the mobile app idea).
 - [ ] **P8.9** – Face catalogue on GitHub Pages, download directly from the clock.
@@ -278,6 +285,62 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-12 – P8.15 backlight effects – Eight new `led.mode` values (5-12) and the hour chime (`led.chime`, off by default), chosen by the owner from a list of ideas; `led.color2` for the gradient. Effects stay pure functions of time and settings (host tests for each: range, movement, tube mapping, digit flash fading, daylight colours, chime only at the full hour); the driver adds the local time (ms after midnight, -1 before the clock has a time) and the digit changes reported by the clock view. Per-tube effects map LEDs to tubes (6 LEDs, or the IPSTube's 6 + 28 stripe). Menu: new effects, Colour 2 and Hour chime; web UI and Home Assistant (effect list, `led_chime` switch) too. Notification flashing from Home Assistant went into P8.6. To check on the clocks: digit flash on the right tube each second, direction of seconds / scanner on boards with reversed digits.
+- 2026-12-12 – P6.2 follow-up: more Home Assistant entities – Asked for by the owner: night mode from / until (text `HH:MM`) and night levels (percent), the v1 backlight speeds as settings (`led.pulse` and `led.breath` per minute, `led.rainbow` in ms; before they were fixed at 30, 12 and 8 s, now also in the web UI), LED count, hardware dimming (only on boards that dim in hardware; elsewhere the discovery topic is emptied), time zone, a restart button, a firmware update entity (installed / newest installable release, `install` runs the P5.2 update) and the diagnostics IP and free face space. 22 entities instead of 8, driven by one table; entity names never reuse a v1 name, so the v1 clean-up (D-031) cannot remove them (checked by a test). Defaults changed on request: night mode on (22:00-07:00, 20 % / 10 %), leading zero on. 139 host tests. Follow-ups: the speeds are not in the on-device menu yet; with `upd.mode` 0 the clock never checks, so Home Assistant shows no update until one is checked in the web UI.
+- 2026-12-12 – P7.10 IPSTube S3 on hardware – An IPSTube H402 with ESP32-S3 (QFN56 rev v0.2, 8 MB flash, no PSRAM used) moved from v1 over USB. IPSTube clocks have no auto-download circuit: download mode by hand, esptool with `--before no-reset --after no-reset`, then a power cycle. The variant still had the UART0 console, so the native USB port only mirrored the log and took no input; `esp32s3-8MB` now uses the USB Serial/JTAG console like the C3. Profile as derived from v1: 6 panels 135x240 at 40 MHz (mode 3), 6 LEDs on GPIO42, boot clean (no warnings), NTP time, faces mounted (1244 of 1920 KB), OTA update confirmed. Marked supported in the installer; the owner's visual check (digits, dimming, LEDs, button) is still open.
+- 2026-12-11 – fix (P6.2, D-031) – Home Assistant still showed v1 entities on the BeFunS ("Main", "Back", "Blank Zero Hours" twice): v1 had used the node ids `befuns-96e080` and `f-v2024-96e080` there, the v2 id is `befuns-hg6-96e080`, and HA merges devices by MAC. The broker also still held `marveltubes_mini-54e438` (v2: `marveltubes-mini-54e438`). The clock now subscribes to the v1 topic patterns and empties every retained v1 topic whose node id ends in its own MAC suffix. Second clock (IPSTube S3): v1 had also published seven later entities (`tz_auto`, `night_start`, ...) and cut long topics to 63 characters (`.../rainbow_duration/confi`); both are matched now (subscription filters end in `#`). 136 host tests.
+- 2026-12-11 – P7.11 BeFunS HG6 (new) – Profile from the v1 measurements (`docs/Hardware BeFunS
+  HG6` in v1): ST7735 80x160 red tab as on the DEsign (BGR: TFT_eSPI's REDTAB160x80 default),
+  direct CS lines, hard-wired backlight (software dimming only), three buttons (no power
+  button), XL1307 = DS1307 clone (new RTC type; the clock-halt bit means "not set"), buzzer.
+  Shares the image variant `esp32-8MB-dio` with the IPSTube Gen1 (both DIO 40 MHz); the
+  variant now enables the Boya flash driver (the generic one warned at every boot). Migrated
+  from v1 over USB after a full flash backup (kept locally): DS1307 found with a valid time, 6
+  panels at SPI 20 MHz, 6 LEDs, nixie-glow and the 80x160 default faces (580 KB of 1.9 MB). The
+  IPSTube H402 got the current build and `varisymbol` over the API. Visual check open (also the
+  LED order: the chain starts at the leftmost tube).
+
+- 2026-12-11 – P7.8 MarvelTubes Gen2 on hardware, all clocks updated – Migrated from v1 over
+  USB: build default profile, 6 panels at SPI 20 MHz, NTP time (no RTC), no errors in the boot
+  log; now "supported" in the installer (visual check still open). The other migrated clocks
+  got the current build over the API (OTA), an emptied storage with the default faces in their
+  own panel size and `clock.face` = `nixie-glow`.
+
+- 2026-12-11 – P4.8 default faces per panel size – Chosen by the user: `varisymbol` joins the
+  default faces and `nixie-glow` becomes the default `clock.face` (a clock without the file
+  shows the embedded `minimal`, as before). The storage images now carry only one panel size
+  (`storage-<flash>-<panel>.bin`, `storage_image.py --size`); the clock's board manifest takes
+  the one that fits its panel (`panel` in `flasher/clocks.json`). The full set goes in when it
+  fills at most 75 % of the partition, else the small one. Used / free: 4 MB 135x240 small set
+  700 / 196 KB, 4 MB 80x160 full set 580 / 316 KB, 8 MB 1244 / 676 KB, 16 MB 1244 KB / 6.7 MB.
+  Varisymbol alone: 168 KB at 135x240, 81 KB at 80x160.
+
+- 2026-12-11 – Phase 7 boards (P7.1–P7.10) and P5.4c, awaiting the owner's visual check – All
+  ten profiles are in `components/board` (pins from v1). New parts: `i2cbus` component (shared
+  `i2c_master` buses), 74HC595 CS backend (bit-banged, optional OE/MR pins), I2C-expander CS
+  backend with expander dimming (MarvelTubes Mini), ST7735 init (80×160, BGR), DS3231 and
+  RX8025T over I2C (oscillator-stop / voltage-low flags mean "not set"), ESP32 touch pads
+  (DEsign: hold right = MODE hold, hold left = POWER) and APDS-9960 swipes (up/down =
+  left/right, left = POWER, right = MODE), buzzer held low at boot, PICO-D4 pin rules
+  (EleksTube Gen2). Variant defaults: esp32s2-4MB xunfeng, esp32s2-16MB marveltubes,
+  esp32-16MB marveltubes_gen2, esp32s3-8MB ipstube_s3, esp32c3-4MB marveltubes_mini (console on
+  USB-Serial-JTAG); esp32-4MB serves five clocks and has no default, so the web installer now
+  writes an NVS image with `board/profile` per clock (`webflasher-board-<id>.json`,
+  `nvs-<id>.bin` after the factory image; `esp-idf-nvs-partition-gen` 0.4.0). Host tests
+  133/133. Migrated over USB from v1 and booted without errors: EleksTube (DS3231 found),
+  EleksTube Gen2 ×2 (PICO-D4, QIO 80 MHz works), PunkCyber ×2, NovelLife SE (RX8025T found,
+  APDS-9960 ID 0xa8), DEsign (ST7735 at 27 MHz, DS3231 found, OTA over the API worked, touch
+  baselines about 900 / 700), Xunfeng (DS3231 found), MarvelTubes (RX8025T found, SPI 20 MHz),
+  MarvelTubes Mini (expander ready, SPI 10 MHz). Not connected: MarvelTubes Gen2 (P7.8, see
+  the later entry) and IPSTube S3 (P7.10) - built, not run; "not supported" in
+  `flasher/clocks.json` until tested. Checklist for the visual check per clock (tick P7.x after it): picture right side up,
+  colours right (BGR), no offset or garbage lines on the ST7735 clocks; digit order left to
+  right (PunkCyber, Xunfeng reversed); all buttons / touch pads / swipes; display dimming (PWM,
+  switch or expander) and night mode; backlight LEDs in digit order; buzzer silent; time kept
+  over a power cycle without WiFi on the RTC clocks. P5.4c still needs one real install from
+  the Pages site. Follow-ups: esp32c3-4MB has only 9 % of its app slot free; the menu hints say
+  "MODE" also on the touch clock; v1 also knows a BeFunS HG6 clock (not planned yet).
 
 - 2026-12-11 – follow-ups from the Phase 6 test – New setting `led.count` (0: board value,
   up to 64; applies after a restart) for the IPSTube with the 34-LED stripe. 34 LEDs need 816

@@ -18,6 +18,8 @@
 #include "mqtt_client.h"
 #include "mqtt_ha.h"
 #include "net.h"
+#include "storage.h"
+#include "update.h"
 
 static const char *TAG = "mqtt_ha";
 
@@ -102,6 +104,21 @@ void mqtt_ha_publish_soon(void)
 
 static void handle_data(esp_mqtt_event_handle_t e)
 {
+    const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
+    if (e->current_data_offset == 0 && e->total_data_len > 0 &&
+        mqtt_ha_v1_match(&dev, e->topic, (size_t)e->topic_len)) {
+        char topic[MQTT_HA_TOPIC_MAX];
+        if ((size_t)e->topic_len < sizeof(topic)) {
+            memcpy(topic, e->topic, e->topic_len);
+            topic[e->topic_len] = '\0';
+            if (strcmp(topic, s.status_topic) == 0) {
+                return; // mqtt.base "elekstubehax": that is our own status
+            }
+            ESP_LOGI(TAG, "clearing v1 topic %s", topic);
+            esp_mqtt_client_enqueue(s.client, topic, "", 0, 1, 1, true);
+        }
+        return;
+    }
     if (e->current_data_offset != 0 || e->data_len != e->total_data_len) {
         return; // commands are small; fragments are not ours
     }
@@ -118,6 +135,19 @@ static void handle_data(esp_mqtt_event_handle_t e)
     if (!mqtt_ha_command_entity(s.base, s.id, e->topic, (size_t)e->topic_len, entity,
                                 sizeof(entity))) {
         return;
+    }
+    switch (mqtt_ha_action(entity, e->data, (size_t)e->data_len)) {
+        case MQTT_HA_RESTART:
+            ESP_LOGI(TAG, "restart requested");
+            api_schedule_reboot();
+            return;
+        case MQTT_HA_INSTALL: {
+            esp_err_t err = update_install();
+            ESP_LOGI(TAG, "firmware update requested: %s", esp_err_to_name(err));
+            return;
+        }
+        case MQTT_HA_NO_ACTION:
+            break;
     }
     char *patch = NULL;
     esp_err_t err =
@@ -296,12 +326,17 @@ static void publish_discovery(void)
         .disc = s.disc,
         .faces = (const char *const *)faces.names,
         .face_count = faces.n,
+        .hwdim = board &&
+                 (board->dim.mode == BOARD_DIM_PWM || board->dim.mode == BOARD_DIM_I2C_EXPANDER),
     };
     char topic[MQTT_HA_TOPIC_MAX];
     for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
         char *payload = NULL;
-        if (mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload) == ESP_OK) {
+        esp_err_t err = mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload);
+        if (err == ESP_OK) {
             esp_mqtt_client_publish(s.client, topic, payload, 0, 1, 1);
+        } else if (err == ESP_ERR_NOT_SUPPORTED) {
+            esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1); // not on this board
         }
         free(payload);
     }
@@ -310,13 +345,14 @@ static void publish_discovery(void)
     }
 }
 
-/** Empty retained messages: Home Assistant forgets the entities a v1 clock of this id left. */
-static void clear_v1_topics(const mqtt_ha_device_t *dev)
+/** The broker sends what v1 left retained; handle_data() clears what belongs to this clock. */
+static void subscribe_v1_topics(void)
 {
+    const mqtt_ha_device_t any = {.id = "+", .disc = s.disc};
     char topic[MQTT_HA_TOPIC_MAX];
     for (size_t i = 0; i < mqtt_ha_v1_topic_count(); i++) {
-        if (mqtt_ha_v1_topic(dev, i, topic, sizeof(topic))) {
-            esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1);
+        if (mqtt_ha_v1_topic(&any, i, topic, sizeof(topic))) {
+            esp_mqtt_client_subscribe(s.client, topic, 0);
         }
     }
 }
@@ -325,8 +361,19 @@ static void publish_state(void)
 {
     net_status_t net;
     net_get_status(&net);
+    storage_info_t st;
+    storage_get_info(&st);
+    update_status_t up;
+    update_get_status(&up);
     mqtt_ha_live_t live = {
-        .rssi = net.rssi, .uptime = esp_timer_get_time() / 1000000, .night = night_now()};
+        .rssi = net.rssi,
+        .uptime = esp_timer_get_time() / 1000000,
+        .night = night_now(),
+        .ip = net.ip,
+        .storage_free_kb = st.mounted ? (int64_t)(st.total - st.used) / 1024 : 0,
+        .version = esp_app_get_description()->version,
+        .latest = up.available ? up.latest : "", // only an installable release is offered
+    };
     char *text = mqtt_ha_state_json(&live);
     if (text) {
         char topic[MQTT_HA_TOPIC_MAX];
@@ -363,8 +410,7 @@ static void task(void *arg)
                 snprintf(topic, sizeof(topic), "%s/status", s.disc);
                 esp_mqtt_client_subscribe(s.client, topic, 1);
             }
-            const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
-            clear_v1_topics(&dev); // a clock moved from v1 keeps no dead v1 entities (D-029)
+            subscribe_v1_topics(); // a clock moved from v1 keeps no dead v1 entities (D-031)
         }
         // after an upload or delete the face lists (select options, display effects) change
         if ((bits & (BIT_CONNECTED | BIT_HA_ONLINE)) ||

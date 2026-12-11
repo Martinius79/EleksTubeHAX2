@@ -9,6 +9,7 @@
 #include "cli.h"
 #include "config.h"
 #include "display.h"
+#include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_core_dump.h"
@@ -42,6 +43,17 @@ static bool firmware_healthy(void)
     net_status_t st;
     net_get_status(&st);
     return s_started && st.state != NET_CONNECTING; // connected, or WiFi off / not set up
+}
+
+/** Drive the buzzer pin low: a floating pin may sound (NovelLife SE, DEsign). */
+static void quiet_buzzer(const board_profile_t *board)
+{
+    if (board->buzzer == BOARD_PIN_NONE) {
+        return;
+    }
+    gpio_config_t io = {.pin_bit_mask = 1ULL << board->buzzer, .mode = GPIO_MODE_OUTPUT};
+    gpio_set_level(board->buzzer, 0);
+    gpio_config(&io);
 }
 
 static void init_nvs(void)
@@ -157,6 +169,12 @@ void app_main(void)
     }
     if (!safe) {
         tk_set_sync_hook(on_ntp_sync);
+    }
+    if (board) {
+        ESP_LOGI(TAG, "board %s (%s)", board->id, board->name);
+        quiet_buzzer(board);
+    } else {
+        ESP_LOGW(TAG, "no board profile selected: console 'board set <id>' or the web UI");
     }
     if (board && hwclock_init(board) == ESP_OK) {
         hwclock_restore_system_time();

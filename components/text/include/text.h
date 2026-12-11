@@ -121,6 +121,21 @@ void text_scene_render_rows(const text_scene_t *sc, uint16_t width, uint16_t y0,
 bool text_scene_diff(const text_scene_t *a, const text_scene_t *b, uint16_t height, uint16_t *y0,
                      uint16_t *y1);
 
+/**
+ * Scenes are laid out for TEXT_LAYOUT_W x TEXT_LAYOUT_H panels; text_scene_show() scales them
+ * to other panel sizes (80x160: factor 0.59, centred), so line breaks and positions stay those
+ * of the large panels.
+ */
+#define TEXT_LAYOUT_W 135
+#define TEXT_LAYOUT_H 240
+
+/**
+ * Scale a scene laid out for from_w x from_h uniformly (the smaller of both factors) into
+ * to_w x to_h, centred. Sizes stay at least 1 pixel.
+ */
+void text_scene_scale(text_scene_t *sc, uint16_t from_w, uint16_t from_h, uint16_t to_w,
+                      uint16_t to_h);
+
 /** Draw a scene on panel `col` (0 = leftmost); only changed rows are sent. */
 esp_err_t text_scene_show(int col, const text_scene_t *sc);
 

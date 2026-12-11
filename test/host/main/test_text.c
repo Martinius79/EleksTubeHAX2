@@ -210,8 +210,31 @@ static void test_scene_diff(void)
     TEST_ASSERT_EQUAL(240, y1);
 }
 
+static void test_scene_scale(void)
+{
+    text_scene_t sc;
+    text_scene_clear(&sc, 0x0000);
+    text_scene_text(&sc, 10, 184, 14, 0xFFFF, "OK: EXIT");
+    text_scene_frame(&sc, 2, 2, 131, 236, 3, 0xFFFF);
+    text_scene_rect(&sc, 0, 0, 135, 240, 0x1234);
+    text_scene_t same = sc;
+    text_scene_scale(&same, 135, 240, 135, 240); // large panels: unchanged
+    TEST_ASSERT_EQUAL_MEMORY(&sc, &same, sizeof(sc));
+    text_scene_scale(&sc, 135, 240, 80, 160); // factor 0.592, 142 rows centred: 9 above
+    TEST_ASSERT_EQUAL(6, sc.el[0].x);
+    TEST_ASSERT_EQUAL(9 + 109, sc.el[0].y); // the hint line is on the small panel now
+    TEST_ASSERT_EQUAL(8, sc.el[0].h);
+    TEST_ASSERT_EQUAL(2, sc.el[1].thick);
+    TEST_ASSERT_EQUAL(0, sc.el[2].x);
+    TEST_ASSERT_EQUAL(9, sc.el[2].y);
+    TEST_ASSERT_EQUAL(80, sc.el[2].w);
+    TEST_ASSERT_EQUAL(142, sc.el[2].h);
+    TEST_ASSERT_LESS_OR_EQUAL(160, sc.el[2].y + sc.el[2].h);
+}
+
 void run_text_tests(void)
 {
+    RUN_TEST(test_scene_scale);
     RUN_TEST(test_wrap);
     RUN_TEST(test_marquee);
     RUN_TEST(test_scene_render);

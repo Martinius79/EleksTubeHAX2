@@ -82,7 +82,7 @@ static void test_delayed_write_and_reload(void)
     TEST_ASSERT_EQUAL(ESP_OK, cfg_init(&backend, NULL, 0, 0));
     unsigned commits = store.commits;
     TEST_ASSERT_EQUAL(ESP_OK, cfg_set_int("disp.bright", 77));
-    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_bool("night.on", true));
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_bool("night.on", false)); // default: on
     TEST_ASSERT_EQUAL(ESP_OK, cfg_set_str("clock.face", "nixie-glow"));
     TEST_ASSERT_TRUE(cfg_dirty());
     TEST_ASSERT_EQUAL(commits, store.commits); // nothing written yet
@@ -103,7 +103,7 @@ static void test_delayed_write_and_reload(void)
     TEST_ASSERT_EQUAL(ESP_OK, cfg_get_int("disp.bright", &v));
     TEST_ASSERT_EQUAL(77, v);
     TEST_ASSERT_EQUAL(ESP_OK, cfg_get_bool("night.on", &b));
-    TEST_ASSERT_TRUE(b);
+    TEST_ASSERT_FALSE(b);
     TEST_ASSERT_EQUAL(ESP_OK, cfg_get_str("clock.face", face, sizeof(face)));
     TEST_ASSERT_EQUAL_STRING("nixie-glow", face);
 }
