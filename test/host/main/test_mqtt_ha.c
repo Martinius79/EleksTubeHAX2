@@ -217,7 +217,7 @@ static void test_state(void)
     TEST_ASSERT_EQUAL(0x20, cJSON_GetObjectItem(b, "g")->valueint);
     TEST_ASSERT_EQUAL(0x30, cJSON_GetObjectItem(b, "b")->valueint);
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "twelve_hour")));
-    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(o, "night_mode")));
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "night_mode"))); // on by default
     TEST_ASSERT_EQUAL(-61, cJSON_GetObjectItem(o, "rssi")->valueint);
     TEST_ASSERT_EQUAL(3600, cJSON_GetObjectItem(o, "uptime")->valueint);
     cJSON_Delete(o);

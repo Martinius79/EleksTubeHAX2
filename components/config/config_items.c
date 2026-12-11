@@ -26,7 +26,7 @@ const cfg_item_t cfg_items[] = {
     {"clock.face",   CFG_TYPE_STR,  0,         0,   0,         "nixie-glow",    31, "Active clock face", 0},
     {"disp.bright",  CFG_TYPE_INT,  255,       0,   255,       NULL,            0,  "Display brightness", 0},
     {"disp.hwdim",   CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Dim by PWM if the board can (off: scale the pixels)", 0},
-    {"night.on",     CFG_TYPE_BOOL, 0,         0,   1,         NULL,            0,  "Night mode enabled", 0},
+    {"night.on",     CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Night mode enabled", 0},
     {"night.start",  CFG_TYPE_INT,  22 * 60,   0,   24 * 60 - 1, NULL,          0,  "Night start, minutes after midnight", 0},
     {"night.end",    CFG_TYPE_INT,  7 * 60,    0,   24 * 60 - 1, NULL,          0,  "Night end, minutes after midnight", 0},
     {"night.bright", CFG_TYPE_INT,  51,        0,   255,       NULL,            0,  "Display brightness at night", 0},
