@@ -10,7 +10,7 @@
     {"name": "DEsign", "variant": "esp32-4MB", "board": "design", "panel": "80x160", "supported": true},
     {"name": "Xunfeng", "variant": "esp32s2-4MB", "board": "xunfeng", "panel": "135x240", "supported": true},
     {"name": "MarvelTubes", "variant": "esp32s2-16MB", "board": "marveltubes", "panel": "135x240", "supported": true},
-    {"name": "MarvelTubes Gen2", "variant": "esp32-16MB", "board": "marveltubes_gen2", "panel": "135x240", "supported": false},
+    {"name": "MarvelTubes Gen2", "variant": "esp32-16MB", "board": "marveltubes_gen2", "panel": "135x240", "supported": true},
     {"name": "MarvelTubes Mini", "variant": "esp32c3-4MB", "board": "marveltubes_mini", "panel": "80x160", "supported": true}
   ]
 }

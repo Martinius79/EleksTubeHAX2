@@ -279,6 +279,12 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-11 – P7.8 MarvelTubes Gen2 on hardware, all clocks updated – Migrated from v1 over
+  USB: build default profile, 6 panels at SPI 20 MHz, NTP time (no RTC), no errors in the boot
+  log; now "supported" in the installer (visual check still open). The other migrated clocks
+  got the current build over the API (OTA), an emptied storage with the default faces in their
+  own panel size and `clock.face` = `nixie-glow`.
+
 - 2026-12-11 – P4.8 default faces per panel size – Chosen by the user: `varisymbol` joins the
   default faces and `nixie-glow` becomes the default `clock.face` (a clock without the file
   shows the embedded `minimal`, as before). The storage images now carry only one panel size
@@ -304,9 +310,9 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   EleksTube Gen2 ×2 (PICO-D4, QIO 80 MHz works), PunkCyber ×2, NovelLife SE (RX8025T found,
   APDS-9960 ID 0xa8), DEsign (ST7735 at 27 MHz, DS3231 found, OTA over the API worked, touch
   baselines about 900 / 700), Xunfeng (DS3231 found), MarvelTubes (RX8025T found, SPI 20 MHz),
-  MarvelTubes Mini (expander ready, SPI 10 MHz). Not connected: MarvelTubes Gen2 (P7.8) and
-  IPSTube S3 (P7.10) - built, not run; both stay "not supported" in `flasher/clocks.json` until
-  tested. Checklist for the visual check per clock (tick P7.x after it): picture right side up,
+  MarvelTubes Mini (expander ready, SPI 10 MHz). Not connected: MarvelTubes Gen2 (P7.8, see
+  the later entry) and IPSTube S3 (P7.10) - built, not run; "not supported" in
+  `flasher/clocks.json` until tested. Checklist for the visual check per clock (tick P7.x after it): picture right side up,
   colours right (BGR), no offset or garbage lines on the ST7735 clocks; digit order left to
   right (PunkCyber, Xunfeng reversed); all buttons / touch pads / swipes; display dimming (PWM,
   switch or expander) and night mode; backlight LEDs in digit order; buzzer silent; time kept
