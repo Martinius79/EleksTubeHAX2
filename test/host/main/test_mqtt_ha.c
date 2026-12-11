@@ -33,7 +33,26 @@ static const mqtt_ha_device_t DEV = {
     .disc = "homeassistant",
     .faces = FACES,
     .face_count = 2,
+    .hwdim = true,
 };
+
+/** Index of entity `key` (its discovery topic ends in "/<key>/config"). */
+static size_t entity_index(const char *key)
+{
+    char topic[MQTT_HA_TOPIC_MAX], tail[48];
+    snprintf(tail, sizeof(tail), "/%s/config", key);
+    for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
+        char *payload = NULL;
+        mqtt_ha_discovery(&DEV, i, topic, sizeof(topic), &payload);
+        free(payload);
+        size_t n = strlen(topic), t = strlen(tail);
+        if (n > t && strcmp(topic + n - t, tail) == 0) {
+            return i;
+        }
+    }
+    TEST_FAIL_MESSAGE(key);
+    return 0;
+}
 
 static cJSON *discovery(size_t index, char *topic)
 {
@@ -56,15 +75,19 @@ static void test_discovery(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_entity_count();
-    TEST_ASSERT_EQUAL(8, n);
-    // every entity: unique id, device, availability and the shared state topic
+    TEST_ASSERT_EQUAL(22, n);
+    // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
         cJSON *o = discovery(i, topic);
         TEST_ASSERT_EQUAL(0, strncmp(topic, "homeassistant/", 14));
         TEST_ASSERT_EQUAL(0, strncmp(str(o, "unique_id"), "ipstube-a1b2c3_", 15));
         TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/status",
                                  str(o, "availability_topic"));
-        TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "state_topic"));
+        if (strstr(topic, "/button/")) {
+            TEST_ASSERT_NULL(cJSON_GetObjectItem(o, "state_topic"));
+        } else {
+            TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "state_topic"));
+        }
         cJSON *d = cJSON_GetObjectItem(o, "device");
         TEST_ASSERT_EQUAL_STRING("Kitchen clock", str(d, "name"));
         TEST_ASSERT_EQUAL_STRING("IPSTube", str(d, "manufacturer"));
@@ -91,7 +114,35 @@ static void test_discovery(void)
     TEST_ASSERT_NULL(cJSON_GetObjectItem(o, "command_topic"));
     TEST_ASSERT_EQUAL_STRING("diagnostic", str(o, "entity_category"));
     cJSON_Delete(o);
+    o = discovery(entity_index("led_rainbow"), topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/led_rainbow/config", topic);
+    TEST_ASSERT_EQUAL_DOUBLE(0.2, cJSON_GetObjectItem(o, "min")->valuedouble);
+    TEST_ASSERT_EQUAL_DOUBLE(10, cJSON_GetObjectItem(o, "max")->valuedouble);
+    TEST_ASSERT_EQUAL_STRING("s", str(o, "unit_of_measurement"));
+    TEST_ASSERT_EQUAL_STRING("config", str(o, "entity_category"));
+    cJSON_Delete(o);
+    o = discovery(entity_index("night_from"), topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/text/ipstube-a1b2c3/night_from/config", topic);
+    TEST_ASSERT_NOT_NULL(cJSON_GetObjectItem(o, "pattern"));
+    cJSON_Delete(o);
+    o = discovery(entity_index("restart"), topic);
+    TEST_ASSERT_EQUAL_STRING("PRESS", str(o, "payload_press"));
+    TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/restart/set", str(o, "command_topic"));
+    cJSON_Delete(o);
+    o = discovery(entity_index("firmware"), topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/update/ipstube-a1b2c3/firmware/config", topic);
+    TEST_ASSERT_EQUAL_STRING("install", str(o, "payload_install"));
+    TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "latest_version_topic"));
+    cJSON_Delete(o);
+    // no "Hardware dimming" where the board cannot dim: the topic is emptied
+    size_t hw = entity_index("hw_dimming");
+    mqtt_ha_device_t plain = DEV;
+    plain.hwdim = false;
     char *payload;
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED,
+                      mqtt_ha_discovery(&plain, hw, topic, sizeof(topic), &payload));
+    TEST_ASSERT_NULL(payload);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/switch/ipstube-a1b2c3/hw_dimming/config", topic);
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG,
                       mqtt_ha_discovery(&DEV, n, topic, sizeof(topic), &payload));
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, mqtt_ha_discovery(&DEV, 0, topic, 20, &payload));
@@ -99,7 +150,12 @@ static void test_discovery(void)
 
 static cJSON *state(void)
 {
-    mqtt_ha_live_t live = {.rssi = -61, .uptime = 3600};
+    mqtt_ha_live_t live = {.rssi = -61,
+                           .uptime = 3600,
+                           .ip = "192.0.2.7",
+                           .storage_free_kb = 676,
+                           .version = "v0.3.0",
+                           .latest = "v0.4.0"};
     char *text = mqtt_ha_state_json(&live);
     TEST_ASSERT_NOT_NULL(text);
     cJSON *o = cJSON_Parse(text);
@@ -220,6 +276,31 @@ static void test_state(void)
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "night_mode"))); // on by default
     TEST_ASSERT_EQUAL(-61, cJSON_GetObjectItem(o, "rssi")->valueint);
     TEST_ASSERT_EQUAL(3600, cJSON_GetObjectItem(o, "uptime")->valueint);
+    // settings in Home Assistant units
+    TEST_ASSERT_EQUAL_STRING("22:00", str(o, "night_from"));
+    TEST_ASSERT_EQUAL_STRING("07:00", str(o, "night_to"));
+    TEST_ASSERT_EQUAL_DOUBLE(20, cJSON_GetObjectItem(o, "night_display")->valuedouble); // 51
+    TEST_ASSERT_EQUAL_DOUBLE(10, cJSON_GetObjectItem(o, "night_leds")->valuedouble);    // 26
+    TEST_ASSERT_EQUAL_DOUBLE(30, cJSON_GetObjectItem(o, "led_pulse")->valuedouble);
+    TEST_ASSERT_EQUAL_DOUBLE(12, cJSON_GetObjectItem(o, "led_breath")->valuedouble);
+    TEST_ASSERT_EQUAL_DOUBLE(8, cJSON_GetObjectItem(o, "led_rainbow")->valuedouble);
+    TEST_ASSERT_EQUAL_DOUBLE(0, cJSON_GetObjectItem(o, "led_count")->valuedouble);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "hw_dimming")));
+    TEST_ASSERT_EQUAL_STRING("Europe/Berlin", str(o, "time_zone"));
+    // diagnostics and firmware
+    TEST_ASSERT_EQUAL_STRING("192.0.2.7", str(o, "ip"));
+    TEST_ASSERT_EQUAL(676, cJSON_GetObjectItem(o, "storage_free")->valueint);
+    cJSON *fw = cJSON_GetObjectItem(o, "fw");
+    TEST_ASSERT_EQUAL_STRING("v0.3.0", str(fw, "installed"));
+    TEST_ASSERT_EQUAL_STRING("v0.4.0", str(fw, "latest"));
+    cJSON_Delete(o);
+    // no newer release known: latest = installed, so Home Assistant offers no update
+    mqtt_ha_live_t live = {.version = "v0.3.0"};
+    char *text = mqtt_ha_state_json(&live);
+    o = cJSON_Parse(text);
+    free(text);
+    TEST_ASSERT_EQUAL_STRING("v0.3.0", str(cJSON_GetObjectItem(o, "fw"), "latest"));
+    TEST_ASSERT_EQUAL_STRING("", str(o, "ip"));
     cJSON_Delete(o);
 }
 
@@ -370,6 +451,59 @@ static void test_select_and_switches(void)
     TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("bogus", "ON", &mem));
 }
 
+static void test_numbers_times_texts(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_display", "40", &mem));
+    TEST_ASSERT_EQUAL(102, value("night.bright")); // 40 % of 255
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_leds", "0", &mem));
+    TEST_ASSERT_EQUAL(0, value("night.led"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_pulse", "60", &mem));
+    TEST_ASSERT_EQUAL(60, value("led.pulse"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_breath", "6", &mem));
+    TEST_ASSERT_EQUAL(6, value("led.breath"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_rainbow", "2.5", &mem));
+    TEST_ASSERT_EQUAL(2500, value("led.rainbow"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_count", "34", &mem));
+    TEST_ASSERT_EQUAL(34, value("led.count"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("hw_dimming", "OFF", &mem));
+    TEST_ASSERT_EQUAL(0, value("disp.hwdim"));
+    // out of range or not a number: refused, nothing changes
+    TEST_ASSERT_NOT_EQUAL(ESP_OK, run("led_pulse", "500", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_pulse", "fast", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_pulse", "", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_pulse", "nan", &mem));
+    TEST_ASSERT_EQUAL(60, value("led.pulse"));
+    // times
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_from", "23:30", &mem));
+    TEST_ASSERT_EQUAL(23 * 60 + 30, value("night.start"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_to", "6:05", &mem));
+    TEST_ASSERT_EQUAL(6 * 60 + 5, value("night.end"));
+    const char *bad[] = {"24:00", "12:60", "1230", "12:3", ":30", "123:00", "ab:cd", ""};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        TEST_ASSERT_EQUAL_MESSAGE(ESP_ERR_INVALID_ARG, run("night_from", bad[i], &mem), bad[i]);
+    }
+    TEST_ASSERT_EQUAL(23 * 60 + 30, value("night.start"));
+    // text
+    TEST_ASSERT_EQUAL(ESP_OK, run("time_zone", "America/Bogota", &mem));
+    char tz[48];
+    cfg_get_str("time.tz", tz, sizeof(tz));
+    TEST_ASSERT_EQUAL_STRING("America/Bogota", tz);
+    // actions are no settings
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("restart", "PRESS", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("firmware", "install", &mem));
+}
+
+static void test_actions(void)
+{
+    TEST_ASSERT_EQUAL(MQTT_HA_RESTART, mqtt_ha_action("restart", "PRESS", 5));
+    TEST_ASSERT_EQUAL(MQTT_HA_INSTALL, mqtt_ha_action("firmware", "install", 7));
+    TEST_ASSERT_EQUAL(MQTT_HA_NO_ACTION, mqtt_ha_action("restart", "PRES", 4));
+    TEST_ASSERT_EQUAL(MQTT_HA_NO_ACTION, mqtt_ha_action("firmware", "PRESS", 5));
+    TEST_ASSERT_EQUAL(MQTT_HA_NO_ACTION, mqtt_ha_action("display", "PRESS", 5));
+}
+
 void run_mqtt_ha_tests(void)
 {
     RUN_TEST(test_discovery);
@@ -382,4 +516,6 @@ void run_mqtt_ha_tests(void)
     RUN_TEST(test_backlight_light);
     RUN_TEST(test_night_levels);
     RUN_TEST(test_select_and_switches);
+    RUN_TEST(test_numbers_times_texts);
+    RUN_TEST(test_actions);
 }

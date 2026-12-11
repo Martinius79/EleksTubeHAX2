@@ -69,6 +69,9 @@ export const META: Record<string, Meta> = {
   },
   'led.color': { label: 'Colour', widget: color },
   'led.bright': { label: 'Brightness', widget: percent },
+  'led.rainbow': { label: 'Rainbow: one colour cycle', unit: 'ms' },
+  'led.pulse': { label: 'Pulse speed', unit: 'per min' },
+  'led.breath': { label: 'Breath speed', unit: 'per min' },
   'led.count': {
     label: 'Number of LEDs (0: board default)',
     hint: 'For an added LED stripe, e.g. 34 on an IPSTube. Applies after a restart.',

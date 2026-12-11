@@ -335,8 +335,7 @@ static void reboot_now(void *arg)
     esp_restart();
 }
 
-/** Restart after REBOOT_DELAY, so the answer can leave first. */
-static esp_err_t schedule_reboot(void)
+esp_err_t api_schedule_reboot(void)
 {
     static esp_timer_handle_t timer;
     const esp_timer_create_args_t args = {.callback = reboot_now, .name = "api_reboot"};
@@ -359,7 +358,7 @@ static esp_err_t post_reboot(httpd_req_t *req)
     if (strcmp(safe, "1") == 0) {
         safemode_request(); // next start without displays (P5.3)
     }
-    if (schedule_reboot() != ESP_OK) {
+    if (api_schedule_reboot() != ESP_OK) {
         return send_error(req, "500 Internal Server Error", "no timer");
     }
     ESP_LOGI(TAG, "reboot requested");
@@ -386,7 +385,7 @@ static esp_err_t post_factory_reset(httpd_req_t *req)
     }
     esp_err_t err = factory_reset(faces);
     if (err == ESP_OK) {
-        err = schedule_reboot();
+        err = api_schedule_reboot();
     }
     if (err != ESP_OK) {
         return send_error(req, status_for(err), "factory reset failed");
@@ -519,7 +518,7 @@ static esp_err_t post_ota(httpd_req_t *req)
     cJSON_AddStringToObject(o, "version", version);
     cJSON_AddBoolToObject(o, "restarting", true);
     err = send_json(req, "200 OK", o);
-    schedule_reboot();
+    api_schedule_reboot();
     return err;
 }
 

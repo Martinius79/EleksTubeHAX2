@@ -45,6 +45,9 @@ static bl_rgb_t scale(uint32_t rgb, unsigned level)
 
 void bl_render(const bl_params_t *p, uint32_t t_ms, int count, bl_rgb_t *out)
 {
+    uint32_t rainbow = p->rainbow_ms ? p->rainbow_ms : BL_RAINBOW_PERIOD_MS;
+    uint32_t pulse = p->pulse_ms ? p->pulse_ms : BL_PULSE_PERIOD_MS;
+    uint32_t breath = p->breath_ms ? p->breath_ms : BL_BREATH_PERIOD_MS;
     for (int i = 0; i < count; i++) {
         int pos = p->reversed ? count - 1 - i : i;
         unsigned level = p->brightness;
@@ -56,20 +59,19 @@ void bl_render(const bl_params_t *p, uint32_t t_ms, int count, bl_rgb_t *out)
             case BL_MODE_CONSTANT:
                 break;
             case BL_MODE_RAINBOW: {
-                int hue =
-                    (int)((uint64_t)(t_ms % BL_RAINBOW_PERIOD_MS) * 360 / BL_RAINBOW_PERIOD_MS) +
-                    pos * 360 / (count > 0 ? count : 1);
+                int hue = (int)((uint64_t)(t_ms % rainbow) * 360 / rainbow) +
+                          pos * 360 / (count > 0 ? count : 1);
                 out[i] = bl_hsv(hue, 255, p->brightness);
                 continue;
             }
             case BL_MODE_PULSE: {
-                double ph = (double)(t_ms % BL_PULSE_PERIOD_MS) / BL_PULSE_PERIOD_MS;
+                double ph = (double)(t_ms % pulse) / pulse;
                 level = (unsigned)(p->brightness * (0.5 - 0.5 * cos(2 * M_PI * ph)) + 0.5);
                 break;
             }
             case BL_MODE_BREATH: {
                 // exp(sin) curve: long dim phase, gentle swell - looks more natural than a sine
-                double ph = (double)(t_ms % BL_BREATH_PERIOD_MS) / BL_BREATH_PERIOD_MS;
+                double ph = (double)(t_ms % breath) / breath;
                 double v = (exp(sin(2 * M_PI * ph - M_PI / 2)) - 1 / M_E) / (M_E - 1 / M_E);
                 level = (unsigned)(p->brightness * (0.04 + 0.96 * v) + 0.5);
                 break;

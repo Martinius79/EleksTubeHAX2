@@ -33,6 +33,7 @@ typedef struct {
     const char *disc;         // mqtt.disc (discovery prefix)
     const char *const *faces; // available clock faces (select options, display effects)
     size_t face_count;
+    bool hwdim; // the board can dim the panels in hardware ("Hardware dimming" entity)
 } mqtt_ha_device_t;
 
 /** Live values that are no settings. */
@@ -40,6 +41,10 @@ typedef struct {
     int rssi;       // dBm, 0 if not connected
     int64_t uptime; // seconds
     bool night;     // night levels apply now (the lights show and set night.bright / night.led)
+    const char *ip; // "" or NULL while not connected
+    int64_t storage_free_kb; // free space for faces
+    const char *version;     // running firmware
+    const char *latest;      // newest release, "" or NULL if not known (no update offered)
 } mqtt_ha_live_t;
 
 /** What "on" restores after "off" (kept in RAM). */
@@ -64,7 +69,9 @@ size_t mqtt_ha_entity_count(void);
 
 /**
  * Discovery message `index` (0 .. mqtt_ha_entity_count() - 1): topic and a malloc'd JSON payload
- * (free() it). ESP_ERR_INVALID_SIZE if the topic does not fit.
+ * (free() it). ESP_ERR_INVALID_SIZE if the topic does not fit. ESP_ERR_NOT_SUPPORTED (topic set,
+ * no payload): the entity does not exist on this board; publish an empty retained message there,
+ * so Home Assistant removes it.
  */
 esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *topic,
                             size_t topic_size, char **payload);
@@ -106,6 +113,14 @@ bool mqtt_ha_command_entity(const char *base, const char *id, const char *topic,
  */
 esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len, bool night,
                           mqtt_ha_memory_t *mem, char **patch);
+
+typedef enum { MQTT_HA_NO_ACTION, MQTT_HA_RESTART, MQTT_HA_INSTALL } mqtt_ha_action_t;
+
+/**
+ * Commands that are no setting: the "Restart" button ("PRESS") and the firmware update entity
+ * ("install": install the newest release). MQTT_HA_NO_ACTION for everything else.
+ */
+mqtt_ha_action_t mqtt_ha_action(const char *entity, const char *payload, size_t len);
 
 // --- chips -----------------------------------------------------------------------------------
 

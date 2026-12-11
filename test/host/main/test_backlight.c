@@ -79,10 +79,28 @@ static void test_pulse_and_breath_ranges(void)
     TEST_ASSERT_INT_WITHIN(2, 200, hi);
 }
 
+static void test_periods_from_settings(void)
+{
+    bl_params_t p = {.mode = BL_MODE_PULSE, .color = 0xFFFFFF, .brightness = 200, .pulse_ms = 500};
+    bl_rgb_t px[1];
+    bl_render(&p, 250, 1, px);
+    TEST_ASSERT_EQUAL(200, px[0].r); // middle of a 0.5 s pulse
+    bl_render(&p, 500, 1, px);
+    TEST_ASSERT_EQUAL(0, px[0].r); // next pulse starts
+    p = (bl_params_t){.mode = BL_MODE_RAINBOW, .brightness = 255, .rainbow_ms = 1000};
+    bl_rgb_t a[1], b[1];
+    bl_render(&p, 0, 1, a);
+    bl_render(&p, 1000, 1, b);
+    TEST_ASSERT_EQUAL_MEMORY(a, b, sizeof(a)); // one cycle in 1 s
+    bl_render(&p, 500, 1, b);
+    TEST_ASSERT_NOT_EQUAL(0, memcmp(a, b, sizeof(a)));
+}
+
 void run_backlight_tests(void)
 {
     RUN_TEST(test_off_and_constant);
     RUN_TEST(test_hsv_primaries);
     RUN_TEST(test_rainbow_moves_and_repeats);
     RUN_TEST(test_pulse_and_breath_ranges);
+    RUN_TEST(test_periods_from_settings);
 }

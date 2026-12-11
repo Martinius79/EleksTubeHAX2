@@ -36,13 +36,20 @@ static void backlight_task(void *unused)
 {
     for (;;) {
         int32_t mode = BL_MODE_CONSTANT, color = 0xFF6000, bright = 128;
+        int32_t rainbow = BL_RAINBOW_PERIOD_MS, pulse = 30, breath = 12;
         cfg_get_int("led.mode", &mode);
         cfg_get_int("led.color", &color);
         cfg_get_int("led.bright", &bright);
+        cfg_get_int("led.rainbow", &rainbow);
+        cfg_get_int("led.pulse", &pulse);   // per minute
+        cfg_get_int("led.breath", &breath); // per minute
         bl_params_t p = {.mode = (bl_mode_t)mode,
                          .color = (uint32_t)color,
                          .brightness = (uint8_t)(s.level_override >= 0 ? s.level_override : bright),
-                         .reversed = s.reversed};
+                         .reversed = s.reversed,
+                         .rainbow_ms = (uint32_t)rainbow,
+                         .pulse_ms = pulse > 0 ? 60000u / (uint32_t)pulse : 0,
+                         .breath_ms = breath > 0 ? 60000u / (uint32_t)breath : 0};
         bl_render(&p, (uint32_t)(esp_timer_get_time() / 1000), s.count, s.frame);
         // WS2812s keep their colour: send only changes (a constant colour is sent once), so a
         // disturbed transmission cannot show as flicker again and again

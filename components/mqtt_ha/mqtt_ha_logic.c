@@ -2,6 +2,7 @@
 // Pure part of MQTT / Home Assistant (Phase 6): discovery, state JSON, commands -> settings patch.
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,27 +15,76 @@ typedef enum {
     KIND_LIGHT_DISPLAY,
     KIND_LIGHT_BACKLIGHT,
     KIND_SELECT,
-    KIND_SWITCH,
+    KIND_SWITCH, // bool setting `cfg` (inverted with `factor` < 0)
+    KIND_NUMBER, // int setting `cfg`, shown as cfg / factor
+    KIND_TIME,   // minutes after midnight `cfg`, shown as "HH:MM" (HA text entity)
+    KIND_TEXT,   // string setting `cfg`
+    KIND_BUTTON, // an action (mqtt_ha_action())
+    KIND_UPDATE, // firmware: installed / latest version, install (mqtt_ha_action())
     KIND_SENSOR
 } kind_t;
 
+typedef enum { NEED_NONE, NEED_HWDIM } need_t;
+
 typedef struct {
-    const char *key; // entity id, part of topics and unique_id
+    const char *key; // entity id, part of topics and unique_id (never one of v1's names, D-031)
     const char *component;
     kind_t kind;
     const char *name;
     const char *icon;
+    const char *cfg;       // setting behind a switch, number, time or text
+    double min, max, step; // numbers: range in Home Assistant units
+    double factor;         // numbers: setting = HA value * factor; switches: < 0 inverts
+    const char *unit;
+    need_t need;
 } entity_t;
 
+#define E(k, comp, kd, n, i)     .key = k, .component = comp, .kind = kd, .name = n, .icon = i
+#define NUM(c, lo, hi, st, f, u) .cfg = c, .min = lo, .max = hi, .step = st, .factor = f, .unit = u
+// percent in Home Assistant, 0..255 in the settings
+#define PERCENT(c) NUM(c, 0, 100, 1, 2.55, "%")
+
 static const entity_t ENTITIES[] = {
-    {"display", "light", KIND_LIGHT_DISPLAY, "Display", "mdi:clock-digital"},
-    {"backlight", "light", KIND_LIGHT_BACKLIGHT, "Backlight", "mdi:television-ambient-light"},
-    {"face", "select", KIND_SELECT, "Clock face", "mdi:palette"},
-    {"twelve_hour", "switch", KIND_SWITCH, "12-hour format", "mdi:timeline-clock"},
-    {"leading_zero", "switch", KIND_SWITCH, "Leading zero", "mdi:numeric-0-box-outline"},
-    {"night_mode", "switch", KIND_SWITCH, "Night mode", "mdi:weather-night"},
-    {"wifi_signal", "sensor", KIND_SENSOR, "WiFi signal", "mdi:wifi"},
-    {"uptime", "sensor", KIND_SENSOR, "Uptime", "mdi:timer-outline"},
+    {E("display", "light", KIND_LIGHT_DISPLAY, "Display", "mdi:clock-digital")},
+    {E("backlight", "light", KIND_LIGHT_BACKLIGHT, "Backlight", "mdi:television-ambient-light")},
+    {E("face", "select", KIND_SELECT, "Clock face", "mdi:palette")},
+    {E("twelve_hour", "switch", KIND_SWITCH, "12-hour format", "mdi:timeline-clock"),
+     .cfg = "clock.24h", .factor = -1},
+    {E("leading_zero", "switch", KIND_SWITCH, "Leading zero", "mdi:numeric-0-box-outline"),
+     .cfg = "clock.lead0", .factor = 1},
+    {E("night_mode", "switch", KIND_SWITCH, "Night mode", "mdi:weather-night"), .cfg = "night.on",
+     .factor = 1},
+    {E("wifi_signal", "sensor", KIND_SENSOR, "WiFi signal", "mdi:wifi")},
+    {E("uptime", "sensor", KIND_SENSOR, "Uptime", "mdi:timer-outline")},
+    // night mode details
+    {E("night_from", "text", KIND_TIME, "Night mode from", "mdi:weather-sunset-down"),
+     .cfg = "night.start"},
+    {E("night_to", "text", KIND_TIME, "Night mode until", "mdi:weather-sunset-up"),
+     .cfg = "night.end"},
+    {E("night_display", "number", KIND_NUMBER, "Display brightness at night", "mdi:brightness-4"),
+     PERCENT("night.bright")},
+    {E("night_leds", "number", KIND_NUMBER, "Backlight brightness at night", "mdi:brightness-4"),
+     PERCENT("night.led")},
+    // backlight effect speeds (as in v1)
+    {E("led_pulse", "number", KIND_NUMBER, "Pulse speed", "mdi:heart-pulse"),
+     NUM("led.pulse", 20, 120, 1, 1, "bpm")},
+    {E("led_breath", "number", KIND_NUMBER, "Breath speed", "mdi:weather-windy"),
+     NUM("led.breath", 5, 60, 1, 1, "bpm")},
+    {E("led_rainbow", "number", KIND_NUMBER, "Rainbow cycle", "mdi:looks"),
+     NUM("led.rainbow", 0.2, 10, 0.1, 1000, "s")},
+    // hardware
+    {E("led_count", "number", KIND_NUMBER, "Number of LEDs (0: board default, after restart)",
+       "mdi:led-strip-variant"),
+     NUM("led.count", 0, 64, 1, 1, NULL)},
+    {E("hw_dimming", "switch", KIND_SWITCH, "Hardware dimming", "mdi:brightness-auto"),
+     .cfg = "disp.hwdim", .factor = 1, .need = NEED_HWDIM},
+    {E("time_zone", "text", KIND_TEXT, "Time zone", "mdi:map-clock"), .cfg = "time.tz"},
+    // actions
+    {E("restart", "button", KIND_BUTTON, "Restart", "mdi:restart")},
+    {E("firmware", "update", KIND_UPDATE, "Firmware", "mdi:update")},
+    // diagnostics
+    {E("ip", "sensor", KIND_SENSOR, "IP address", "mdi:ip-network")},
+    {E("storage_free", "sensor", KIND_SENSOR, "Free space for faces", "mdi:harddisk")},
 };
 #define ENTITY_COUNT (sizeof(ENTITIES) / sizeof(ENTITIES[0]))
 
@@ -122,6 +172,9 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
     if (n < 0 || (size_t)n >= topic_size) {
         return ESP_ERR_INVALID_SIZE;
     }
+    if (e->need == NEED_HWDIM && !dev->hwdim) {
+        return ESP_ERR_NOT_SUPPORTED; // the caller empties the topic: no such entity here
+    }
     char buf[MQTT_HA_TOPIC_MAX];
     cJSON *o = cJSON_CreateObject();
     snprintf(buf, sizeof(buf), "%s_%s", dev->id, e->key);
@@ -130,7 +183,9 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
     cJSON_AddStringToObject(o, "name", e->name);
     cJSON_AddStringToObject(o, "icon", e->icon);
     add_topic(o, "availability_topic", dev, "status");
-    add_topic(o, "state_topic", dev, "state");
+    if (e->kind != KIND_BUTTON) { // a button has no state
+        add_topic(o, "state_topic", dev, "state");
+    }
     cJSON *d = cJSON_AddObjectToObject(o, "device");
     cJSON_AddItemToArray(cJSON_AddArrayToObject(d, "identifiers"), cJSON_CreateString(dev->id));
     cJSON_AddStringToObject(d, "name", dev->name);
@@ -176,6 +231,44 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
             cJSON_AddStringToObject(o, "value_template", buf);
             cJSON_AddStringToObject(o, "entity_category", "config");
             break;
+        case KIND_NUMBER:
+            snprintf(buf, sizeof(buf), "{{ value_json.%s }}", e->key);
+            cJSON_AddStringToObject(o, "value_template", buf);
+            cJSON_AddNumberToObject(o, "min", e->min);
+            cJSON_AddNumberToObject(o, "max", e->max);
+            cJSON_AddNumberToObject(o, "step", e->step);
+            if (e->unit) {
+                cJSON_AddStringToObject(o, "unit_of_measurement", e->unit);
+            }
+            cJSON_AddStringToObject(o, "mode", e->max - e->min > 20 ? "slider" : "box");
+            cJSON_AddStringToObject(o, "entity_category", "config");
+            break;
+        case KIND_TIME:
+        case KIND_TEXT:
+            snprintf(buf, sizeof(buf), "{{ value_json.%s }}", e->key);
+            cJSON_AddStringToObject(o, "value_template", buf);
+            if (e->kind == KIND_TIME) {
+                cJSON_AddNumberToObject(o, "min", 4);
+                cJSON_AddNumberToObject(o, "max", 5);
+                cJSON_AddStringToObject(o, "pattern", "^([01]?[0-9]|2[0-3]):[0-5][0-9]$");
+            } else {
+                cJSON_AddNumberToObject(o, "max", CFG_STR_MAX - 1);
+            }
+            cJSON_AddStringToObject(o, "entity_category", "config");
+            break;
+        case KIND_BUTTON:
+            cJSON_AddStringToObject(o, "payload_press", "PRESS");
+            cJSON_AddStringToObject(o, "device_class", "restart");
+            cJSON_AddStringToObject(o, "entity_category", "config");
+            break;
+        case KIND_UPDATE:
+            cJSON_AddStringToObject(o, "value_template", "{{ value_json.fw.installed }}");
+            add_topic(o, "latest_version_topic", dev, "state");
+            cJSON_AddStringToObject(o, "latest_version_template", "{{ value_json.fw.latest }}");
+            cJSON_AddStringToObject(o, "payload_install", "install");
+            cJSON_AddStringToObject(o, "title", "EleksTubeHAX2");
+            cJSON_AddStringToObject(o, "entity_category", "config");
+            break;
         case KIND_SENSOR:
             cJSON_AddStringToObject(o, "entity_category", "diagnostic");
             if (strcmp(e->key, "wifi_signal") == 0) {
@@ -183,10 +276,18 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
                 cJSON_AddStringToObject(o, "unit_of_measurement", "dBm");
                 cJSON_AddStringToObject(o, "state_class", "measurement");
                 cJSON_AddStringToObject(o, "value_template", "{{ value_json.rssi }}");
-            } else {
+            } else if (strcmp(e->key, "uptime") == 0) {
                 cJSON_AddStringToObject(o, "device_class", "duration");
                 cJSON_AddStringToObject(o, "unit_of_measurement", "s");
                 cJSON_AddStringToObject(o, "value_template", "{{ value_json.uptime }}");
+            } else if (strcmp(e->key, "storage_free") == 0) {
+                cJSON_AddStringToObject(o, "device_class", "data_size");
+                cJSON_AddStringToObject(o, "unit_of_measurement", "kB");
+                cJSON_AddStringToObject(o, "state_class", "measurement");
+                cJSON_AddStringToObject(o, "value_template", "{{ value_json.storage_free }}");
+            } else {
+                snprintf(buf, sizeof(buf), "{{ value_json.%s }}", e->key);
+                cJSON_AddStringToObject(o, "value_template", buf);
             }
             break;
     }
@@ -333,14 +434,47 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
     cJSON_AddNumberToObject(b, "g", (color >> 8) & 0xFF);
     cJSON_AddNumberToObject(b, "b", color & 0xFF);
     cJSON_AddStringToObject(o, "face", face);
-    cJSON_AddBoolToObject(o, "twelve_hour", get_int("clock.24h") == 0);
-    cJSON_AddBoolToObject(o, "leading_zero", get_int("clock.lead0") != 0);
-    cJSON_AddBoolToObject(o, "night_mode", get_int("night.on") != 0);
+    char text[CFG_STR_MAX];
+    for (size_t i = 0; i < ENTITY_COUNT; i++) {
+        const entity_t *e = &ENTITIES[i];
+        switch (e->kind) {
+            case KIND_SWITCH:
+                cJSON_AddBoolToObject(o, e->key, (get_int(e->cfg) != 0) != (e->factor < 0));
+                break;
+            case KIND_NUMBER: {
+                // rounded to the step, so 51 shows as 20 % and 8000 ms as 8 s
+                double v = get_int(e->cfg) / e->factor;
+                cJSON_AddNumberToObject(o, e->key, round(v / e->step) * e->step);
+                break;
+            }
+            case KIND_TIME: {
+                int32_t m = get_int(e->cfg);
+                snprintf(text, sizeof(text), "%02d:%02d", (int)(m / 60), (int)(m % 60));
+                cJSON_AddStringToObject(o, e->key, text);
+                break;
+            }
+            case KIND_TEXT:
+                text[0] = '\0';
+                cfg_get_str(e->cfg, text, sizeof(text));
+                cJSON_AddStringToObject(o, e->key, text);
+                break;
+            default:
+                break;
+        }
+    }
     cJSON_AddNumberToObject(o, "rssi", live->rssi);
     cJSON_AddNumberToObject(o, "uptime", (double)live->uptime);
-    char *text = cJSON_PrintUnformatted(o);
+    cJSON_AddStringToObject(o, "ip", live->ip ? live->ip : "");
+    cJSON_AddNumberToObject(o, "storage_free", (double)live->storage_free_kb);
+    cJSON *fw = cJSON_AddObjectToObject(o, "fw");
+    const char *installed = live->version ? live->version : "";
+    cJSON_AddStringToObject(fw, "installed", installed);
+    // unknown (not checked yet): the running version, so Home Assistant shows no update
+    cJSON_AddStringToObject(fw, "latest",
+                            live->latest && live->latest[0] ? live->latest : installed);
+    char *json = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
-    return text;
+    return json;
 }
 
 bool mqtt_ha_command_entity(const char *base, const char *id, const char *topic, size_t len,
@@ -372,6 +506,61 @@ static esp_err_t parse_switch(const char *payload, size_t len, bool *on)
         return ESP_ERR_INVALID_ARG;
     }
     return ESP_OK;
+}
+
+static const entity_t *find_entity(const char *key)
+{
+    for (size_t i = 0; i < ENTITY_COUNT; i++) {
+        if (strcmp(ENTITIES[i].key, key) == 0) {
+            return &ENTITIES[i];
+        }
+    }
+    return NULL;
+}
+
+/** A plain decimal number ("42", "0.5", "-3"); no trailing garbage, finite. */
+static esp_err_t parse_number(const char *payload, size_t len, double *v)
+{
+    char buf[24];
+    if (len == 0 || len >= sizeof(buf)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memcpy(buf, payload, len);
+    buf[len] = '\0';
+    char *end;
+    *v = strtod(buf, &end);
+    return *end == '\0' && isfinite(*v) ? ESP_OK : ESP_ERR_INVALID_ARG;
+}
+
+/** "H:MM" or "HH:MM" to minutes after midnight. */
+static esp_err_t parse_time(const char *payload, size_t len, int *minutes)
+{
+    int h = 0, m = 0;
+    size_t i = 0;
+    for (; i < len && i < 2 && isdigit((unsigned char)payload[i]); i++) {
+        h = h * 10 + (payload[i] - '0');
+    }
+    if (i == 0 || i + 3 != len || payload[i] != ':' || !isdigit((unsigned char)payload[i + 1]) ||
+        !isdigit((unsigned char)payload[i + 2])) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    m = (payload[i + 1] - '0') * 10 + (payload[i + 2] - '0');
+    if (h > 23 || m > 59) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *minutes = h * 60 + m;
+    return ESP_OK;
+}
+
+mqtt_ha_action_t mqtt_ha_action(const char *entity, const char *payload, size_t len)
+{
+    if (strcmp(entity, "restart") == 0 && len == 5 && memcmp(payload, "PRESS", 5) == 0) {
+        return MQTT_HA_RESTART;
+    }
+    if (strcmp(entity, "firmware") == 0 && len == 7 && memcmp(payload, "install", 7) == 0) {
+        return MQTT_HA_INSTALL;
+    }
+    return MQTT_HA_NO_ACTION;
 }
 
 static int clamp_byte(double v)
@@ -469,17 +658,34 @@ esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len, b
             name[len] = '\0';
             cJSON_AddStringToObject(p, "clock.face", name);
         }
-    } else if (strcmp(entity, "twelve_hour") == 0) {
-        err = parse_switch(payload, len, &on);
-        cJSON_AddBoolToObject(p, "clock.24h", !on);
-    } else if (strcmp(entity, "leading_zero") == 0) {
-        err = parse_switch(payload, len, &on);
-        cJSON_AddBoolToObject(p, "clock.lead0", on);
-    } else if (strcmp(entity, "night_mode") == 0) {
-        err = parse_switch(payload, len, &on);
-        cJSON_AddBoolToObject(p, "night.on", on);
     } else {
-        err = ESP_ERR_NOT_FOUND;
+        const entity_t *e = find_entity(entity);
+        if (!e) {
+            err = ESP_ERR_NOT_FOUND;
+        } else if (e->kind == KIND_SWITCH) {
+            err = parse_switch(payload, len, &on);
+            cJSON_AddBoolToObject(p, e->cfg, on != (e->factor < 0));
+        } else if (e->kind == KIND_NUMBER) {
+            double v;
+            err = parse_number(payload, len, &v);
+            // the settings check the range (api_config_patch)
+            cJSON_AddNumberToObject(p, e->cfg, round(v * e->factor));
+        } else if (e->kind == KIND_TIME) {
+            int minutes = 0;
+            err = parse_time(payload, len, &minutes);
+            cJSON_AddNumberToObject(p, e->cfg, minutes);
+        } else if (e->kind == KIND_TEXT) {
+            char text[CFG_STR_MAX];
+            if (len >= sizeof(text)) {
+                err = ESP_ERR_INVALID_ARG;
+            } else {
+                memcpy(text, payload, len);
+                text[len] = '\0';
+                cJSON_AddStringToObject(p, e->cfg, text);
+            }
+        } else {
+            err = ESP_ERR_NOT_FOUND; // actions: mqtt_ha_action()
+        }
     }
     if (err == ESP_OK) {
         *patch = cJSON_PrintUnformatted(p);

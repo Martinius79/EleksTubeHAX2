@@ -31,11 +31,13 @@ typedef struct {
     uint32_t color;     // 0xRRGGBB for constant / pulse / breath
     uint8_t brightness; // 0..255
     bool reversed;      // effect runs right-to-left (direction per board / setting)
+    // effect periods in ms (settings led.rainbow, led.pulse, led.breath); 0: the default below
+    uint32_t rainbow_ms, pulse_ms, breath_ms;
 } bl_params_t;
 
 #define BL_RAINBOW_PERIOD_MS 8000 // one hue cycle (v1 default: 8 s)
-#define BL_PULSE_PERIOD_MS   2000
-#define BL_BREATH_PERIOD_MS  5000
+#define BL_PULSE_PERIOD_MS   2000 // 30 pulses per minute
+#define BL_BREATH_PERIOD_MS  5000 // 12 breaths per minute
 
 /** Colours of `count` LEDs at time t_ms (any monotonic ms counter). */
 void bl_render(const bl_params_t *p, uint32_t t_ms, int count, bl_rgb_t *out);
