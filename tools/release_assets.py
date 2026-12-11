@@ -5,13 +5,16 @@
         -o dist/release
 
 Expects build/<variant>/{elekstubehax2.bin, elekstubehax2.elf, merged-binary.bin} for every built
-variant and <storage>/storage-<size>.bin (tools/storage_image.py --default). Writes, with names
+variant and <storage>/storage-<size>-<panel>.bin (tools/storage_image.py --default --size <panel>,
+e.g. storage-4MB-80x160.bin). Writes, with names
 that stay the same from release to release (so .../releases/latest/download/<name> works):
 
   elekstubehax2-<variant>.bin           app image: web upload and OTA pull (P5.1, P5.2)
   elekstubehax2-<variant>-factory.bin   complete image from offset 0 (USB, web flasher)
   elekstubehax2-<variant>.elf           decodes core dumps of this build (P5.7)
-  storage-<size>.bin                    LittleFS image with the default faces (P4.8)
+  storage-<size>-<panel>.bin            LittleFS image with the default faces in one panel size
+                                        (P4.8); the variant manifest takes the panel of the
+                                        variant's first clock in flasher/clocks.json
   manifest.json                         OTA manifest: version and app image per variant
   webflasher-<variant>.json             ESP Web Tools manifest (P5.4), paths relative to it
   nvs-<board>.bin                       NVS image that selects the board profile (P5.4c)
@@ -85,6 +88,14 @@ def load_clocks(path: Path = ROOT / "flasher" / "clocks.json") -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["clocks"]
 
 
+DEFAULT_PANEL = "135x240"
+
+
+def variant_panel(variant: str, clocks: list[dict]) -> str:
+    """Panel size of the storage image in a variant's own manifest: that of its first clock."""
+    return next((c["panel"] for c in clocks if c["variant"] == variant), DEFAULT_PANEL)
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -145,14 +156,17 @@ def collect(version: str, build: Path, storage: Path, out: Path,
         apps[variant] = copy(bdir / f"{PROJECT}.bin", f"{PROJECT}-{variant}.bin")
         copy(bdir / f"{PROJECT}.elf", f"{PROJECT}-{variant}.elf")
         factory = copy(bdir / "merged-binary.bin", f"{PROJECT}-{variant}-factory.bin")
-        st_name = f"storage-{info['flash']}.bin"
-        st_src = storage / st_name
-        st_offset = None
-        if st_src.exists():
-            if not (out / st_name).exists():
-                copy(st_src, st_name)
-            st_offset = storage_partition(ROOT / info["table"])[0]
-        st_file = st_name if st_offset is not None else None
+        st_offset = storage_partition(ROOT / info["table"])[0]
+
+        def storage_file(panel: str) -> str | None:
+            name = f"storage-{info['flash']}-{panel}.bin"
+            if not (storage / name).exists():
+                return None
+            if not (out / name).exists():
+                copy(storage / name, name)
+            return name
+
+        st_file = storage_file(variant_panel(variant, clocks))
         wf = out / f"webflasher-{variant}.json"
         wf.write_text(json.dumps(web_flasher_manifest(version, info["chip"], factory.name,
                                                       st_file, st_offset), indent=2) + "\n",
@@ -168,7 +182,7 @@ def collect(version: str, build: Path, storage: Path, out: Path,
             written.append(nvs)
             bf = out / f"webflasher-board-{board}.json"
             bf.write_text(json.dumps(web_flasher_manifest(version, info["chip"], factory.name,
-                                                          st_file, st_offset,
+                                                          storage_file(clock["panel"]), st_offset,
                                                           (nvs.name, nvs_offset)), indent=2)
                           + "\n", encoding="utf-8")
             written.append(bf)
@@ -191,7 +205,8 @@ def main(argv: list[str] | None = None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", required=True, help="release tag, e.g. v0.2.0")
     ap.add_argument("--build", type=Path, default=ROOT / "build")
-    ap.add_argument("--storage", type=Path, required=True, help="directory with storage-*.bin")
+    ap.add_argument("--storage", type=Path, required=True,
+                    help="directory with storage-<size>-<panel>.bin")
     ap.add_argument("-o", "--out", type=Path, required=True)
     a = ap.parse_args(argv)
     files = collect(a.version, a.build, a.storage, a.out)

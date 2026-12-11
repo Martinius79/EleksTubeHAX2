@@ -279,6 +279,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-11 – P4.8 default faces per panel size – Chosen by the user: `varisymbol` joins the
+  default faces and `nixie-glow` becomes the default `clock.face` (a clock without the file
+  shows the embedded `minimal`, as before). The storage images now carry only one panel size
+  (`storage-<flash>-<panel>.bin`, `storage_image.py --size`); the clock's board manifest takes
+  the one that fits its panel (`panel` in `flasher/clocks.json`). The full set goes in when it
+  fills at most 75 % of the partition, else the small one. Used / free: 4 MB 135x240 small set
+  700 / 196 KB, 4 MB 80x160 full set 580 / 316 KB, 8 MB 1244 / 676 KB, 16 MB 1244 KB / 6.7 MB.
+  Varisymbol alone: 168 KB at 135x240, 81 KB at 80x160.
+
 - 2026-12-11 – Phase 7 boards (P7.1–P7.10) and P5.4c, awaiting the owner's visual check – All
   ten profiles are in `components/board` (pins from v1). New parts: `i2cbus` component (shared
   `i2c_master` buses), 74HC595 CS backend (bit-banged, optional OE/MR pins), I2C-expander CS

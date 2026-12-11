@@ -228,6 +228,7 @@ static void test_bool_toggles_on_ok(void)
 static void test_face_live_and_restored(void)
 {
     setup();
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_str("clock.face", "minimal")); // default is nixie-glow
     act(MENU_ACT_OK);
     TEST_ASSERT_TRUE(menu_choosing_face(&m));
     act(MENU_ACT_NEXT);

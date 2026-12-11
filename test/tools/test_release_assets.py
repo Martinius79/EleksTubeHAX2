@@ -39,18 +39,25 @@ class ReleaseAssets(unittest.TestCase):
             (b / "merged-binary.bin").write_bytes(b"factory")
             st = tmp / "storage"
             st.mkdir()
-            (st / "storage-8MB.bin").write_bytes(b"lfs")
+            (st / "storage-8MB-135x240.bin").write_bytes(b"lfs")
+            (st / "storage-8MB-80x160.bin").write_bytes(b"small")
             out = tmp / "out"
-            clocks = [{"variant": "esp32-8MB-dio", "board": "ipstube_gen1", "supported": True},
-                      {"variant": "esp32-8MB-dio", "board": "other", "supported": False},
-                      {"variant": "esp32s3-8MB", "board": "ipstube_s3", "supported": True}]
+            clocks = [{"variant": "esp32-8MB-dio", "board": "ipstube_gen1", "panel": "135x240",
+                       "supported": True},
+                      {"variant": "esp32-8MB-dio", "board": "small", "panel": "80x160",
+                       "supported": True},
+                      {"variant": "esp32-8MB-dio", "board": "other", "panel": "135x240",
+                       "supported": False},
+                      {"variant": "esp32s3-8MB", "board": "ipstube_s3", "panel": "135x240",
+                       "supported": True}]
             files = release_assets.collect("v1.2.3", tmp / "build", st, out, vdir, clocks)
             names = sorted(f.name for f in files)
             self.assertEqual(names, sorted([
                 "elekstubehax2-esp32-8MB-dio.bin", "elekstubehax2-esp32-8MB-dio.elf",
-                "elekstubehax2-esp32-8MB-dio-factory.bin", "storage-8MB.bin",
-                "webflasher-esp32-8MB-dio.json", "nvs-ipstube_gen1.bin",
-                "webflasher-board-ipstube_gen1.json", "manifest.json", "SHA256SUMS"]))
+                "elekstubehax2-esp32-8MB-dio-factory.bin", "storage-8MB-135x240.bin",
+                "storage-8MB-80x160.bin", "webflasher-esp32-8MB-dio.json",
+                "nvs-ipstube_gen1.bin", "webflasher-board-ipstube_gen1.json", "nvs-small.bin",
+                "webflasher-board-small.json", "manifest.json", "SHA256SUMS"]))
             man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(man["version"], "v1.2.3")
             app = man["variants"]["esp32-8MB-dio"]
@@ -61,11 +68,14 @@ class ReleaseAssets(unittest.TestCase):
             self.assertEqual(wf["builds"][0]["chipFamily"], "ESP32")
             self.assertEqual(parts[0], {"path": "elekstubehax2-esp32-8MB-dio-factory.bin",
                                         "offset": 0})
-            self.assertEqual(parts[1], {"path": "storage-8MB.bin", "offset": 0x610000})
+            self.assertEqual(parts[1], {"path": "storage-8MB-135x240.bin", "offset": 0x610000})
             bf = json.loads((out / "webflasher-board-ipstube_gen1.json").read_text(
                 encoding="utf-8"))
             self.assertEqual(bf["builds"][0]["parts"], [
                 parts[0], {"path": "nvs-ipstube_gen1.bin", "offset": 0xA000}, parts[1]])
+            sf = json.loads((out / "webflasher-board-small.json").read_text(encoding="utf-8"))
+            self.assertEqual(sf["builds"][0]["parts"][2],
+                             {"path": "storage-8MB-80x160.bin", "offset": 0x610000})
             nvs = (out / "nvs-ipstube_gen1.bin").read_bytes()
             self.assertEqual(len(nvs), 0x4000)
             self.assertIn(b"board", nvs)
@@ -85,6 +95,10 @@ class ReleaseAssets(unittest.TestCase):
         variants = {p.stem for p in (ROOT / "variants").glob("*.sdkconfig")}
         for c in release_assets.load_clocks():
             self.assertIn(f'.id = "{c["board"]}"', board_c, c["name"])
+            # the panel size of the profile (up to the next profile)
+            profile = board_c.split(f'.id = "{c["board"]}"', 1)[1].split(".id = ", 1)[0]
+            small = ".width = 80, .height = 160" in profile
+            self.assertEqual(c["panel"], "80x160" if small else "135x240", c["name"])
             self.assertIn(c["variant"], variants, c["name"])
 
     def test_variant_name_mismatch_is_an_error(self):
