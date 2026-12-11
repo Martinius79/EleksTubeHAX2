@@ -72,6 +72,8 @@ static const entity_t ENTITIES[] = {
      NUM("led.breath", 5, 60, 1, 1, "bpm")},
     {E("led_rainbow", "number", KIND_NUMBER, "Rainbow cycle", "mdi:looks"),
      NUM("led.rainbow", 0.2, 10, 0.1, 1000, "s")},
+    {E("led_chime", "switch", KIND_SWITCH, "Hour chime", "mdi:bell-ring-outline"),
+     .cfg = "led.chime", .factor = 1},
     // hardware
     {E("led_count", "number", KIND_NUMBER, "Number of LEDs (0: board default, after restart)",
        "mdi:led-strip-variant"),
@@ -88,8 +90,10 @@ static const entity_t ENTITIES[] = {
 };
 #define ENTITY_COUNT (sizeof(ENTITIES) / sizeof(ENTITIES[0]))
 
-// led.mode 1..4; 0 is "off"
-static const char *const LED_EFFECTS[] = {"Constant", "Rainbow", "Pulse", "Breath"};
+// led.mode 1..12; 0 is "off"
+static const char *const LED_EFFECTS[] = {"Constant",    "Rainbow",    "Pulse",    "Breath",
+                                          "Gradient",    "Nixie glow", "Daylight", "Seconds",
+                                          "Digit flash", "Candle",     "Sparkle",  "Scanner"};
 #define LED_EFFECT_COUNT (sizeof(LED_EFFECTS) / sizeof(LED_EFFECTS[0]))
 
 // Home Assistant fills these command templates; the clock parses the JSON in mqtt_ha_command().

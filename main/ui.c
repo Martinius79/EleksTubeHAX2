@@ -84,6 +84,7 @@ static struct {
     menu_t menu;
     int64_t last_input_us;
     int last_led_mode;
+    uint8_t shown_digits[BOARD_NUM_DIGITS]; // digits of the clock view (digit flash effect)
     char faces[MAX_FACES][CFG_STR_MAX];
     size_t face_count;
     struct {
@@ -326,7 +327,10 @@ static void info_wifi(void *ctx, char *out, size_t size)
     }
 }
 
-static const char *const LED_MODES[] = {"Off", "Constant", "Rainbow", "Pulse", "Breath"};
+// led.mode 0..12 (backlight.h)
+static const char *const LED_MODES[] = {
+    "Off",      "Constant", "Rainbow",     "Pulse",  "Breath",  "Gradient", "Nixie glow",
+    "Daylight", "Seconds",  "Digit flash", "Candle", "Sparkle", "Scanner"};
 static const char *const COLOR_NAMES[] = {"Orange", "Red",  "Yellow", "Green",
                                           "Cyan",   "Blue", "Purple", "White"};
 static const int32_t COLOR_VALUES[] = {0xFF6000, 0xFF0000, 0xFFC000, 0x00FF00,
@@ -346,6 +350,12 @@ static const menu_item_t ITEMS_LIGHT[] = {
      .names = COLOR_NAMES,
      .values = COLOR_VALUES,
      .count = COUNT(COLOR_NAMES)},
+    {.label = "Colour 2",
+     .kind = MENU_CHOICE,
+     .key = "led.color2",
+     .names = COLOR_NAMES,
+     .values = COLOR_VALUES,
+     .count = COUNT(COLOR_NAMES)},
     {.label = "Brightness",
      .kind = MENU_INT,
      .percent = true,
@@ -354,6 +364,7 @@ static const menu_item_t ITEMS_LIGHT[] = {
      .step = 10,
      .get = get_led,
      .set = set_led},
+    {.label = "Hour chime", .kind = MENU_BOOL, .key = "led.chime"},
 };
 
 static const menu_item_t ITEMS_NIGHT[] = {
@@ -987,6 +998,14 @@ static void draw(bool new_second)
             local_now(&t);
             uint8_t digits[BOARD_NUM_DIGITS];
             clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false), digits);
+            uint32_t changed = 0;
+            for (int d = 0; d < BOARD_NUM_DIGITS; d++) {
+                changed |= (uint32_t)(digits[d] != s.shown_digits[d]) << d;
+                s.shown_digits[d] = digits[d];
+            }
+            if (changed && !fresh) {
+                backlight_digits_changed(changed); // digit flash effect
+            }
             esp_err_t err = faceview_show(digits);
             if (err != ESP_OK) {
                 ESP_LOGW(TAG, "draw: %s", esp_err_to_name(err));

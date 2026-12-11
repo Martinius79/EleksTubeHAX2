@@ -75,7 +75,7 @@ static void test_discovery(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_entity_count();
-    TEST_ASSERT_EQUAL(22, n);
+    TEST_ASSERT_EQUAL(23, n);
     // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
         cJSON *o = discovery(i, topic);

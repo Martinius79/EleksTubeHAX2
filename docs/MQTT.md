@@ -44,7 +44,7 @@ scene that sets several values gives one update) and every 60 s:
  "backlight": {"on": true, "brightness": 128, "effect": "Constant", "r": 255, "g": 96, "b": 0},
  "face": "nixie-glow", "twelve_hour": false, "leading_zero": true, "night_mode": true,
  "night_from": "22:00", "night_to": "07:00", "night_display": 20,
- "night_leds": 10, "led_pulse": 30, "led_breath": 12, "led_rainbow": 8, "led_count": 0,
+ "night_leds": 10, "led_pulse": 30, "led_breath": 12, "led_rainbow": 8, "led_chime": false, "led_count": 0,
  "hw_dimming": true, "time_zone": "Europe/Berlin",
  "rssi": -61, "uptime": 3600, "ip": "192.0.2.7", "storage_free": 676,
  "fw": {"installed": "v0.3.0", "latest": "v0.3.0"}}
@@ -60,7 +60,7 @@ the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after 
 | Entity | Type | Command payload | Setting |
 |--------|------|-----------------|---------|
 | `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.bright` / `night.bright` (off = 0; on restores the previous value), `clock.face` |
-| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath), `led.bright` / `night.led`, `led.color` |
+| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath, Gradient, Nixie glow, Daylight, Seconds, Digit flash, Candle, Sparkle, Scanner), `led.bright` / `night.led`, `led.color` |
 | `face` | select | face name | `clock.face` |
 | `twelve_hour` | switch | `ON` / `OFF` | `clock.24h` (inverted) |
 | `leading_zero` | switch | `ON` / `OFF` | `clock.lead0` |
@@ -72,6 +72,7 @@ the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after 
 | `led_pulse` | number, bpm | `20`-`120` | `led.pulse` |
 | `led_breath` | number, bpm | `5`-`60` | `led.breath` |
 | `led_rainbow` | number, s | `0.2`-`10` | `led.rainbow` (ms) |
+| `led_chime` | switch: a rainbow runs across at every full hour | `ON` / `OFF` | `led.chime` |
 | `led_count` | number | `0`-`64` (0: board default; applies after a restart) | `led.count` |
 | `hw_dimming` | switch, only on boards that dim in hardware (elsewhere the topic is emptied) | `ON` / `OFF` | `disp.hwdim` |
 | `time_zone` | text | IANA name, e.g. `Europe/Berlin` | `time.tz` |
