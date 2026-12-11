@@ -104,6 +104,9 @@ small {
   padding: 0.45rem 0;
   border-top: 1px solid var(--line);
 }
+.field .hint {
+  grid-column: 1 / -1;
+}
 .field:first-of-type {
   border-top: 0;
 }

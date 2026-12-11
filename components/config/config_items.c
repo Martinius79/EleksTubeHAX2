@@ -34,6 +34,7 @@ const cfg_item_t cfg_items[] = {
     {"led.mode",     CFG_TYPE_INT,  1,         0,   4,         NULL,            0,  "Backlight: 0 off, 1 constant, 2 rainbow, 3 pulse, 4 breath", 0},
     {"led.bright",   CFG_TYPE_INT,  128,       0,   255,       NULL,            0,  "Backlight brightness", 0},
     {"led.color",    CFG_TYPE_INT,  0xFF6000,  0,   0xFFFFFF,  NULL,            0,  "Backlight colour 0xRRGGBB", 0},
+    {"led.count",    CFG_TYPE_INT,  0,         0,   64,        NULL,            0,  "Number of backlight LEDs, e.g. 34 with the IPSTube LED stripe (0: board default; applies after a restart)", 0},
     {"menu.style",   CFG_TYPE_INT,  1,         0,   1,         NULL,            0,  "On-device menu: 0 text strip, 1 tiles", 0},
     {"menu.color",   CFG_TYPE_INT,  0xFFA030,  0,   0xFFFFFF,  NULL,            0,  "Menu text colour 0xRRGGBB (also the face name)", 0},
     {"menu.dim",     CFG_TYPE_INT,  0xD08830,  0,   0xFFFFFF,  NULL,            0,  "Menu secondary text: hints, other entries", 0},

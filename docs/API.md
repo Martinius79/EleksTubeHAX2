@@ -70,7 +70,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 
 ```json
 {"name": "IPSTube H401/H402 (Gen1, ESP32)", "version": "a1b2c3d", "board": "ipstube_gen1",
- "face": "nixie-glow", "uptime": 3600, "display": {"width": 135, "height": 240},
+ "face": "nixie-glow", "uptime": 3600, "display": {"width": 135, "height": 240, "hwdim": true},
  "time": {"local": "2026-12-04T10:15:00", "utc": 1796379300, "source": "ntp"},
  "wifi": {"state": "connected", "ssid": "Home", "ip": "192.168.1.20",
           "host": "elekstube-a1b2c3", "rssi": -62, "retries": 0, "reason": 0,
@@ -80,6 +80,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 `time.source`: `none`, `rtc`, `ntp` or `manual`. `wifi.state`: `off`, `not set up`,
 `connecting` or `connected`; `reason` is the last disconnect reason of ESP-IDF
 (`wifi_err_reason_t`); `disconnects` counts lost connections since the start (P5.8).
+`display.hwdim` is true when the board can dim the panels by PWM (setting `disp.hwdim`).
 
 In safe mode (P5.3) the answer also has `"safe_mode": {"crashes": 3}` (0 when it was requested
 with `POST /api/system/reboot?safe=1`), `face` is empty and `display` is missing. Safe mode
@@ -249,6 +250,7 @@ curl -X PUT --data-binary @nixie-glow_135x240.etf http://<host>/api/faces/nixie-
 ```
 
 `DELETE /api/faces/<name>` removes a face; if it was active, the embedded face is shown.
+Deleting the embedded face answers `400`, an unknown face `404`.
 
 `POST /api/storage/format` with `{"confirm": true}` erases the storage partition and mounts the
 empty file system (also repairs an unreadable one). Every stored face is gone; the embedded face

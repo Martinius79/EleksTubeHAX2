@@ -18,6 +18,7 @@ export interface Meta {
   widget?: Widget;
   unit?: string;
   advanced?: boolean; // shown only with "Show advanced settings"
+  hint?: string; // short explanation below the input
 }
 
 export const GROUPS: [prefix: string, title: string][] = [
@@ -44,7 +45,10 @@ export const META: Record<string, Meta> = {
   'clock.lead0': { label: 'Leading zero of the hour' },
   'clock.namems': { label: 'Show face name after a change', unit: 'ms', advanced: true },
   'disp.bright': { label: 'Brightness', widget: percent },
-  'disp.hwdim': { label: 'Dim with the panel backlight (hardware)', advanced: true },
+  'disp.hwdim': {
+    label: 'Dim with the panel backlight (hardware)',
+    hint: 'Brightness does not change? Some IPSTubes lack the Q1 transistor - switch this off to dim by scaling the pixels.',
+  },
   'night.on': { label: 'Night mode' },
   'night.start': { label: 'Starts', widget: minutes },
   'night.end': { label: 'Ends', widget: minutes },
@@ -65,6 +69,11 @@ export const META: Record<string, Meta> = {
   },
   'led.color': { label: 'Colour', widget: color },
   'led.bright': { label: 'Brightness', widget: percent },
+  'led.count': {
+    label: 'Number of LEDs (0: board default)',
+    hint: 'For an added LED stripe, e.g. 34 on an IPSTube. Applies after a restart.',
+    advanced: true,
+  },
   'time.tz': { label: 'Time zone', widget: { kind: 'timezone' } },
   'time.ntp_on': { label: 'Set the time from the internet (NTP)' },
   'time.ntp': { label: 'NTP server' },

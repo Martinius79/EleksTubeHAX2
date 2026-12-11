@@ -385,6 +385,8 @@ static const menu_item_t ITEMS_DISPLAY[] = {
      .get = get_bright,
      .set = set_bright},
     {.label = "Night mode", .kind = MENU_SUB, .sub = ITEMS_NIGHT, .count = COUNT(ITEMS_NIGHT)},
+    // off for clocks whose PWM dimming shows no effect (IPSTube without the Q1 transistor)
+    {.label = "Hardware dimming", .kind = MENU_BOOL, .key = "disp.hwdim"},
 };
 
 static const menu_item_t ITEMS_TIME[] = {

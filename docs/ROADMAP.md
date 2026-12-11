@@ -279,6 +279,18 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-11 – follow-ups from the Phase 6 test – New setting `led.count` (0: board value,
+  up to 64; applies after a restart) for the IPSTube with the 34-LED stripe. 34 LEDs need 816
+  RMT symbols, more than the ESP32 has for one channel: the backlight now takes the largest RMT
+  memory it can get and only then the default, so a long stripe gets fewer and less urgent
+  refills (to be checked on the stripe clock for flicker). Clocks without the Q1 transistor:
+  `disp.hwdim` is now a normal setting in the web UI with a hint, `GET /api/status` reports
+  `display.hwdim` (board can dim by PWM), and the on-device menu has Display > Hardware
+  dimming. Deleting the embedded `minimal` answers 400 instead of 404. Build surprise: the VS
+  Code ESP-IDF extension added new `.c` files to the `CMakeLists.txt` files of the freshly
+  extracted `managed_components/espressif__mqtt`, and the component manager refused it as
+  corrupted - restored from its cache.
+
 - 2026-12-10 – Phase 6 done (P6.1–P6.4), P4.8 default faces – Checked in Home Assistant by the
   user: 8 entities on the device, lights, select and switches work, no `object_id` warning in
   the log. The test clock has no Q1 transistor: display dimming from HA showed no effect until
