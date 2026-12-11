@@ -74,6 +74,7 @@ typedef enum {
 static struct {
     QueueHandle_t events;
     bool one_button;
+    menu_keys_t keys;
     uint16_t long_ms;
     ui_mode_t mode;
     ui_view_t view;
@@ -547,7 +548,7 @@ static void shown_value(size_t i, char value[MENU_VALUE])
 
 static void tile_entry(text_scene_t *sc, size_t i, bool selected, int progress)
 {
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     const menu_t *m = &s.menu;
     bool editing = selected && m->editing;
     text_scene_clear(sc, 0x0000);
@@ -575,17 +576,23 @@ static void tile_entry(text_scene_t *sc, size_t i, bool selected, int progress)
                       lines, n);
     }
     if (selected) {
-        char h1[MENU_HINT], h2[MENU_HINT];
-        menu_hint(m, s.one_button, h1, h2);
-        text_scene_text_centred(sc, w, TILE_HINT_Y, 14, s.col.dim, h1);
-        text_scene_text_centred(sc, w, TILE_HINT_Y + 20, 14, s.col.dim, h2);
+        char h1[MENU_HINT], h2[MENU_HINT], h3[MENU_HINT];
+        menu_hint(m, s.keys, h1, h2, h3);
+        if (h3[0]) { // three lines, a bit closer (three-button boards)
+            text_scene_text_centred(sc, w, TILE_HINT_Y - 4, 14, s.col.dim, h1);
+            text_scene_text_centred(sc, w, TILE_HINT_Y + 14, 14, s.col.dim, h2);
+            text_scene_text_centred(sc, w, TILE_HINT_Y + 32, 14, s.col.dim, h3);
+        } else {
+            text_scene_text_centred(sc, w, TILE_HINT_Y, 14, s.col.dim, h1);
+            text_scene_text_centred(sc, w, TILE_HINT_Y + 20, 14, s.col.dim, h2);
+        }
         progress_bar(sc, w, h, progress);
     }
 }
 
 static void tile_title(text_scene_t *sc)
 {
-    uint16_t w = display_width();
+    uint16_t w = TEXT_LAYOUT_W;
     text_scene_clear(sc, 0x0000);
     char lines[3][TEXT_LINE_MAX + 1];
     int n;
@@ -627,7 +634,7 @@ static void draw_tiles(void)
 static void draw_strip(void)
 {
     const menu_t *m = &s.menu;
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     size_t sel = menu_selected(m);
     char value[MENU_VALUE];
     shown_value(sel, value);
@@ -672,7 +679,7 @@ static void draw_strip(void)
 static void draw_time_editor(int field)
 {
     const menu_t *m = &s.menu;
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     char value[MENU_VALUE];
     menu_value(m, menu_selected(m), value); // "HH:MM"
     const char digits[4] = {value[0], value[1], value[3], value[4]};
@@ -707,10 +714,11 @@ static void draw_time_editor(int field)
     show(4, &sc);
 
     text_scene_clear(&sc, 0x0000);
-    char h1[MENU_HINT], h2[MENU_HINT];
-    menu_hint(m, s.one_button, h1, h2);
+    char h1[MENU_HINT], h2[MENU_HINT], h3[MENU_HINT];
+    menu_hint(m, s.keys, h1, h2, h3);
     text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
     text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
+    text_scene_text_centred(&sc, w, 148, 14, s.col.dim, h3);
     progress_bar(&sc, w, h, hold_progress());
     show(5, &sc);
 }
@@ -738,7 +746,7 @@ static void draw_preview(bool in_menu)
     }
     s.preview_valid = true;
 
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     text_scene_t sc;
     text_scene_clear(&sc, 0x0000);
     char line[TEXT_LINE_MAX + 1];
@@ -751,15 +759,17 @@ static void draw_preview(bool in_menu)
     show(4, &sc);
 
     text_scene_clear(&sc, 0x0000);
-    char h1[MENU_HINT], h2[MENU_HINT];
+    char h1[MENU_HINT], h2[MENU_HINT], h3[MENU_HINT];
     if (in_menu) {
-        menu_hint(&s.menu, s.one_button, h1, h2);
+        menu_hint(&s.menu, s.keys, h1, h2, h3);
     } else {
         strlcpy(h1, s.one_button ? "CLICK: NEXT" : "< > FACE", sizeof(h1));
         strlcpy(h2, s.one_button ? "HOLD: MENU" : "MODE: MENU", sizeof(h2));
+        h3[0] = '\0';
     }
     text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
     text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
+    text_scene_text_centred(&sc, w, 148, 14, s.col.dim, h3);
     progress_bar(&sc, w, h, in_menu ? hold_progress() : -1);
     show(5, &sc);
 }
@@ -776,7 +786,7 @@ static bool setup_due(void)
 /** One panel of the setup hint: a small caption and a large, fitted text. */
 static void setup_panel(int col, const char *caption, const char *text, uint16_t color)
 {
-    uint16_t w = display_width();
+    uint16_t w = TEXT_LAYOUT_W;
     text_scene_t sc;
     text_scene_clear(&sc, 0x0000);
     if (caption[0]) {
@@ -926,7 +936,7 @@ static void handle(const input_event_t *ev)
         return; // the held button belongs to the countdown
     }
     if (s.mode == MODE_MENU) {
-        if (menu_event(&s.menu, menu_action(ev, s.one_button)) == MENU_LEAVE) {
+        if (menu_event(&s.menu, menu_action(ev, s.keys)) == MENU_LEAVE) {
             enter_clock();
         }
     } else {
@@ -1022,6 +1032,10 @@ esp_err_t ui_start(void)
 {
     const board_profile_t *board = board_get_active();
     s.one_button = !board || board->input.type == BOARD_INPUT_ONE_BUTTON;
+    s.keys = s.one_button ? MENU_KEYS_ONE
+             : board->input.type == BOARD_INPUT_BUTTONS && board->input.power == BOARD_PIN_NONE
+                 ? MENU_KEYS_THREE
+                 : MENU_KEYS_FOUR;
     const input_timing_t timing = INPUT_TIMING_DEFAULT;
     s.long_ms = timing.long_ms;
     s.style = -1;

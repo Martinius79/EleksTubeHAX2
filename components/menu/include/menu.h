@@ -11,8 +11,9 @@
 //             (hours, tens of minutes, minutes) and set on the last OK.
 //
 // Buttons -> actions (menu_action()):
-//   one button:   click = NEXT, hold = OK
-//   four buttons: LEFT = PREV, RIGHT = NEXT (both repeat while held), MODE = OK, POWER = BACK
+//   one button:    click = NEXT, hold = OK
+//   four buttons:  LEFT = PREV, RIGHT = NEXT (both repeat while held), MODE = OK, POWER = BACK
+//   three buttons: as four, but without POWER: MODE click = OK, MODE hold = BACK (BeFunS HG6)
 
 #pragma once
 
@@ -27,7 +28,14 @@
 extern "C" {
 #endif
 
-#define MENU_DEPTH 4  // submenu levels
+#define MENU_DEPTH 4 // submenu levels
+
+/** The buttons of a board, as far as the menu cares. */
+typedef enum {
+    MENU_KEYS_FOUR,  // left / mode / right / power (also touch and gesture boards)
+    MENU_KEYS_ONE,   // a single button
+    MENU_KEYS_THREE, // left / mode / right, no power button
+} menu_keys_t;
 #define MENU_VALUE 40 // buffer size for a value text
 #define MENU_HINT  16 // buffer size for a hint line
 
@@ -99,7 +107,7 @@ typedef enum {
 void menu_init(menu_t *m, const menu_item_t *items, size_t count, const menu_env_t *env);
 
 /** Button gesture -> action (see the table above). */
-menu_action_t menu_action(const input_event_t *ev, bool one_button);
+menu_action_t menu_action(const input_event_t *ev, menu_keys_t keys);
 
 /** Handle an action. */
 menu_result_t menu_event(menu_t *m, menu_action_t action);
@@ -141,8 +149,12 @@ bool menu_choosing_face(const menu_t *m);
 /** False when OK has no effect on the selected entry (an information entry). */
 bool menu_can_ok(const menu_t *m);
 
-/** What the buttons do now: two short lines, e.g. "CLICK: NEXT" / "HOLD: OPEN". */
-void menu_hint(const menu_t *m, bool one_button, char line1[MENU_HINT], char line2[MENU_HINT]);
+/**
+ * What the buttons do now: short lines, e.g. "CLICK: NEXT" / "HOLD: OPEN"; line3 is only set
+ * on three-button boards ("HOLD: BACK"), else empty.
+ */
+void menu_hint(const menu_t *m, menu_keys_t keys, char line1[MENU_HINT], char line2[MENU_HINT],
+               char line3[MENU_HINT]);
 
 #ifdef __cplusplus
 }
