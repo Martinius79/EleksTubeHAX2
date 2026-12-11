@@ -23,7 +23,7 @@ static esp_err_t decode(uint8_t sec, uint8_t min, uint8_t hour_reg, uint8_t date
                         uint8_t year, struct tm *utc)
 {
     int hour;
-    if (hour_reg & 0x40) { // 12-hour mode (DS3231 only; written by other firmware)
+    if (hour_reg & 0x40) { // 12-hour mode (DS3231 / DS1307; written by other firmware)
         uint8_t h12 = hour_reg & 0x1F;
         if (!bcd_ok(h12)) {
             return ESP_ERR_INVALID_RESPONSE;
@@ -68,6 +68,13 @@ esp_err_t rtc_i2c_decode(board_rtc_type_t type, const uint8_t regs[RTC_I2C_TIME_
             // regs: sec, min, hour, day 1..7, date, month (bit 7: century), year
             return decode(regs[0] & 0x7F, regs[1] & 0x7F, regs[2] & 0x7F, regs[4] & 0x3F,
                           regs[5] & 0x1F, regs[6], utc);
+        case BOARD_RTC_DS1307:
+            if (regs[0] & 0x80) { // CH: clock halted (new chip, or stopped by other firmware)
+                return ESP_ERR_INVALID_STATE;
+            }
+            // regs: sec, min, hour, day 1..7, date, month, year (no century bit); no status
+            return decode(regs[0] & 0x7F, regs[1] & 0x7F, regs[2] & 0x7F, regs[4] & 0x3F,
+                          regs[5] & 0x1F, regs[6], utc);
         case BOARD_RTC_RX8025T:
             if (status & 0x02) { // VLF: voltage low, data lost
                 return ESP_ERR_INVALID_STATE;
@@ -89,6 +96,7 @@ esp_err_t rtc_i2c_encode(board_rtc_type_t type, const struct tm *utc,
     uint8_t day;
     switch (type) {
         case BOARD_RTC_DS3231:
+        case BOARD_RTC_DS1307:
             day = to_bcd(utc->tm_wday ? utc->tm_wday : 7); // 1..7, Sunday = 7
             break;
         case BOARD_RTC_RX8025T:
@@ -97,7 +105,7 @@ esp_err_t rtc_i2c_encode(board_rtc_type_t type, const struct tm *utc,
         default:
             return ESP_ERR_NOT_SUPPORTED;
     }
-    regs[0] = to_bcd(utc->tm_sec);
+    regs[0] = to_bcd(utc->tm_sec); // DS1307: CH = 0 starts the oscillator
     regs[1] = to_bcd(utc->tm_min);
     regs[2] = to_bcd(utc->tm_hour); // 24-hour mode
     regs[3] = day;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Board RTC: DS1302 over GPIO (IPSTube), DS3231 or RX8025T on I2C.
+// Board RTC: DS1302 over GPIO (IPSTube), DS3231, RX8025T or DS1307 on I2C.
 
 #include <sys/time.h>
 
@@ -14,7 +14,7 @@
 
 static const char *TAG = "hwclock";
 
-#define DS3231_ADDR     0x68
+#define DS3231_ADDR     0x68 // DS1307 too
 #define DS3231_CONTROL  0x0E // bit 7 EOSC: oscillator off on battery
 #define DS3231_STATUS   0x0F // bit 7 OSF: oscillator stopped
 #define RX8025T_ADDR    0x32
@@ -61,14 +61,18 @@ static void g_delay(void *ctx, uint32_t us)
 esp_err_t hwclock_init(const board_profile_t *board)
 {
     ESP_RETURN_ON_FALSE(board, ESP_ERR_INVALID_ARG, TAG, "board");
-    if (board->rtc.type == BOARD_RTC_DS3231 || board->rtc.type == BOARD_RTC_RX8025T) {
-        uint8_t addr = board->rtc.type == BOARD_RTC_DS3231 ? DS3231_ADDR : RX8025T_ADDR;
+    board_rtc_type_t type = board->rtc.type;
+    if (type == BOARD_RTC_DS3231 || type == BOARD_RTC_RX8025T || type == BOARD_RTC_DS1307) {
+        uint8_t addr = type == BOARD_RTC_RX8025T ? RX8025T_ADDR : DS3231_ADDR;
         // pin_a = SCL, pin_b = SDA
         ESP_RETURN_ON_ERROR(
             i2cbus_add_device(board->rtc.pin_b, board->rtc.pin_a, addr, RTC_I2C_HZ, &s.dev), TAG,
             "RTC at 0x%02x", addr);
         s.type = board->rtc.type;
-        ESP_LOGI(TAG, "%s found", s.type == BOARD_RTC_DS3231 ? "DS3231" : "RX8025T");
+        ESP_LOGI(TAG, "%s found",
+                 type == BOARD_RTC_DS3231    ? "DS3231"
+                 : type == BOARD_RTC_RX8025T ? "RX8025T"
+                                             : "DS1307");
         return ESP_OK;
     }
     if (board->rtc.type != BOARD_RTC_DS1302) {
@@ -89,17 +93,19 @@ esp_err_t hwclock_init(const board_profile_t *board)
 
 static bool is_i2c(void)
 {
-    return s.dev && (s.type == BOARD_RTC_DS3231 || s.type == BOARD_RTC_RX8025T);
+    return s.dev != NULL; // only set for the I2C chips
 }
 
 static esp_err_t i2c_read(struct tm *t)
 {
-    uint8_t regs[RTC_I2C_TIME_REGS], status;
+    uint8_t regs[RTC_I2C_TIME_REGS], status = 0;
     ESP_RETURN_ON_ERROR(i2cbus_read_reg(s.dev, 0x00, regs, sizeof(regs)), TAG, "read");
-    ESP_RETURN_ON_ERROR(i2cbus_read_reg(s.dev,
-                                        s.type == BOARD_RTC_DS3231 ? DS3231_STATUS : RX8025T_STATUS,
-                                        &status, 1),
-                        TAG, "status");
+    if (s.type != BOARD_RTC_DS1307) { // the DS1307 has no status register (CH bit in regs[0])
+        ESP_RETURN_ON_ERROR(
+            i2cbus_read_reg(s.dev, s.type == BOARD_RTC_DS3231 ? DS3231_STATUS : RX8025T_STATUS,
+                            &status, 1),
+            TAG, "status");
+    }
     return rtc_i2c_decode(s.type, regs, status, t);
 }
 
@@ -115,6 +121,9 @@ static esp_err_t i2c_write(const struct tm *t)
         return i2cbus_write_reg(s.dev, RX8025T_CONTROL, &control, 1);
     }
     ESP_RETURN_ON_ERROR(i2cbus_write_reg(s.dev, 0x00, regs, sizeof(regs)), TAG, "time");
+    if (s.type == BOARD_RTC_DS1307) {
+        return ESP_OK; // CH cleared with the seconds register
+    }
     uint8_t v;
     ESP_RETURN_ON_ERROR(i2cbus_read_reg(s.dev, DS3231_CONTROL, &v, 1), TAG, "control");
     v &= (uint8_t)~0x80; // keep the oscillator running on battery

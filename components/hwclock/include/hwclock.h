@@ -40,12 +40,13 @@ esp_err_t ds1302_read(const ds1302_bus_t *bus, struct tm *utc);
 /** Write date and time (UTC, years 2000-2099), start the oscillator, 24-hour mode. */
 esp_err_t ds1302_write(const ds1302_bus_t *bus, const struct tm *utc);
 
-// --- I2C RTCs (DS3231, RX8025T) -------------------------------------------------------------
+// --- I2C RTCs (DS3231, RX8025T, DS1307) -----------------------------------------------------
 
 #define RTC_I2C_TIME_REGS 7 // seconds .. year, starting at register 0
 
 /**
- * Time registers 0..6 and the status register (DS3231: 0x0F, RX8025T: 0x0E) -> UTC.
+ * Time registers 0..6 and the status register (DS3231: 0x0F, RX8025T: 0x0E, DS1307: none, 0) ->
+ * UTC.
  * ESP_ERR_INVALID_STATE if the chip reports a stopped oscillator / lost data,
  * ESP_ERR_INVALID_RESPONSE for implausible values.
  */

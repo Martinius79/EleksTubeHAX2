@@ -60,6 +60,7 @@ typedef enum {
     BOARD_RTC_DS1302,  // 3-wire: pins sclk, io, ce
     BOARD_RTC_DS3231,  // I2C: pins scl, sda
     BOARD_RTC_RX8025T, // I2C: pins scl, sda
+    BOARD_RTC_DS1307,  // I2C: pins scl, sda (also XL1307 clones)
 } board_rtc_type_t;
 
 typedef struct {

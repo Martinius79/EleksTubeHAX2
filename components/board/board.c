@@ -196,6 +196,26 @@ static const board_profile_t s_profiles[] = {
         .buzzer = 21,
     },
     {
+        // P7.11: BeFunS HG6 (PCB F-V2024-V6.2, ESP32-D0WD, 8 MB DIO flash, PSRAM on GPIO16/17):
+        // ST7735 80x160 red tab like the DEsign (TFT_eSPI REDTAB160x80 without an explicit
+        // colour order means BGR), direct CS lines, hard-wired backlight (software dimming only),
+        // three buttons (no power button; GPIO35/36 are input-only with external pull-ups),
+        // XL1307 (DS1307 clone) RTC, buzzer pulled low by its coil. Pins measured for v1.
+        .id = "befuns_hg6",
+        .name = "BeFunS HG6 (80x160)",
+        .device = "BeFunS-HG6", .vendor = "BeFunS", .model = "BeFunS HG6 IPS Tube Clock",
+        .chip = BOARD_CHIP_ESP32,
+        .panel = {.type = BOARD_PANEL_ST7735, .width = 80, .height = 160, .x_offset = 24,
+                  .y_offset = 0, .bgr = true, .invert = false, .spi_mode = 0},
+        .spi = {.mosi = 23, .sclk = 18, .dc = 25, .rst = 26, .freq_hz = 20000000},
+        .cs = CS_GPIO(33, 27, 14, 5, 15, 13), // K6 (right) .. K1 (left)
+        .dim = {.mode = BOARD_DIM_NONE, .pin = NONE},
+        .leds = {.pin = 12, .count = 6},
+        .input = BUTTONS(36, 35, 32, NONE),
+        .rtc = RTC_I2C(BOARD_RTC_DS1307, 22, 21),
+        .buzzer = 19,
+    },
+    {
         // P7.6: Xunfeng (ESP32-S2): shift register with output enable (GPIO14, low) and master
         // reset (GPIO17, high), mirrored digits, panels switched by a MOSFET.
         .id = "xunfeng",
@@ -408,6 +428,7 @@ static size_t collect_pins(const board_profile_t *p, pin_use_t *u, size_t max)
             break;
         case BOARD_RTC_DS3231:
         case BOARD_RTC_RX8025T:
+        case BOARD_RTC_DS1307:
             ADD(p->rtc.pin_a, "rtc.scl", true, "i2c_scl");
             ADD(p->rtc.pin_b, "rtc.sda", true, "i2c_sda");
             break;

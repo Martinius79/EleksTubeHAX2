@@ -11,6 +11,7 @@
     {"name": "Xunfeng", "variant": "esp32s2-4MB", "board": "xunfeng", "panel": "135x240", "supported": true},
     {"name": "MarvelTubes", "variant": "esp32s2-16MB", "board": "marveltubes", "panel": "135x240", "supported": true},
     {"name": "MarvelTubes Gen2", "variant": "esp32-16MB", "board": "marveltubes_gen2", "panel": "135x240", "supported": true},
+    {"name": "BeFunS HG6", "variant": "esp32-8MB-dio", "board": "befuns_hg6", "panel": "80x160", "supported": false},
     {"name": "MarvelTubes Mini", "variant": "esp32c3-4MB", "board": "marveltubes_mini", "panel": "80x160", "supported": true}
   ]
 }
