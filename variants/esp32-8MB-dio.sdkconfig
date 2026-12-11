@@ -1,8 +1,9 @@
-# Variant esp32-8MB-dio – IPSTube H401/H402 Gen1 (weak external flash)
+# Variant esp32-8MB-dio – IPSTube H401/H402 Gen1 (weak external flash), BeFunS HG6 (DIO 40 MHz flash)
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/8MB.csv"
 
-# IPSTube Gen1 only: the external Winbond flash is unstable in QIO / at 80 MHz (v1 finding).
+# IPSTube Gen1: the external Winbond flash is unstable in QIO / at 80 MHz (v1 finding); the BeFunS
+# HG6 runs its BoyaMicro flash in DIO at 40 MHz as well.
 # Re-evaluate with long-run tests in P5.9.
 CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
@@ -12,3 +13,6 @@ CONFIG_BOARD_DEFAULT_ID="ipstube_gen1"
 
 # Image variant name (OTA updates pick the matching release image, P5.2).
 CONFIG_APP_VARIANT="esp32-8MB-dio"
+
+# BeFunS HG6: BoyaMicro 25Q64 flash (the generic driver works, but warns at every boot).
+CONFIG_SPI_FLASH_SUPPORT_BOYA_CHIP=y

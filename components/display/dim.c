@@ -5,7 +5,7 @@
 
 dim_plan_t dim_plan(board_dim_mode_t mode, bool on, uint8_t level, bool allow_hw)
 {
-    bool hw = mode == BOARD_DIM_PWM && allow_hw;
+    bool hw = (mode == BOARD_DIM_PWM || mode == BOARD_DIM_I2C_EXPANDER) && allow_hw;
     if (!on || level == 0) {
         // Black pixels too: boards without (working) enable pin only go dark this way.
         return (dim_plan_t){.pin = 0, .pixels = hw ? 255 : 0};

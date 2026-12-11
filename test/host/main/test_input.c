@@ -154,6 +154,45 @@ static void test_one_click_mode_and_held_time(void)
     TEST_ASSERT_EQUAL(1, g.timing.max_clicks);
 }
 
+static void test_touch_pad(void)
+{
+    input_touch_t t = {0};
+    TEST_ASSERT_FALSE(input_touch_update(&t, 400));
+    TEST_ASSERT_FALSE(input_touch_update(&t, 390)); // noise
+    TEST_ASSERT_TRUE(input_touch_update(&t, 60));   // touched
+    TEST_ASSERT_TRUE(input_touch_update(&t, 320));  // between the thresholds: still touched
+    TEST_ASSERT_FALSE(input_touch_update(&t, 395)); // released
+    for (int i = 0; i < 200; i++) {                 // slow drift upwards is followed
+        input_touch_update(&t, 600);
+    }
+    TEST_ASSERT_TRUE(t.baseline > 550);
+    TEST_ASSERT_TRUE(input_touch_update(&t, 380)); // now a press relative to the new baseline
+}
+
+static void test_swipes(void)
+{
+    // direction names as the SparkFun library reports them (v1 maps those to buttons): the up
+    // ratio falling from the first to the last dataset is "up"
+    const input_swipe_sample_t up[] = {
+        {5, 5, 5, 5}, {80, 20, 50, 50}, {60, 40, 50, 50}, {20, 80, 50, 50}, {3, 3, 3, 3}};
+    TEST_ASSERT_EQUAL(INPUT_SWIPE_UP, input_swipe_decode(up, 5));
+    const input_swipe_sample_t down[] = {{20, 80, 50, 50}, {80, 20, 50, 50}};
+    TEST_ASSERT_EQUAL(INPUT_SWIPE_DOWN, input_swipe_decode(down, 2));
+    const input_swipe_sample_t left[] = {{50, 50, 80, 20}, {50, 50, 20, 80}};
+    TEST_ASSERT_EQUAL(INPUT_SWIPE_LEFT, input_swipe_decode(left, 2));
+    const input_swipe_sample_t right[] = {{50, 50, 20, 80}, {50, 50, 80, 20}};
+    TEST_ASSERT_EQUAL(INPUT_SWIPE_RIGHT, input_swipe_decode(right, 2));
+    const input_swipe_sample_t still[] = {{50, 50, 50, 50}, {52, 48, 50, 50}};
+    TEST_ASSERT_EQUAL(INPUT_SWIPE_NONE, input_swipe_decode(still, 2));
+    TEST_ASSERT_EQUAL(INPUT_SWIPE_NONE, input_swipe_decode(up, 2)); // one dataset above noise
+    // diagonal: the stronger axis wins
+    const input_swipe_sample_t diag[] = {{85, 15, 70, 30}, {15, 85, 30, 70}};
+    TEST_ASSERT_EQUAL(INPUT_SWIPE_UP, input_swipe_decode(diag, 2));
+    TEST_ASSERT_EQUAL(INPUT_BTN_LEFT, input_swipe_button(INPUT_SWIPE_UP));
+    TEST_ASSERT_EQUAL(INPUT_BTN_MODE, input_swipe_button(INPUT_SWIPE_RIGHT));
+    TEST_ASSERT_EQUAL(INPUT_BTN_COUNT, input_swipe_button(INPUT_SWIPE_NONE));
+}
+
 void run_input_tests(void)
 {
     RUN_TEST(test_one_click_mode_and_held_time);
@@ -167,4 +206,6 @@ void run_input_tests(void)
     RUN_TEST(test_contact_bounce_and_glitches);
     RUN_TEST(test_timer_wrap_around);
     RUN_TEST(test_custom_timing);
+    RUN_TEST(test_touch_pad);
+    RUN_TEST(test_swipes);
 }

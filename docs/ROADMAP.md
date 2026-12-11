@@ -206,6 +206,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 | P7.8 | MarvelTubes Gen2 | esp32-16MB | no RTC, SPI 20 MHz |
 | P7.9 | MarvelTubes Mini | esp32c3-4MB | `i2c_expander` CS + dimming, ST7735 80×160, USB-CDC |
 | P7.10 | IPSTube S3 | esp32s3-8MB | S3 pins, CGRAM offset, no RTC |
+| P7.11 | BeFunS HG6 | esp32-8MB-dio | ST7735 80×160, `ds1307` (XL1307), 3 buttons, no hardware dimming |
 
 SI HAI is not supported in v2. Each board without owner hardware is released as
 "community tested" until confirmed.
@@ -278,6 +279,58 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 ## Progress log
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
+
+- 2026-12-11 – P7.11 BeFunS HG6 (new) – Profile from the v1 measurements (`docs/Hardware BeFunS
+  HG6` in v1): ST7735 80x160 red tab as on the DEsign (BGR: TFT_eSPI's REDTAB160x80 default),
+  direct CS lines, hard-wired backlight (software dimming only), three buttons (no power
+  button), XL1307 = DS1307 clone (new RTC type; the clock-halt bit means "not set"), buzzer.
+  Shares the image variant `esp32-8MB-dio` with the IPSTube Gen1 (both DIO 40 MHz); the
+  variant now enables the Boya flash driver (the generic one warned at every boot). Migrated
+  from v1 over USB after a full flash backup (kept locally): DS1307 found with a valid time, 6
+  panels at SPI 20 MHz, 6 LEDs, nixie-glow and the 80x160 default faces (580 KB of 1.9 MB). The
+  IPSTube H402 got the current build and `varisymbol` over the API. Visual check open (also the
+  LED order: the chain starts at the leftmost tube).
+
+- 2026-12-11 – P7.8 MarvelTubes Gen2 on hardware, all clocks updated – Migrated from v1 over
+  USB: build default profile, 6 panels at SPI 20 MHz, NTP time (no RTC), no errors in the boot
+  log; now "supported" in the installer (visual check still open). The other migrated clocks
+  got the current build over the API (OTA), an emptied storage with the default faces in their
+  own panel size and `clock.face` = `nixie-glow`.
+
+- 2026-12-11 – P4.8 default faces per panel size – Chosen by the user: `varisymbol` joins the
+  default faces and `nixie-glow` becomes the default `clock.face` (a clock without the file
+  shows the embedded `minimal`, as before). The storage images now carry only one panel size
+  (`storage-<flash>-<panel>.bin`, `storage_image.py --size`); the clock's board manifest takes
+  the one that fits its panel (`panel` in `flasher/clocks.json`). The full set goes in when it
+  fills at most 75 % of the partition, else the small one. Used / free: 4 MB 135x240 small set
+  700 / 196 KB, 4 MB 80x160 full set 580 / 316 KB, 8 MB 1244 / 676 KB, 16 MB 1244 KB / 6.7 MB.
+  Varisymbol alone: 168 KB at 135x240, 81 KB at 80x160.
+
+- 2026-12-11 – Phase 7 boards (P7.1–P7.10) and P5.4c, awaiting the owner's visual check – All
+  ten profiles are in `components/board` (pins from v1). New parts: `i2cbus` component (shared
+  `i2c_master` buses), 74HC595 CS backend (bit-banged, optional OE/MR pins), I2C-expander CS
+  backend with expander dimming (MarvelTubes Mini), ST7735 init (80×160, BGR), DS3231 and
+  RX8025T over I2C (oscillator-stop / voltage-low flags mean "not set"), ESP32 touch pads
+  (DEsign: hold right = MODE hold, hold left = POWER) and APDS-9960 swipes (up/down =
+  left/right, left = POWER, right = MODE), buzzer held low at boot, PICO-D4 pin rules
+  (EleksTube Gen2). Variant defaults: esp32s2-4MB xunfeng, esp32s2-16MB marveltubes,
+  esp32-16MB marveltubes_gen2, esp32s3-8MB ipstube_s3, esp32c3-4MB marveltubes_mini (console on
+  USB-Serial-JTAG); esp32-4MB serves five clocks and has no default, so the web installer now
+  writes an NVS image with `board/profile` per clock (`webflasher-board-<id>.json`,
+  `nvs-<id>.bin` after the factory image; `esp-idf-nvs-partition-gen` 0.4.0). Host tests
+  133/133. Migrated over USB from v1 and booted without errors: EleksTube (DS3231 found),
+  EleksTube Gen2 ×2 (PICO-D4, QIO 80 MHz works), PunkCyber ×2, NovelLife SE (RX8025T found,
+  APDS-9960 ID 0xa8), DEsign (ST7735 at 27 MHz, DS3231 found, OTA over the API worked, touch
+  baselines about 900 / 700), Xunfeng (DS3231 found), MarvelTubes (RX8025T found, SPI 20 MHz),
+  MarvelTubes Mini (expander ready, SPI 10 MHz). Not connected: MarvelTubes Gen2 (P7.8, see
+  the later entry) and IPSTube S3 (P7.10) - built, not run; "not supported" in
+  `flasher/clocks.json` until tested. Checklist for the visual check per clock (tick P7.x after it): picture right side up,
+  colours right (BGR), no offset or garbage lines on the ST7735 clocks; digit order left to
+  right (PunkCyber, Xunfeng reversed); all buttons / touch pads / swipes; display dimming (PWM,
+  switch or expander) and night mode; backlight LEDs in digit order; buzzer silent; time kept
+  over a power cycle without WiFi on the RTC clocks. P5.4c still needs one real install from
+  the Pages site. Follow-ups: esp32c3-4MB has only 9 % of its app slot free; the menu hints say
+  "MODE" also on the touch clock; v1 also knows a BeFunS HG6 clock (not planned yet).
 
 - 2026-12-11 – follow-ups from the Phase 6 test – New setting `led.count` (0: board value,
   up to 64; applies after a restart) for the IPSTube with the 34-LED stripe. 34 LEDs need 816

@@ -187,8 +187,73 @@ static void test_utc_epoch_conversion(void)
     }
 }
 
+// --- I2C RTCs ---------------------------------------------------------------------------------
+
+static void test_i2c_rtc_round_trip(void)
+{
+    const board_rtc_type_t types[] = {BOARD_RTC_DS3231, BOARD_RTC_RX8025T, BOARD_RTC_DS1307};
+    struct tm in = {.tm_year = 126,
+                    .tm_mon = 11,
+                    .tm_mday = 11,
+                    .tm_hour = 23,
+                    .tm_min = 59,
+                    .tm_sec = 58,
+                    .tm_wday = 5};
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+        uint8_t r[RTC_I2C_TIME_REGS];
+        TEST_ASSERT_EQUAL(ESP_OK, rtc_i2c_encode(types[i], &in, r));
+        TEST_ASSERT_EQUAL_HEX8(0x58, r[0]);
+        TEST_ASSERT_EQUAL_HEX8(0x23, r[2]);
+        TEST_ASSERT_EQUAL_HEX8(0x26, r[6]);
+        struct tm out;
+        TEST_ASSERT_EQUAL(ESP_OK, rtc_i2c_decode(types[i], r, 0x00, &out));
+        TEST_ASSERT_EQUAL(in.tm_year, out.tm_year);
+        TEST_ASSERT_EQUAL(in.tm_mon, out.tm_mon);
+        TEST_ASSERT_EQUAL(in.tm_mday, out.tm_mday);
+        TEST_ASSERT_EQUAL(in.tm_hour, out.tm_hour);
+        TEST_ASSERT_EQUAL(in.tm_min, out.tm_min);
+        TEST_ASSERT_EQUAL(in.tm_sec, out.tm_sec);
+    }
+    uint8_t r[RTC_I2C_TIME_REGS];
+    rtc_i2c_encode(BOARD_RTC_DS3231, &in, r);
+    TEST_ASSERT_EQUAL_HEX8(0x05, r[3]); // Friday = 5
+    rtc_i2c_encode(BOARD_RTC_RX8025T, &in, r);
+    TEST_ASSERT_EQUAL_HEX8(0x20, r[3]); // weekday bit 5
+    rtc_i2c_encode(BOARD_RTC_DS1307, &in, r);
+    TEST_ASSERT_EQUAL_HEX8(0x05, r[3]); // Friday = 5, as the DS3231
+    in.tm_wday = 0;
+    rtc_i2c_encode(BOARD_RTC_DS3231, &in, r);
+    TEST_ASSERT_EQUAL_HEX8(0x07, r[3]); // Sunday = 7
+    in.tm_year = 99;
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, rtc_i2c_encode(BOARD_RTC_DS3231, &in, r));
+}
+
+static void test_i2c_rtc_flags_and_garbage(void)
+{
+    const uint8_t ok[RTC_I2C_TIME_REGS] = {0x30, 0x15, 0x10, 0x04, 0x11, 0x12, 0x26};
+    struct tm t;
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_STATE, rtc_i2c_decode(BOARD_RTC_DS3231, ok, 0x80, &t));
+    TEST_ASSERT_EQUAL(ESP_OK, rtc_i2c_decode(BOARD_RTC_DS3231, ok, 0x08, &t)); // EN32kHz only
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_STATE, rtc_i2c_decode(BOARD_RTC_RX8025T, ok, 0x02, &t));
+    TEST_ASSERT_EQUAL(ESP_OK, rtc_i2c_decode(BOARD_RTC_RX8025T, ok, 0x01, &t)); // VDET only
+    // DS1307 / XL1307: CH (seconds bit 7) = oscillator halted, e.g. a new chip at 2000-01-01
+    const uint8_t halted[RTC_I2C_TIME_REGS] = {0x80, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00};
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_STATE, rtc_i2c_decode(BOARD_RTC_DS1307, halted, 0, &t));
+    TEST_ASSERT_EQUAL(ESP_OK, rtc_i2c_decode(BOARD_RTC_DS1307, ok, 0, &t));
+    TEST_ASSERT_EQUAL(30, t.tm_sec);
+    const uint8_t ff[RTC_I2C_TIME_REGS] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_RESPONSE, rtc_i2c_decode(BOARD_RTC_DS3231, ff, 0, &t));
+    // DS3231 in 12-hour mode: 0x40 | PM (0x20) | 11 -> 23 h
+    uint8_t pm[RTC_I2C_TIME_REGS] = {0x00, 0x00, 0x71, 0x01, 0x01, 0x01, 0x26};
+    TEST_ASSERT_EQUAL(ESP_OK, rtc_i2c_decode(BOARD_RTC_DS3231, pm, 0, &t));
+    TEST_ASSERT_EQUAL(23, t.tm_hour);
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED, rtc_i2c_decode(BOARD_RTC_DS1302, ok, 0, &t));
+}
+
 void run_rtc_tests(void)
 {
+    RUN_TEST(test_i2c_rtc_round_trip);
+    RUN_TEST(test_i2c_rtc_flags_and_garbage);
     RUN_TEST(test_write_then_read_round_trip);
     RUN_TEST(test_halted_clock_and_missing_chip);
     RUN_TEST(test_reads_12_hour_mode_of_other_firmware);

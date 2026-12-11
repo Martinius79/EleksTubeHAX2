@@ -93,10 +93,11 @@ static void expect_value(size_t i, const char *want)
 
 static void expect_hint(bool one, const char *l1, const char *l2)
 {
-    char a[MENU_HINT], b[MENU_HINT];
-    menu_hint(&m, one, a, b);
+    char a[MENU_HINT], b[MENU_HINT], c[MENU_HINT];
+    menu_hint(&m, one ? MENU_KEYS_ONE : MENU_KEYS_FOUR, a, b, c);
     TEST_ASSERT_EQUAL_STRING(l1, a);
     TEST_ASSERT_EQUAL_STRING(l2, b);
+    TEST_ASSERT_EQUAL_STRING("", c);
 }
 
 static int32_t get(const char *key)
@@ -109,20 +110,47 @@ static int32_t get(const char *key)
 static void test_buttons_to_actions(void)
 {
     input_event_t ev = {.button = INPUT_BTN_MODE, .type = INPUT_EV_CLICK, .clicks = 1};
-    TEST_ASSERT_EQUAL(MENU_ACT_NEXT, menu_action(&ev, true));
-    TEST_ASSERT_EQUAL(MENU_ACT_OK, menu_action(&ev, false));
+    TEST_ASSERT_EQUAL(MENU_ACT_NEXT, menu_action(&ev, MENU_KEYS_ONE));
+    TEST_ASSERT_EQUAL(MENU_ACT_OK, menu_action(&ev, MENU_KEYS_FOUR));
     ev.type = INPUT_EV_HOLD;
-    TEST_ASSERT_EQUAL(MENU_ACT_OK, menu_action(&ev, true));
+    TEST_ASSERT_EQUAL(MENU_ACT_OK, menu_action(&ev, MENU_KEYS_ONE));
     ev.type = INPUT_EV_HOLD_REPEAT; // a held button does not run through the list
-    TEST_ASSERT_EQUAL(MENU_ACT_NONE, menu_action(&ev, true));
+    TEST_ASSERT_EQUAL(MENU_ACT_NONE, menu_action(&ev, MENU_KEYS_ONE));
     ev.type = INPUT_EV_HOLD_END;
-    TEST_ASSERT_EQUAL(MENU_ACT_NONE, menu_action(&ev, true));
+    TEST_ASSERT_EQUAL(MENU_ACT_NONE, menu_action(&ev, MENU_KEYS_ONE));
     ev = (input_event_t){.button = INPUT_BTN_LEFT, .type = INPUT_EV_HOLD_REPEAT, .clicks = 1};
-    TEST_ASSERT_EQUAL(MENU_ACT_PREV, menu_action(&ev, false));
+    TEST_ASSERT_EQUAL(MENU_ACT_PREV, menu_action(&ev, MENU_KEYS_FOUR));
     ev.button = INPUT_BTN_RIGHT;
-    TEST_ASSERT_EQUAL(MENU_ACT_NEXT, menu_action(&ev, false));
+    TEST_ASSERT_EQUAL(MENU_ACT_NEXT, menu_action(&ev, MENU_KEYS_FOUR));
     ev = (input_event_t){.button = INPUT_BTN_POWER, .type = INPUT_EV_CLICK, .clicks = 1};
-    TEST_ASSERT_EQUAL(MENU_ACT_BACK, menu_action(&ev, false));
+    TEST_ASSERT_EQUAL(MENU_ACT_BACK, menu_action(&ev, MENU_KEYS_FOUR));
+}
+
+static void test_three_buttons_hold_mode_to_go_back(void)
+{
+    input_event_t ev = {.button = INPUT_BTN_MODE, .type = INPUT_EV_CLICK, .clicks = 1};
+    TEST_ASSERT_EQUAL(MENU_ACT_OK, menu_action(&ev, MENU_KEYS_THREE));
+    ev.type = INPUT_EV_HOLD;
+    TEST_ASSERT_EQUAL(MENU_ACT_BACK, menu_action(&ev, MENU_KEYS_THREE));
+    ev.type = INPUT_EV_HOLD_REPEAT;
+    TEST_ASSERT_EQUAL(MENU_ACT_NONE, menu_action(&ev, MENU_KEYS_THREE));
+    ev = (input_event_t){.button = INPUT_BTN_RIGHT, .type = INPUT_EV_CLICK, .clicks = 1};
+    TEST_ASSERT_EQUAL(MENU_ACT_NEXT, menu_action(&ev, MENU_KEYS_THREE));
+
+    // the BeFunS case: MODE click opens the menu, a second click edits the first entry (the
+    // face); holding MODE undoes that and a second hold leaves the menu
+    setup();
+    char a[MENU_HINT], b[MENU_HINT], c[MENU_HINT];
+    menu_hint(&m, MENU_KEYS_THREE, a, b, c);
+    TEST_ASSERT_EQUAL_STRING("HOLD: EXIT", c);
+    act(MENU_ACT_OK);
+    TEST_ASSERT_TRUE(menu_choosing_face(&m));
+    menu_hint(&m, MENU_KEYS_THREE, a, b, c);
+    TEST_ASSERT_EQUAL_STRING("HOLD: UNDO", c);
+    ev = (input_event_t){.button = INPUT_BTN_MODE, .type = INPUT_EV_HOLD, .clicks = 1};
+    TEST_ASSERT_EQUAL(MENU_STAY, menu_event(&m, menu_action(&ev, MENU_KEYS_THREE)));
+    TEST_ASSERT_FALSE(menu_choosing_face(&m));
+    TEST_ASSERT_EQUAL(MENU_LEAVE, menu_event(&m, menu_action(&ev, MENU_KEYS_THREE)));
 }
 
 static void test_list_wraps_and_ends_with_exit(void)
@@ -228,6 +256,7 @@ static void test_bool_toggles_on_ok(void)
 static void test_face_live_and_restored(void)
 {
     setup();
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_str("clock.face", "minimal")); // default is nixie-glow
     act(MENU_ACT_OK);
     TEST_ASSERT_TRUE(menu_choosing_face(&m));
     act(MENU_ACT_NEXT);
@@ -306,6 +335,7 @@ static void test_info_is_read_only(void)
 void run_menu_tests(void)
 {
     RUN_TEST(test_buttons_to_actions);
+    RUN_TEST(test_three_buttons_hold_mode_to_go_back);
     RUN_TEST(test_list_wraps_and_ends_with_exit);
     RUN_TEST(test_submenu_open_and_back);
     RUN_TEST(test_percent_value_steps_and_wraps);

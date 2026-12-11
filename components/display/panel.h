@@ -24,7 +24,10 @@
 #define PANEL_CMD_MADCTL  0x36
 #define PANEL_CMD_COLMOD  0x3A
 
+#define PANEL_MADCTL_MY  0x80
+#define PANEL_MADCTL_MX  0x40
 #define PANEL_MADCTL_BGR 0x08
+#define PANEL_MADCTL_MH  0x04
 
 typedef struct {
     /** Send a command with parameter bytes (blocking). */

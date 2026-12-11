@@ -178,11 +178,11 @@ static void restore(menu_t *m)
 
 // --- actions ---------------------------------------------------------------------------------
 
-menu_action_t menu_action(const input_event_t *ev, bool one_button)
+menu_action_t menu_action(const input_event_t *ev, menu_keys_t keys)
 {
     bool click = ev->type == INPUT_EV_CLICK;
     bool hold = ev->type == INPUT_EV_HOLD;
-    if (one_button) {
+    if (keys == MENU_KEYS_ONE) {
         if (ev->button != INPUT_BTN_MODE) {
             return MENU_ACT_NONE;
         }
@@ -195,6 +195,9 @@ menu_action_t menu_action(const input_event_t *ev, bool one_button)
         case INPUT_BTN_RIGHT:
             return repeat ? MENU_ACT_NEXT : MENU_ACT_NONE;
         case INPUT_BTN_MODE:
+            if (keys == MENU_KEYS_THREE) { // no power button: holding MODE goes back
+                return click ? MENU_ACT_OK : hold ? MENU_ACT_BACK : MENU_ACT_NONE;
+            }
             return click || hold ? MENU_ACT_OK : MENU_ACT_NONE;
         case INPUT_BTN_POWER:
             return click ? MENU_ACT_BACK : MENU_ACT_NONE;
@@ -403,8 +406,10 @@ bool menu_can_ok(const menu_t *m)
     return m->editing || !it || it->kind != MENU_INFO;
 }
 
-void menu_hint(const menu_t *m, bool one_button, char line1[MENU_HINT], char line2[MENU_HINT])
+void menu_hint(const menu_t *m, menu_keys_t keys, char line1[MENU_HINT], char line2[MENU_HINT],
+               char line3[MENU_HINT])
 {
+    bool one_button = keys == MENU_KEYS_ONE;
     const menu_item_t *it = cur(m);
     const char *verb;
     if (m->editing) {
@@ -428,5 +433,12 @@ void menu_hint(const menu_t *m, bool one_button, char line1[MENU_HINT], char lin
     line2[0] = '\0';
     if (verb) {
         snprintf(line2, MENU_HINT, "%s: %s", one_button ? "HOLD" : "MODE", verb);
+    }
+    line3[0] = '\0';
+    if (keys == MENU_KEYS_THREE) {
+        const char *back = !m->editing                             ? (m->depth ? "BACK" : "EXIT")
+                           : it->kind == MENU_TIME && m->field > 0 ? "BACK"
+                                                                   : "UNDO";
+        snprintf(line3, MENU_HINT, "HOLD: %s", back);
     }
 }
