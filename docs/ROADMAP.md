@@ -288,6 +288,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P7.10 IPSTube S3 updated – Build e2ab451 with the USB interrupt fix over OTA:
+  confirmed, displays, WiFi and MQTT up, no crash. The crash loop itself was not provoked there.
 - 2026-12-12 – P7.6 Xunfeng has no PSRAM – A test image with the PSRAM support of D-032 found none
   at start (standard pins, CS on GPIO26). The module is an ESP32-S2-WROOM-I (photo by the owner):
   the WROOM has flash only, PSRAM comes with the WROVER. The clock then got the normal image again. So its peaks
