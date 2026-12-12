@@ -13,6 +13,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hal/rmt_ll.h"
 #include "led_strip.h"
 #include "soc/soc_caps.h"
 
@@ -129,9 +130,13 @@ esp_err_t backlight_start(const board_profile_t *board)
     // made them flicker. A long stripe may not fit the chip's RMT memory: then take the largest
     // size that can be allocated (fewer, less urgent refills), at last the default.
     size_t block = SOC_RMT_MEM_WORDS_PER_CHANNEL;
+    size_t symbols = ((size_t)s.count * 24 + block - 1) / block * block;
+    if (symbols > RMT_LL_TX_CANDIDATES_PER_INST * block) { // more than the chip has
+        symbols = RMT_LL_TX_CANDIDATES_PER_INST * block;
+    }
     led_strip_rmt_config_t rmt_cfg = {
         .resolution_hz = 10 * 1000 * 1000,
-        .mem_block_symbols = ((size_t)s.count * 24 + block - 1) / block * block,
+        .mem_block_symbols = symbols,
     };
     esp_err_t err;
     while ((err = led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s.strip)) != ESP_OK &&

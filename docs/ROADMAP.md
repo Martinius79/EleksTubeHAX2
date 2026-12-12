@@ -288,6 +288,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – third IPSTube Gen1 (H401 with the 34-LED stripe, hardware dimming) – Moved from v1
+  over USB, build dd931bf: 6 panels at SPI 40 MHz, NTP, MQTT connected 6.7 s after the start, v1
+  topics cleared, `led.count` 34. First clock with the one-at-a-time image check and the shorter
+  WiFi log: no `bootloader_mmap` error. The backlight driver no longer asks for more RMT memory
+  than the chip has (five failed attempts in the log with 34 LEDs). Visual check of the stripe
+  open. For clocks without auto-download circuit: one esptool session for everything, the stub
+  keeps its baud rate and a second call cannot connect.
 - 2026-12-12 – all 14 clocks on f130ad7 – Over OTA, one after the other: each confirmed, settings
   and face unchanged, NTP and MQTT up. Start of the observation period for heap and log. Once on the
   PunkCyber: `esp_image: bootloader_mmap failed` 7 s after the start, without effect; probably two
