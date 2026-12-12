@@ -286,6 +286,21 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – fix (P7.9, P7.10): crash loop on clocks with a USB-Serial-JTAG console – A
+  MarvelTubes Mini froze, went black and restarted about every 7 s, also in safe mode. Root cause:
+  the ROM loader leaves the bus reset interrupt (`USB_SERIAL_JTAG_INT_ENA` bit 9) enabled after
+  flashing over USB, and a CPU-only reset keeps it. The IDF console driver never acknowledges it, so
+  one USB bus reset locks the CPU in the interrupt handler until the task watchdog fires, again
+  after every restart. `cli_start()` now clears all enables before the driver is installed. Checked
+  on the Mini with the stale state set through JTAG: old firmware loops, new one boots and connects.
+  What reset the bus on the desk (PC standby, hub) is not proven. A power cycle clears the state;
+  the same code serves the IPSTube S3 (built, not tested there). Follow-up: flash with
+  `--after watchdog-reset` on such clocks.
+- 2026-12-12 – fix (net): no new attempt after a refused `esp_wifi_connect()` – No event follows a
+  refused call, so the clock could stay offline until a restart; it now tries again after 15 s.
+  Found by reading the code while a BeFunS HG6 stayed offline (setup network, hint on the tubes)
+  after an outage that the other clocks got over; not proven to be what happened there.
+
 - 2026-12-12 – P8.15 backlight effects – Eight new `led.mode` values (5-12) and the hour chime (`led.chime`, off by default), chosen by the owner from a list of ideas; `led.color2` for the gradient. Effects stay pure functions of time and settings (host tests for each: range, movement, tube mapping, digit flash fading, daylight colours, chime only at the full hour); the driver adds the local time (ms after midnight, -1 before the clock has a time) and the digit changes reported by the clock view. Per-tube effects map LEDs to tubes (6 LEDs, or the IPSTube's 6 + 28 stripe). Menu: new effects, Colour 2 and Hour chime; web UI and Home Assistant (effect list, `led_chime` switch) too. Notification flashing from Home Assistant went into P8.6. To check on the clocks: digit flash on the right tube each second, direction of seconds / scanner on boards with reversed digits.
 - 2026-12-12 – P6.2 follow-up: more Home Assistant entities – Asked for by the owner: night mode from / until (text `HH:MM`) and night levels (percent), the v1 backlight speeds as settings (`led.pulse` and `led.breath` per minute, `led.rainbow` in ms; before they were fixed at 30, 12 and 8 s, now also in the web UI), LED count, hardware dimming (only on boards that dim in hardware; elsewhere the discovery topic is emptied), time zone, a restart button, a firmware update entity (installed / newest installable release, `install` runs the P5.2 update) and the diagnostics IP and free face space. 22 entities instead of 8, driven by one table; entity names never reuse a v1 name, so the v1 clean-up (D-031) cannot remove them (checked by a test). Defaults changed on request: night mode on (22:00-07:00, 20 % / 10 %), leading zero on. 139 host tests. Follow-ups: the speeds are not in the on-device menu yet; with `upd.mode` 0 the clock never checks, so Home Assistant shows no update until one is checked in the web UI.
 - 2026-12-12 – P7.10 IPSTube S3 on hardware – An IPSTube H402 with ESP32-S3 (QFN56 rev v0.2, 8 MB flash, no PSRAM used) moved from v1 over USB. IPSTube clocks have no auto-download circuit: download mode by hand, esptool with `--before no-reset --after no-reset`, then a power cycle. The variant still had the UART0 console, so the native USB port only mirrored the log and took no input; `esp32s3-8MB` now uses the USB Serial/JTAG console like the C3. Profile as derived from v1: 6 panels 135x240 at 40 MHz (mode 3), 6 LEDs on GPIO42, boot clean (no warnings), NTP time, faces mounted (1244 of 1920 KB), OTA update confirmed. Marked supported in the installer; the owner's visual check (digits, dimming, LEDs, button) is still open.

@@ -28,7 +28,7 @@ static const char *TAG = "net";
 #define SCAN_MAX       20
 #define AP_CHECK_MS    2000
 #define AP_MAX_CLIENTS 4
-#define AP_RETRY_MS    15000 // connection attempts while someone uses the setup network
+#define AP_RETRY_MS    15000 // next attempt while someone uses the setup network, or after a refusal
 #define DNS_PORT       53
 
 static struct {
@@ -125,7 +125,11 @@ static void on_retry(void *arg)
     if (s.want) {
         esp_err_t err = esp_wifi_connect();
         if (err != ESP_OK) {
+            // no event follows a refused attempt, so without this the clock would stay offline
             ESP_LOGW(TAG, "connect: %s", esp_err_to_name(err));
+            if (s.st.state != NET_CONNECTED) {
+                schedule(AP_RETRY_MS);
+            }
         }
     }
 }

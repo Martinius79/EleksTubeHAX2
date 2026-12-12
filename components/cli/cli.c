@@ -20,6 +20,9 @@
 #include "factory.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+#include "hal/usb_serial_jtag_ll.h"
+#endif
 #include "hwclock.h"
 #include "mqtt_ha.h"
 #include "net.h"
@@ -603,6 +606,11 @@ esp_err_t cli_start(void)
     esp_console_dev_uart_config_t dev = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
     esp_err_t err = esp_console_new_repl_uart(&dev, &repl_cfg, &repl);
 #elif CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    // The ROM loader leaves the bus reset interrupt enabled after flashing over USB, and only a
+    // power cycle clears that. The driver never acknowledges it, so the next bus reset (PC standby,
+    // hub) would keep the CPU in the interrupt handler until the watchdog restarts the clock, again
+    // and again. The driver enables what it needs itself.
+    usb_serial_jtag_ll_disable_intr_mask(UINT32_MAX);
     esp_console_dev_usb_serial_jtag_config_t dev = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     esp_err_t err = esp_console_new_repl_usb_serial_jtag(&dev, &repl_cfg, &repl);
 #elif CONFIG_ESP_CONSOLE_USB_CDC
