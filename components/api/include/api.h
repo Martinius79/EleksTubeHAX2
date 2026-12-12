@@ -18,11 +18,17 @@ extern "C" {
 // --- pure (host-tested) ----------------------------------------------------------------------
 
 /**
- * All settings as JSON. Without `schema`: an object key -> value (secrets left out). With
- * `schema`: an array with type, value, default, limits, help and, for secrets, only "set".
- * Returns a malloc'd string (free() it), NULL if out of memory.
+ * All settings as a JSON object key -> value (secrets left out). Returns a malloc'd string
+ * (free() it), NULL if out of memory.
  */
-char *api_config_json(bool schema);
+char *api_config_json(void);
+
+/**
+ * One setting (0 .. cfg_item_count() - 1) as a JSON object with type, value, default, limits, help
+ * and, for secrets, only "set". One at a time: all of them together need more memory than an
+ * ESP32-S2 has left. malloc'd (free() it), NULL if out of memory or range.
+ */
+char *api_config_schema_item(size_t index);
 
 /**
  * Apply a JSON object key -> value (null = back to the default). All values are checked first;

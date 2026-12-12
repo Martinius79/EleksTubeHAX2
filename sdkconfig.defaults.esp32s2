@@ -2,3 +2,8 @@
 
 # Full CPU clock (IDF default is 160 MHz): decoding faces is CPU bound.
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# Code in RAM takes heap here, and the S2 has the least of it. A clock does not need the WiFi
+# throughput these options bring.
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n

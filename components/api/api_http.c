@@ -611,12 +611,47 @@ static esp_err_t post_update_install(httpd_req_t *req)
 
 static esp_err_t get_config(httpd_req_t *req)
 {
-    return authorised(req) ? send_text_json(req, api_config_json(false)) : ESP_OK;
+    return authorised(req) ? send_text_json(req, api_config_json()) : ESP_OK;
 }
 
 static esp_err_t get_schema(httpd_req_t *req)
 {
-    return authorised(req) ? send_text_json(req, api_config_json(true)) : ESP_OK;
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char buf[1024]; // collects entries, so not every one becomes a packet
+    size_t fill = 0;
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; err == ESP_OK && i < cfg_item_count(); i++) {
+        char *item = api_config_schema_item(i);
+        if (!item) {
+            return ESP_FAIL; // headers may be out: close the connection
+        }
+        size_t len = strlen(item);
+        if (fill + len + 2 > sizeof(buf)) { // separator and closing bracket
+            err = fill ? httpd_resp_send_chunk(req, buf, (ssize_t)fill) : ESP_OK;
+            fill = 0;
+        }
+        buf[fill++] = i ? ',' : '[';
+        if (fill + len + 1 <= sizeof(buf)) {
+            memcpy(buf + fill, item, len);
+            fill += len;
+        } else if (err == ESP_OK) { // longer than the buffer
+            err = httpd_resp_send_chunk(req, buf, (ssize_t)fill);
+            fill = 0;
+            if (err == ESP_OK) {
+                err = httpd_resp_send_chunk(req, item, (ssize_t)len);
+            }
+        }
+        free(item);
+    }
+    if (err == ESP_OK) {
+        buf[fill++] = ']';
+        err = httpd_resp_send_chunk(req, buf, (ssize_t)fill);
+    }
+    return err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : ESP_FAIL;
 }
 
 static esp_err_t patch_config(httpd_req_t *req)
@@ -634,7 +669,7 @@ static esp_err_t patch_config(httpd_req_t *req)
     if (err != ESP_OK) {
         return send_error(req, status_for(err), msg);
     }
-    return send_text_json(req, api_config_json(false));
+    return send_text_json(req, api_config_json());
 }
 
 // --- time zones ------------------------------------------------------------------------------
