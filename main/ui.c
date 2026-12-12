@@ -83,7 +83,8 @@ static struct {
     char face[CFG_STR_MAX];
     menu_t menu;
     int64_t last_input_us;
-    int last_led_mode;
+    int last_led_mode, last_led2_mode;      // before the light was switched off; 0: not known
+    int flash_tube;                         // digit flash preview in the menu
     uint8_t shown_digits[BOARD_NUM_DIGITS]; // digits of the clock view (digit flash effect)
     char faces[MAX_FACES][CFG_STR_MAX];
     size_t face_count;
@@ -328,10 +329,16 @@ static void info_wifi(void *ctx, char *out, size_t size)
     }
 }
 
-// led.mode 0..12 (backlight.h)
-static const char *const LED_MODES[] = {
-    "Off",      "Constant", "Rainbow",     "Pulse",  "Breath",  "Gradient", "Nixie glow",
-    "Daylight", "Seconds",  "Digit flash", "Candle", "Sparkle", "Scanner"};
+// led.mode 0..13 (backlight.h); the stripe (led2.mode) also knows -1, the first name
+static const char *const STRIPE_MODES[] = {"As the tubes", "Off",     "Constant",    "Rainbow",
+                                           "Pulse",        "Breath",  "Gradient",    "Nixie glow",
+                                           "Colour wave",  "Seconds", "Digit flash", "Candle",
+                                           "Sparkle",      "Scanner", "Duo scanner"};
+static const int32_t STRIPE_MODE_VALUES[] = {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+#define LED_MODES (STRIPE_MODES + 1)
+static const char *const SPEED_NAMES[] = {"25 %",  "50 %",  "75 %",  "100 %",
+                                          "150 %", "200 %", "300 %", "400 %"};
+static const int32_t SPEED_VALUES[] = {25, 50, 75, 100, 150, 200, 300, 400};
 static const char *const COLOR_NAMES[] = {"Orange", "Red",  "Yellow", "Green",
                                           "Cyan",   "Blue", "Purple", "White"};
 static const int32_t COLOR_VALUES[] = {0xFF6000, 0xFF0000, 0xFFC000, 0x00FF00,
@@ -339,12 +346,47 @@ static const int32_t COLOR_VALUES[] = {0xFF6000, 0xFF0000, 0xFFC000, 0x00FF00,
 
 #define COUNT(a) ((uint8_t)(sizeof(a) / sizeof((a)[0])))
 
+static const menu_item_t ITEMS_STRIPE[] = {
+    {.label = "Effect",
+     .kind = MENU_CHOICE,
+     .key = "led2.mode",
+     .names = STRIPE_MODES,
+     .values = STRIPE_MODE_VALUES,
+     .count = COUNT(STRIPE_MODES)},
+    {.label = "Colour",
+     .kind = MENU_CHOICE,
+     .key = "led2.color",
+     .names = COLOR_NAMES,
+     .values = COLOR_VALUES,
+     .count = COUNT(COLOR_NAMES)},
+    {.label = "Colour 2",
+     .kind = MENU_CHOICE,
+     .key = "led2.color2",
+     .names = COLOR_NAMES,
+     .values = COLOR_VALUES,
+     .count = COUNT(COLOR_NAMES)},
+    {.label = "Brightness",
+     .kind = MENU_INT,
+     .percent = true,
+     .key = "led2.bright",
+     .min = 0,
+     .max = 100,
+     .step = 10},
+    {.label = "Speed",
+     .kind = MENU_CHOICE,
+     .key = "led2.speed",
+     .names = SPEED_NAMES,
+     .values = SPEED_VALUES,
+     .count = COUNT(SPEED_NAMES)},
+    {.label = "Against the tubes", .kind = MENU_BOOL, .key = "led2.rev"},
+};
+
 static const menu_item_t ITEMS_LIGHT[] = {
     {.label = "Effect",
      .kind = MENU_CHOICE,
      .key = "led.mode",
      .names = LED_MODES,
-     .count = COUNT(LED_MODES)},
+     .count = COUNT(STRIPE_MODES) - 1},
     {.label = "Colour",
      .kind = MENU_CHOICE,
      .key = "led.color",
@@ -365,7 +407,16 @@ static const menu_item_t ITEMS_LIGHT[] = {
      .step = 10,
      .get = get_led,
      .set = set_led},
+    {.label = "Speed",
+     .kind = MENU_CHOICE,
+     .key = "led.speed",
+     .names = SPEED_NAMES,
+     .values = SPEED_VALUES,
+     .count = COUNT(SPEED_NAMES)},
+    {.label = "Reverse", .kind = MENU_BOOL, .key = "led.rev"},
     {.label = "Hour chime", .kind = MENU_BOOL, .key = "led.chime"},
+    // must stay last: hidden on clocks without a stripe (ui_start)
+    {.label = "LED stripe", .kind = MENU_SUB, .sub = ITEMS_STRIPE, .count = COUNT(ITEMS_STRIPE)},
 };
 
 static const menu_item_t ITEMS_NIGHT[] = {
@@ -416,7 +467,9 @@ static const menu_item_t ITEMS_SYSTEM[] = {
     {.label = "Free memory", .kind = MENU_INFO, .info = info_memory},
 };
 
-#define ROOT_DISPLAY 2 // index in ITEMS_ROOT
+// index in ITEMS_ROOT
+#define ROOT_LIGHT   1
+#define ROOT_DISPLAY 2
 
 static menu_item_t ITEMS_ROOT[] = {
     // not const: ui_start() hides what a board cannot do
@@ -873,11 +926,24 @@ static void next_face(int dir)
 
 static void toggle_backlight(void)
 {
+    // a stripe with an effect of its own goes off and on together with the tubes
     int mode = cfg_int("led.mode", 1);
-    if (mode != 0) {
+    int mode2 = backlight_has_stripe() ? cfg_int("led2.mode", -1) : 0;
+    if (mode > 0 || mode2 > 0) {
         s.last_led_mode = mode;
+        s.last_led2_mode = mode2;
+        cfg_set_int("led.mode", 0);
+        if (mode2 > 0) {
+            cfg_set_int("led2.mode", 0);
+        }
+        return;
     }
-    cfg_set_int("led.mode", mode ? 0 : (s.last_led_mode ? s.last_led_mode : 1));
+    if (s.last_led2_mode > 0) {
+        cfg_set_int("led2.mode", s.last_led2_mode);
+    }
+    if (s.last_led_mode > 0 || s.last_led2_mode <= 0) { // else only the stripe was on
+        cfg_set_int("led.mode", s.last_led_mode > 0 ? s.last_led_mode : 1);
+    }
 }
 
 static void clock_input(const input_event_t *ev)
@@ -961,9 +1027,22 @@ static void handle(const input_event_t *ev)
     update_levels_now(); // brightness changes in the menu act at once
 }
 
+/** In the menu no digits change: light up one tube after the other, so the effect can be seen. */
+static void preview_digit_flash(void)
+{
+    if (cfg_int("led.mode", 1) == BL_MODE_DIGIT_FLASH ||
+        cfg_int("led2.mode", -1) == BL_MODE_DIGIT_FLASH) {
+        backlight_digits_changed(1u << s.flash_tube);
+        s.flash_tube = (s.flash_tube + 1) % BOARD_NUM_DIGITS;
+    }
+}
+
 static void draw(bool new_second)
 {
     load_colors();
+    if (new_second && s.mode == MODE_MENU) {
+        preview_digit_flash();
+    }
     if (s.mode == MODE_RESET) {
         reset_tick();
     } else if (s.mode == MODE_MENU && menu_choosing_face(&s.menu)) {
@@ -1066,6 +1145,9 @@ esp_err_t ui_start(void)
         board && (board->dim.mode == BOARD_DIM_PWM || board->dim.mode == BOARD_DIM_I2C_EXPANDER);
     if (!hw_dim) { // "Hardware dimming" (the last display entry) would change nothing
         ITEMS_ROOT[ROOT_DISPLAY].count = COUNT(ITEMS_DISPLAY) - 1;
+    }
+    if (!backlight_has_stripe()) { // "LED stripe" (the last light entry) would change nothing
+        ITEMS_ROOT[ROOT_LIGHT].count = COUNT(ITEMS_LIGHT) - 1;
     }
     s.style = -1;
     s.events = xQueueCreate(8, sizeof(input_event_t));

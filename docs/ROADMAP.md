@@ -237,9 +237,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   - notification: Home Assistant (and REST) makes the backlight LEDs flash in a chosen colour
     for a few seconds (e.g. blue when the doorbell rings), then the effect returns.
 - [x] **P8.15** 🔌 – More backlight effects (chosen by the owner): gradient (colour to colour 2),
-  nixie glow, daylight (colour follows the time of day), seconds (a light steps from tube to
-  tube), digit flash (a tube lights up when its digit changes), candle, sparkle, scanner, and the
-  hour chime (a rainbow runs across at every full hour, over any effect). Visual check open.
+  nixie glow, colour wave, seconds (a light steps from tube to tube), digit flash (a tube lights
+  up when its digit changes), candle, sparkle, scanner, duo scanner, and the hour chime (a rainbow
+  runs across at every full hour, over any effect). Tubes and LED stripe are separate zones with
+  speed and direction (D-034). Visual check of the reworked effects open.
 - [ ] **P8.7** – Info/weather tile on one digit (provider TBD, D-012).
 - [ ] **P8.8** – Web UI as PWA (replaces the mobile app idea).
 - [ ] **P8.9** – Face catalogue on GitHub Pages, download directly from the clock.
@@ -288,6 +289,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P8.15 backlight rework after the owner's check, D-034 – Tubes and stripe are
+  separate zones with their own effect, speed and direction. The stripe is wired from right to
+  left, so every effect ran backwards there; photos show the tubes evenly above the 28 LEDs (one
+  every 4.67), so the light now falls off around the middle of each tube instead of groups of 4
+  or 5 LEDs. Scanner 2.5 times slower, candle slower with rare draughts instead of constant
+  flicker, nixie glow in neon orange. Colours are rounded instead of cut off (dim orange turned
+  red). Fixed: the hour chime never showed over rainbow and candle. The digit flash shows itself
+  in the on-device menu. New: colour wave, duo scanner; daylight removed. Rainbows now move in
+  the set direction (left to right by default, before: right to left).
 - 2026-12-12 – third IPSTube Gen1 (H401 with the 34-LED stripe, hardware dimming) – Moved from v1
   over USB, build dd931bf: 6 panels at SPI 40 MHz, NTP, MQTT connected 6.7 s after the start, v1
   topics cleared, `led.count` 34. First clock with the one-at-a-time image check and the shorter

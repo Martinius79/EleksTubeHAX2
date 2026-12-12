@@ -44,6 +44,16 @@ test('groups and labels', () => {
   assert.equal(unknown.advanced, true);
 });
 
+test('the stripe knows every effect of the tubes and "as the tubes"', () => {
+  const options = (key: string) => {
+    const w = metaOf(key, '').widget;
+    return w?.kind === 'choice' ? w.options.map(([v]) => v) : [];
+  };
+  assert.deepEqual(options('led.mode'), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(options('led2.mode'), [-1, ...options('led.mode')]);
+  assert.equal(groupOf('led2.mode'), 'led2');
+});
+
 test('face file names', () => {
   assert.deepEqual(parseFaceFile('nixie-glow_135x240.etf'), { name: 'nixie-glow', size: '135x240' });
   assert.deepEqual(parseFaceFile('My-Face.etf'), { name: 'my-face', size: undefined });

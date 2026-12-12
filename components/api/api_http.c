@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "api.h"
+#include "backlight.h"
 #include "board.h"
 #include "cJSON.h"
 #include "config.h"
@@ -220,6 +221,9 @@ static esp_err_t get_status(httpd_req_t *req)
                               board && (board->dim.mode == BOARD_DIM_PWM ||
                                         board->dim.mode == BOARD_DIM_I2C_EXPANDER));
     }
+    // an LED stripe below the tubes has its own effect (led2.*)
+    cJSON_AddBoolToObject(cJSON_AddObjectToObject(o, "backlight"), "stripe",
+                          backlight_has_stripe());
     add_time(o);
     add_wifi(o);
     return send_json(req, "200 OK", o);

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "api.h"
+#include "backlight.h"
 #include "board.h"
 #include "config.h"
 #include "esp_app_desc.h"
@@ -340,6 +341,7 @@ static void publish_discovery(void)
         .face_count = faces.n,
         .hwdim = board &&
                  (board->dim.mode == BOARD_DIM_PWM || board->dim.mode == BOARD_DIM_I2C_EXPANDER),
+        .stripe = backlight_has_stripe(),
     };
     char topic[MQTT_HA_TOPIC_MAX];
     for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {

@@ -60,7 +60,7 @@ the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after 
 | Entity | Type | Command payload | Setting |
 |--------|------|-----------------|---------|
 | `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.bright` / `night.bright` (off = 0; on restores the previous value), `clock.face` |
-| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath, Gradient, Nixie glow, Daylight, Seconds, Digit flash, Candle, Sparkle, Scanner), `led.bright` / `night.led`, `led.color` |
+| `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath, Gradient, Nixie glow, Colour wave, Seconds, Digit flash, Candle, Sparkle, Scanner, Duo scanner), `led.bright` / `night.led`, `led.color` |
 | `face` | select | face name | `clock.face` |
 | `twelve_hour` | switch | `ON` / `OFF` | `clock.24h` (inverted) |
 | `leading_zero` | switch | `ON` / `OFF` | `clock.lead0` |
@@ -72,6 +72,11 @@ the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after 
 | `led_pulse` | number, bpm | `20`-`120` | `led.pulse` |
 | `led_breath` | number, bpm | `5`-`60` | `led.breath` |
 | `led_rainbow` | number, s | `0.2`-`10` | `led.rainbow` (ms) |
+| `led_speed` | number, %: speed of the moving effects | `10`-`400` | `led.speed` |
+| `led_reverse` | switch: effects run from right to left | `ON` / `OFF` | `led.rev` |
+| `stripe` | light, only on clocks with an LED stripe (`led.count` above 6; elsewhere the topic is emptied, also for the next two) | as `backlight`, plus the effect `As the tubes` | `led2.mode` (off = 0, as the tubes = -1), `led2.bright` (relative to the tubes), `led2.color`. A colour gives the stripe an effect of its own |
+| `stripe_speed` | number, % | `10`-`400` | `led2.speed` |
+| `stripe_reverse` | switch: the stripe runs against the direction of the tubes | `ON` / `OFF` | `led2.rev` |
 | `led_chime` | switch: a rainbow runs across at every full hour | `ON` / `OFF` | `led.chime` |
 | `led_count` | number | `0`-`64` (0: board default; applies after a restart) | `led.count` |
 | `hw_dimming` | switch, only on boards that dim in hardware (elsewhere the topic is emptied) | `ON` / `OFF` | `disp.hwdim` |

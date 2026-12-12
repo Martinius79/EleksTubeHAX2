@@ -8,6 +8,6 @@ if(IDF_TARGET STREQUAL "linux")
 else()
     idf_component_register(SRCS "mqtt_ha_logic.c" "mqtt_ha.c"
                            INCLUDE_DIRS "include"
-                           PRIV_REQUIRES api board config esp_app_format esp_timer espressif__cjson
+                           PRIV_REQUIRES api backlight board config esp_app_format esp_timer espressif__cjson
                                          espressif__mqtt mbedtls net storage update)
 endif()

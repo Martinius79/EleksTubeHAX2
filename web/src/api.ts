@@ -38,6 +38,7 @@ export interface Status {
   uptime: number;
   safe_mode?: { crashes: number }; // present only in safe mode (P5.3)
   display?: { width: number; height: number; hwdim: boolean };
+  backlight?: { stripe: boolean }; // an LED stripe below the tubes (led2.*)
   time: { local: string; utc: number; source: string };
   wifi: WifiState;
 }

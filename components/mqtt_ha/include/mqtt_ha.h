@@ -33,7 +33,8 @@ typedef struct {
     const char *disc;         // mqtt.disc (discovery prefix)
     const char *const *faces; // available clock faces (select options, display effects)
     size_t face_count;
-    bool hwdim; // the board can dim the panels in hardware ("Hardware dimming" entity)
+    bool hwdim;  // the board can dim the panels in hardware ("Hardware dimming" entity)
+    bool stripe; // the clock has an LED stripe below the tubes (its light, speed and direction)
 } mqtt_ha_device_t;
 
 /** Live values that are no settings. */
@@ -51,9 +52,10 @@ typedef struct {
 typedef struct {
     int32_t display_bright; // brightness before the display was switched off
     int32_t led_mode;       // led.mode before the backlight was switched off
+    int32_t led2_mode;      // led2.mode before the LED stripe was switched off
 } mqtt_ha_memory_t;
 
-#define MQTT_HA_MEMORY_INIT {.display_bright = 255, .led_mode = 1}
+#define MQTT_HA_MEMORY_INIT {.display_bright = 255, .led_mode = 1, .led2_mode = -1}
 
 // --- pure (host-tested) ----------------------------------------------------------------------
 

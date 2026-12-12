@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Backlight driver: WS2812 via RMT (espressif/led_strip), follows the led.* settings.
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
@@ -36,6 +37,11 @@ void backlight_set_level(int level)
     s.level_override = level < 0 ? -1 : (level > 255 ? 255 : level);
 }
 
+bool backlight_has_stripe(void)
+{
+    return s.count > BL_TUBES;
+}
+
 void backlight_digits_changed(uint32_t mask)
 {
     int64_t now = esp_timer_get_time() / 1000;
@@ -60,30 +66,52 @@ static int32_t day_ms(void)
     return ((t.tm_hour * 60 + t.tm_min) * 60 + t.tm_sec) * 1000 + (int32_t)(tv.tv_usec / 1000);
 }
 
+static int32_t zone_int(const char *prefix, const char *name, int32_t fallback)
+{
+    char key[CFG_KEY_MAX + 1];
+    snprintf(key, sizeof(key), "%s.%s", prefix, name);
+    cfg_get_int(key, &fallback);
+    return fallback;
+}
+
+/** Effect settings of a zone: "led" (tubes) or "led2" (stripe). */
+static bl_zone_t read_zone(const char *prefix)
+{
+    char key[CFG_KEY_MAX + 1];
+    bl_zone_t z = {
+        .mode = (bl_mode_t)zone_int(prefix, "mode", BL_MODE_CONSTANT),
+        .color = (uint32_t)zone_int(prefix, "color", 0xFF6000),
+        .color2 = (uint32_t)zone_int(prefix, "color2", 0xFF0040),
+        .brightness = (uint8_t)zone_int(prefix, "bright", 128),
+        .speed = (uint16_t)zone_int(prefix, "speed", 100),
+    };
+    snprintf(key, sizeof(key), "%s.rev", prefix);
+    cfg_get_bool(key, &z.reversed);
+    return z;
+}
+
 static void backlight_task(void *unused)
 {
     for (;;) {
-        int32_t mode = BL_MODE_CONSTANT, color = 0xFF6000, bright = 128;
-        int32_t rainbow = BL_RAINBOW_PERIOD_MS, pulse = 30, breath = 12, color2 = 0xFF0040;
-        bool chime = false;
-        cfg_get_int("led.mode", &mode);
-        cfg_get_int("led.color2", &color2);
-        cfg_get_bool("led.chime", &chime);
-        cfg_get_int("led.color", &color);
-        cfg_get_int("led.bright", &bright);
+        int32_t rainbow = BL_RAINBOW_PERIOD_MS, pulse = 30, breath = 12;
+        bl_params_t p = {.wired_reversed = s.reversed, .day_ms = day_ms()};
+        p.tubes = read_zone("led");
+        if (s.level_override >= 0) {
+            p.tubes.brightness = (uint8_t)s.level_override;
+        }
+        if (s.count > BL_TUBES) {
+            p.stripe = read_zone("led2");
+            // relative to the tubes, so the night level dims both
+            p.stripe.brightness = (uint8_t)((p.stripe.brightness * p.tubes.brightness + 127) / 255);
+            p.stripe.reversed = p.stripe.reversed != p.tubes.reversed;
+        }
+        cfg_get_bool("led.chime", &p.chime);
         cfg_get_int("led.rainbow", &rainbow);
         cfg_get_int("led.pulse", &pulse);   // per minute
         cfg_get_int("led.breath", &breath); // per minute
-        bl_params_t p = {.mode = (bl_mode_t)mode,
-                         .color = (uint32_t)color,
-                         .brightness = (uint8_t)(s.level_override >= 0 ? s.level_override : bright),
-                         .reversed = s.reversed,
-                         .rainbow_ms = (uint32_t)rainbow,
-                         .pulse_ms = pulse > 0 ? 60000u / (uint32_t)pulse : 0,
-                         .breath_ms = breath > 0 ? 60000u / (uint32_t)breath : 0,
-                         .color2 = (uint32_t)color2,
-                         .day_ms = day_ms(),
-                         .chime = chime};
+        p.rainbow_ms = (uint32_t)rainbow;
+        p.pulse_ms = pulse > 0 ? 60000u / (uint32_t)pulse : 0;
+        p.breath_ms = breath > 0 ? 60000u / (uint32_t)breath : 0;
         int64_t now = esp_timer_get_time() / 1000;
         for (int d = 0; d < BL_TUBES; d++) {
             int64_t age = s.changed_ms[d] ? now - s.changed_ms[d] : INT32_MAX;

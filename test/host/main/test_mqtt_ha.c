@@ -34,6 +34,7 @@ static const mqtt_ha_device_t DEV = {
     .faces = FACES,
     .face_count = 2,
     .hwdim = true,
+    .stripe = true,
 };
 
 /** Index of entity `key` (its discovery topic ends in "/<key>/config"). */
@@ -75,7 +76,7 @@ static void test_discovery(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_entity_count();
-    TEST_ASSERT_EQUAL(23, n);
+    TEST_ASSERT_EQUAL(28, n);
     // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
         cJSON *o = discovery(i, topic);
@@ -382,6 +383,56 @@ static void test_backlight_light(void)
     TEST_ASSERT_EQUAL(2, value("led.mode"));
 }
 
+static void test_stripe_light(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    // only on clocks with a stripe
+    mqtt_ha_device_t plain = DEV;
+    plain.stripe = false;
+    char topic[MQTT_HA_TOPIC_MAX], *payload;
+    size_t i = entity_index("stripe");
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED,
+                      mqtt_ha_discovery(&plain, i, topic, sizeof(topic), &payload));
+    cJSON *o = discovery(i, topic);
+    cJSON *list = cJSON_GetObjectItem(o, "effect_list");
+    TEST_ASSERT_EQUAL(14, cJSON_GetArraySize(list));
+    TEST_ASSERT_EQUAL_STRING("As the tubes", cJSON_GetArrayItem(list, 0)->valuestring);
+    TEST_ASSERT_EQUAL_STRING("{{ value_json.stripe.r }}", str(o, "red_template"));
+    cJSON_Delete(o);
+    // by default it follows the tubes
+    o = state();
+    cJSON *l = cJSON_GetObjectItem(o, "stripe");
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(l, "on")));
+    TEST_ASSERT_EQUAL_STRING("As the tubes", str(l, "effect"));
+    cJSON_Delete(o);
+    TEST_ASSERT_EQUAL(ESP_OK, run("stripe", "{\"state\":\"off\"}", &mem));
+    TEST_ASSERT_EQUAL(0, value("led2.mode"));
+    TEST_ASSERT_EQUAL(1, value("led.mode")); // the tubes stay on
+    TEST_ASSERT_EQUAL(ESP_OK, run("stripe", "{\"state\":\"on\",\"brightness\":90}", &mem));
+    TEST_ASSERT_EQUAL(-1, value("led2.mode"));
+    TEST_ASSERT_EQUAL(90, value("led2.bright"));
+    // a colour of its own needs an effect of its own
+    TEST_ASSERT_EQUAL(ESP_OK, run("stripe", "{\"state\":\"on\",\"r\":0,\"g\":0,\"b\":255}", &mem));
+    TEST_ASSERT_EQUAL(1, value("led2.mode"));
+    TEST_ASSERT_EQUAL(0x0000FF, value("led2.color"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("stripe", "{\"state\":\"on\",\"effect\":\"Duo scanner\"}", &mem));
+    TEST_ASSERT_EQUAL(13, value("led2.mode"));
+    TEST_ASSERT_EQUAL(ESP_OK,
+                      run("stripe", "{\"state\":\"on\",\"effect\":\"As the tubes\"}", &mem));
+    TEST_ASSERT_EQUAL(-1, value("led2.mode"));
+    // the tubes are off: "on" must give light
+    TEST_ASSERT_EQUAL(ESP_OK, run("backlight", "{\"state\":\"off\"}", &mem));
+    TEST_ASSERT_EQUAL(ESP_OK, run("stripe", "{\"state\":\"on\"}", &mem));
+    TEST_ASSERT_EQUAL(1, value("led2.mode"));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG,
+                      run("backlight", "{\"state\":\"on\",\"effect\":\"As the tubes\"}", &mem));
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_speed", "50", &mem));
+    TEST_ASSERT_EQUAL(50, value("led.speed"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("stripe_reverse", "ON", &mem));
+    TEST_ASSERT_EQUAL(1, value("led2.rev"));
+}
+
 static void test_night_levels(void)
 {
     setup();
@@ -514,6 +565,7 @@ void run_mqtt_ha_tests(void)
     RUN_TEST(test_command_topics);
     RUN_TEST(test_display_light);
     RUN_TEST(test_backlight_light);
+    RUN_TEST(test_stripe_light);
     RUN_TEST(test_night_levels);
     RUN_TEST(test_select_and_switches);
     RUN_TEST(test_numbers_times_texts);
