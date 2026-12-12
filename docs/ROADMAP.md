@@ -292,8 +292,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 - 2026-12-12 – P8.15 wrong colours on the stripe – With the seconds effect, stripe LEDs stayed white
   or blue instead of red, always behind LED 21: 512 symbols of RMT memory hold 21.3 LEDs, and the
   refill interrupt waits while the flash is read for the new digit. Chains that do not fit into
-  RMT memory are now sent by DMA over SPI3 (ESP32, S2, S3); up to 6 LEDs still use RMT. Second
-  colour is orange by default (it was a colour the menu could not name).
+  RMT memory are now sent by DMA over SPI3 (ESP32, S2, S3); up to 6 LEDs still use RMT. The
+  second colour is red by default (it was a colour the menu could not name).
 - 2026-12-12 – P8.15 backlight rework after the owner's check, D-034 – Tubes and stripe are
   separate zones with their own effect, speed and direction. The stripe is wired from right to
   left, so every effect ran backwards there; photos show the tubes evenly above the 28 LEDs (one

@@ -81,7 +81,7 @@ static bl_zone_t read_zone(const char *prefix)
     bl_zone_t z = {
         .mode = (bl_mode_t)zone_int(prefix, "mode", BL_MODE_CONSTANT),
         .color = (uint32_t)zone_int(prefix, "color", 0xFF6000),
-        .color2 = (uint32_t)zone_int(prefix, "color2", 0xFF6000),
+        .color2 = (uint32_t)zone_int(prefix, "color2", 0xFF0000),
         .brightness = (uint8_t)zone_int(prefix, "bright", 128),
         .speed = (uint16_t)zone_int(prefix, "speed", 100),
     };
