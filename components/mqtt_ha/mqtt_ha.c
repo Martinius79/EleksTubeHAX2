@@ -28,7 +28,8 @@ static const char *TAG = "mqtt_ha";
 #define BIT_HA_ONLINE  (1u << 2) // Home Assistant restarted: discovery and state again
 #define BIT_STATE      (1u << 3) // a setting changed: publish the state
 #define STATE_EVERY_MS 60000     // also publish the state this often (RSSI, uptime)
-#define STATE_DELAY_MS 300       // batch setting changes into one state message (P6.3)
+#define WIFI_POLL_MS   250
+#define STATE_DELAY_MS 300 // batch setting changes into one state message (P6.3)
 #define MAX_FACES      32
 
 static struct {
@@ -210,8 +211,18 @@ static void stop_client(void)
     set_state("off", NULL);
 }
 
+/** A first attempt without WiFi fails at once, and the client then pauses for 10 s. */
+static void wait_for_wifi(void)
+{
+    net_status_t net;
+    for (net_get_status(&net); net.state != NET_CONNECTED; net_get_status(&net)) {
+        vTaskDelay(pdMS_TO_TICKS(WIFI_POLL_MS));
+    }
+}
+
 static void start_client(void)
 {
+    wait_for_wifi(); // before reading the settings: they may change meanwhile
     bool on = false;
     cfg_get_bool("mqtt.on", &on);
     char url[64] = "", user[64] = "", pass[64] = "";
