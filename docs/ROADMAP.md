@@ -288,6 +288,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P7.6 Xunfeng has no PSRAM – A test image with the PSRAM support of D-032 found none
+  at start (standard pins, CS on GPIO26); the clock then got the normal image again. So its peaks
+  (lowest internal heap 1.3 KB after 15 h) have to be reduced in the firmware. Follow-up: find
+  what runs at the same time as the 16 KB decoder buffer.
 - 2026-12-12 – P5.10 done, PSRAM on hardware – Build e830014 over OTA on MarvelTubes Mini,
   MarvelTubes and BeFunS HG6, all confirmed. A deliberate panic on the Mini: `GET /api/log` then
   showed the lines before it, the start marker `CRASH (panic)` and the new start. MarvelTubes: 2 MB
