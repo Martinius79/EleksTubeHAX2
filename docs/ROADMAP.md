@@ -288,6 +288,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – all 14 clocks on f130ad7 – Over OTA, one after the other: each confirmed, settings
+  and face unchanged, NTP and MQTT up. Start of the observation period for heap and log. Once on the
+  PunkCyber: `esp_image: bootloader_mmap failed` 7 s after the start, without effect; probably two
+  checks of the other firmware slot at the same time (`GET /api/ota`). Follow-up: look at it.
 - 2026-12-12 – P7.7 MarvelTubes on 94077a4 – Same load test as on the Xunfeng without a failed
   request or draw: internal heap 76 KB free (53 before), lowest 17 KB (8 after 2.2 h), largest block
   35 KB (32); MQTT connected 7 s after the start.
