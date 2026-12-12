@@ -288,6 +288,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P7.7 MarvelTubes on 94077a4 – Same load test as on the Xunfeng without a failed
+  request or draw: internal heap 76 KB free (53 before), lowest 17 KB (8 after 2.2 h), largest block
+  35 KB (32); MQTT connected 7 s after the start.
+- 2026-12-12 – Phase 7 – The owner confirmed that all clocks show the correct time. The rest of the
+  visual checklist (colours, LED order, buttons, dimming) is still open per clock.
 - 2026-12-12 – P7.6 heap peaks of the Xunfeng – Measured with heap hooks in a temporary image. Two
   causes: `GET /api/config/schema` built all 49 entries in RAM (500 "out of memory" on the Xunfeng,
   so the settings page did not load; 0.9 KB left), and drawing a digit needs 24 KB at once (15 KB
