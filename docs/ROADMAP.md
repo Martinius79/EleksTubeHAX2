@@ -289,6 +289,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P1.8 software dimming, D-035 – User report: the faces look terrible on clocks with
+  software dimming once night mode starts. Cause: levels scaled the pixel values linearly, so 20 %
+  gave 3 % of the light in 6 coarse steps. Now the level means light (gamma 2.2) and the steps are
+  dithered. The displays are brighter at night than before at the same setting. If this looks
+  good on the panels, separate face sets (P1.8) are not needed.
 - 2026-12-12 – P8.15 wrong colours on the stripe – With the seconds effect, stripe LEDs stayed white
   or blue instead of red, always behind LED 21: 512 symbols of RMT memory hold 21.3 LEDs, and the
   refill interrupt waits while the flash is read for the new digit. Chains that do not fit into

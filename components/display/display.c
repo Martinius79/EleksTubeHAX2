@@ -22,7 +22,7 @@
 static const char *TAG = "display";
 
 #define SPI_HOST_ID SPI2_HOST
-#define FILL_ROWS   16 // rows per fill transfer
+#define FILL_ROWS   16 // rows per fill transfer, a multiple of 4 (dither pattern)
 #define NO_DIGITS   0
 
 // LEDC resources of the enable pin. 8 bit: 20 kHz * 256 fits every LEDC source clock.
@@ -40,7 +40,8 @@ static struct {
     bool pending;     // a pixel transfer is in flight
     bool on, bright_set, allow_hw;
     uint8_t level;
-    dim_lut_t lut; // software dimming, level 255 = off
+    dim_lut_t lut;   // software dimming, level 255 = off
+    dim_area_t area; // of the open area: where the next pixels go
 } s;
 
 static bool on_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata,
@@ -257,6 +258,7 @@ esp_err_t display_area_begin(uint8_t digits, uint16_t x, uint16_t y, uint16_t w,
         cs_select(NO_DIGITS);
         return err;
     }
+    dim_area_begin(&s.area, x, y, w);
     s.area_open = true;
     s.first_write = true;
     return ESP_OK;
@@ -276,7 +278,7 @@ esp_err_t display_area_write_async(uint8_t *data, size_t len)
 {
     ESP_RETURN_ON_FALSE(data, ESP_ERR_INVALID_ARG, TAG, "data");
     if (s.lut.level != 255) {
-        dim_pixels(&s.lut, data, len);
+        dim_pixels(&s.lut, &s.area, data, len);
     }
     return area_write_raw(data, len);
 }
@@ -304,10 +306,14 @@ esp_err_t display_fill(uint8_t digits, uint16_t x, uint16_t y, uint16_t w, uint1
     size_t chunk = (size_t)w * rows * 2;
     uint8_t *buf = heap_caps_malloc(chunk, MALLOC_CAP_DMA);
     ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "fill buffer");
-    color = dim_color(&s.lut, color);
     for (size_t i = 0; i < chunk; i += 2) {
         buf[i] = color >> 8;
         buf[i + 1] = color & 0xFF;
+    }
+    if (s.lut.level != 255) { // once for all chunks: the pattern repeats every 4 rows
+        dim_area_t area;
+        dim_area_begin(&area, x, y, w);
+        dim_pixels(&s.lut, &area, buf, chunk);
     }
     esp_err_t err = display_area_begin(digits, x, y, w, h);
     for (uint16_t done = 0; err == ESP_OK && done < h; done += rows) {

@@ -5,6 +5,7 @@ if(IDF_TARGET STREQUAL "linux")
     idf_component_register(SRCS "panel.c" "dim.c" "cs_bits.c"
                            INCLUDE_DIRS "include" "."
                            REQUIRES board)
+    target_link_libraries(${COMPONENT_LIB} PRIVATE m)  # powf from libm on the host
 else()
     idf_component_register(SRCS "panel.c" "dim.c" "cs_bits.c" "display.c" "cs.c"
                            INCLUDE_DIRS "include"

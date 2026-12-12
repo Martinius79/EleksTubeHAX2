@@ -67,27 +67,73 @@ static void test_duty(void)
     TEST_ASSERT_EQUAL_UINT32(1, dim_duty(1, 4)); // low resolution: still not off
 }
 
+/** Sum of one channel over a dimmed 4x4 block of colour `c`. */
+static int block_sum(const dim_lut_t *lut, uint16_t c, int shift, int mask)
+{
+    uint8_t px[32];
+    for (int i = 0; i < 32; i += 2) {
+        px[i] = c >> 8;
+        px[i + 1] = c & 0xFF;
+    }
+    dim_area_t a;
+    dim_area_begin(&a, 0, 0, 4);
+    dim_pixels(lut, &a, px, sizeof(px));
+    int sum = 0;
+    for (int i = 0; i < 32; i += 2) {
+        sum += ((px[i] << 8 | px[i + 1]) >> shift) & mask;
+    }
+    return sum;
+}
+
 static void test_color_scaling(void)
 {
     dim_lut_t lut;
-    dim_lut_build(&lut, 255);
+    dim_area_t a;
+    dim_lut_build(&lut, 255); // full: nothing changes
+    dim_area_begin(&a, 0, 0, 100);
     for (uint32_t c = 0; c <= 0xFFFF; c++) {
-        TEST_ASSERT_EQUAL_HEX16(c, dim_color(&lut, (uint16_t)c));
+        uint8_t px[2] = {c >> 8, c & 0xFF};
+        dim_pixels(&lut, &a, px, 2);
+        TEST_ASSERT_EQUAL_HEX16(c, px[0] << 8 | px[1]);
     }
-    dim_lut_build(&lut, 0);
-    TEST_ASSERT_EQUAL_HEX16(0, dim_color(&lut, 0xFFFF));
-    dim_lut_build(&lut, 128);
-    TEST_ASSERT_EQUAL_HEX16(16 << 11 | 32 << 5 | 16, dim_color(&lut, 0xFFFF));
+    dim_lut_build(&lut, 0); // off: black
+    TEST_ASSERT_EQUAL(0, block_sum(&lut, 0xFFFF, 0, 0xFFFF));
+    // 20 %: the light of 20 % PWM is 48 % of the pixel value (gamma 2.2)
+    dim_lut_build(&lut, 51);
+    TEST_ASSERT_EQUAL(0, block_sum(&lut, 0x0000, 0, 0xFFFF)); // black has no pattern
+    TEST_ASSERT_INT_WITHIN(1, 63 * 0.481 * 16, block_sum(&lut, 0xFFFF, 5, 0x3F));
+    TEST_ASSERT_INT_WITHIN(1, 31 * 0.481 * 16, block_sum(&lut, 0xFFFF, 11, 0x1F));
+    // dark gradient: every step of the picture stays a step of light
+    int last = 0;
+    for (int v = 1; v < 32; v++) {
+        int sum = block_sum(&lut, (uint16_t)(v << 11), 11, 0x1F);
+        TEST_ASSERT_GREATER_THAN(last, sum);
+        last = sum;
+    }
 }
 
-static void test_pixels_big_endian(void)
+static void test_pixels_in_chunks(void)
 {
+    // the pattern follows the place on the panel, however the area is cut into writes
     dim_lut_t lut;
-    dim_lut_build(&lut, 128);
-    uint8_t px[] = {0xF8, 0x00, 0x00, 0x1F, 0xAA}; // red, blue, odd byte stays
-    dim_pixels(&lut, px, sizeof(px));
-    const uint8_t want[] = {0x80, 0x00, 0x00, 0x10, 0xAA};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, px, sizeof(px));
+    dim_lut_build(&lut, 80);
+    uint8_t whole[2 * 7 * 9], parts[sizeof(whole)];
+    for (size_t i = 0; i < sizeof(whole); i++) {
+        whole[i] = parts[i] = (uint8_t)(i * 37);
+    }
+    dim_area_t a;
+    dim_area_begin(&a, 3, 2, 7);
+    dim_pixels(&lut, &a, whole, sizeof(whole));
+    dim_area_begin(&a, 3, 2, 7);
+    dim_pixels(&lut, &a, parts, 10);
+    dim_pixels(&lut, &a, parts + 10, 50);
+    dim_pixels(&lut, &a, parts + 60, sizeof(parts) - 60);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(whole, parts, sizeof(whole));
+    // big-endian, an odd byte at the end stays
+    dim_lut_build(&lut, 0);
+    uint8_t px[] = {0xF8, 0x00, 0xAA};
+    dim_pixels(&lut, &a, px, sizeof(px));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(((uint8_t[]){0, 0, 0xAA}), px, 3);
 }
 
 void run_dim_tests(void)
@@ -97,5 +143,5 @@ void run_dim_tests(void)
     RUN_TEST(test_cs_bits);
     RUN_TEST(test_duty);
     RUN_TEST(test_color_scaling);
-    RUN_TEST(test_pixels_big_endian);
+    RUN_TEST(test_pixels_in_chunks);
 }
