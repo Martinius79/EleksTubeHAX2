@@ -288,6 +288,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P7.6 heap peaks of the Xunfeng – Measured with heap hooks in a temporary image. Two
+  causes: `GET /api/config/schema` built all 49 entries in RAM (500 "out of memory" on the Xunfeng,
+  so the settings page did not load; 0.9 KB left), and drawing a digit needs 24 KB at once (15 KB
+  decoder, 2 x 4.3 KB rows). The schema is now sent entry by entry, and the S2 images keep the WiFi
+  library code in flash. Same load (two browsers, also at the minute change), build 94077a4: free
+  60 KB (37 before), lowest 26 KB, largest block 49 KB (28), no failed request or draw. Built for
+  the MarvelTubes too, not yet installed there.
+- 2026-12-12 – P6.1 MQTT waits for WiFi – The first attempt always failed and the client then paused
+  10 s. Xunfeng: connected 6.6 s after the start, without the error lines (other clocks: 16 s).
 - 2026-12-12 – P7.10 IPSTube S3 updated – Build e2ab451 with the USB interrupt fix over OTA:
   confirmed, displays, WiFi and MQTT up, no crash. The crash loop itself was not provoked there.
 - 2026-12-12 – P7.6 Xunfeng has no PSRAM – A test image with the PSRAM support of D-032 found none
