@@ -183,7 +183,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [ ] **P5.9** 🔌 – IPSTube Gen1 flash tuning: with the P5.8 setup try faster SDK settings
   (DIO 80 MHz, QIO/QOUT, flash/SPI timing options) and check for stable operation over days.
   Result updates D-016 and the `esp32-8MB-dio` variant. *Needs* P5.8.
-- [ ] **P5.10** 🔌 – Remote log: last lines across crash restarts (`GET /api/log`, web UI), optional
+- [x] **P5.10** 🔌 – Remote log: last lines across crash restarts (`GET /api/log`, web UI), optional
   syslog server (D-033). *Done when* the lines before a crash were read from a clock over WiFi.
 
 ## Phase 6 – Home Assistant 🔌
@@ -288,6 +288,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P5.10 done, PSRAM on hardware – Build e830014 over OTA on MarvelTubes Mini,
+  MarvelTubes and BeFunS HG6, all confirmed. A deliberate panic on the Mini: `GET /api/log` then
+  showed the lines before it, the start marker `CRASH (panic)` and the new start. MarvelTubes: 2 MB
+  PSRAM found, internal heap shortly after the start 53 KB free (37 KB before, there after 15 h),
+  largest block 31 KB (15 KB); lowest value 10 KB after 93 s, to be compared after some days.
+  Syslog not tested (no server). The WiFi driver fills about half of the ring at every start.
+  Open: PSRAM of the Xunfeng.
 - 2026-12-12 – P5.10 remote log (new), PSRAM on the MarvelTubes – Asked for by the owner after a
   crash loop that could only be seen on the serial port. Component `logbuf`: 6 KB ring in RTC
   memory, `GET /api/log`, log card on the status page, `log.syslog` (D-033); host tests for ring,
