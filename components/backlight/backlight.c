@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Backlight driver: WS2812 via RMT (espressif/led_strip), follows the led.* settings.
+// Backlight driver: WS2812 via RMT or SPI (espressif/led_strip), follows the led.* settings.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,7 +81,7 @@ static bl_zone_t read_zone(const char *prefix)
     bl_zone_t z = {
         .mode = (bl_mode_t)zone_int(prefix, "mode", BL_MODE_CONSTANT),
         .color = (uint32_t)zone_int(prefix, "color", 0xFF6000),
-        .color2 = (uint32_t)zone_int(prefix, "color2", 0xFF0040),
+        .color2 = (uint32_t)zone_int(prefix, "color2", 0xFF6000),
         .brightness = (uint8_t)zone_int(prefix, "bright", 128),
         .speed = (uint16_t)zone_int(prefix, "speed", 100),
     };
@@ -132,6 +132,39 @@ static void backlight_task(void *unused)
     }
 }
 
+/**
+ * The whole frame must be in hardware before it starts. A refill interrupt waits while the flash
+ * is read (a new digit every second) or WiFi is busy; the LEDs behind the refill then get wrong
+ * bits and keep the wrong colours until the next change.
+ */
+static esp_err_t open_strip(const led_strip_config_t *cfg)
+{
+    const size_t block = SOC_RMT_MEM_WORDS_PER_CHANNEL;
+    size_t symbols = ((size_t)s.count * 24 + block - 1) / block * block;
+    led_strip_rmt_config_t rmt_cfg = {.resolution_hz = 10 * 1000 * 1000,
+                                      .mem_block_symbols = symbols};
+    if (symbols <= RMT_LL_TX_CANDIDATES_PER_INST * block &&
+        led_strip_new_rmt_device(cfg, &rmt_cfg, &s.strip) == ESP_OK) {
+        return ESP_OK;
+    }
+#if SOC_SPI_PERIPH_NUM > 2 // a stripe does not fit into RMT memory: DMA on the bus no panel uses
+    const led_strip_spi_config_t spi_cfg = {.spi_bus = SPI3_HOST, .flags.with_dma = true};
+    if (led_strip_new_spi_device(cfg, &spi_cfg, &s.strip) == ESP_OK) {
+        ESP_LOGI(TAG, "LEDs driven by SPI with DMA");
+        return ESP_OK;
+    }
+#endif
+    ESP_LOGI(TAG, "LED data needs refills");
+    // ESP32-C3: no third SPI bus. The largest RMT memory means few refills, the last one late
+    esp_err_t err = ESP_ERR_NO_MEM;
+    size_t most = RMT_LL_TX_CANDIDATES_PER_INST * block;
+    for (symbols = symbols < most ? symbols : most; err != ESP_OK && symbols; symbols -= block) {
+        rmt_cfg.mem_block_symbols = symbols;
+        err = led_strip_new_rmt_device(cfg, &rmt_cfg, &s.strip);
+    }
+    return err;
+}
+
 esp_err_t backlight_start(const board_profile_t *board)
 {
     ESP_RETURN_ON_FALSE(board, ESP_ERR_INVALID_ARG, TAG, "board");
@@ -153,32 +186,8 @@ esp_err_t backlight_start(const board_profile_t *board)
         .led_model = LED_MODEL_WS2812,
         .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
     };
-    // RMT memory for the whole frame (24 symbols per LED), so the transmission needs no refill
-    // interrupt: a late refill (WiFi / flash activity) corrupted the bits of the later LEDs and
-    // made them flicker. A long stripe may not fit the chip's RMT memory: then take the largest
-    // size that can be allocated (fewer, less urgent refills), at last the default.
-    size_t block = SOC_RMT_MEM_WORDS_PER_CHANNEL;
-    size_t symbols = ((size_t)s.count * 24 + block - 1) / block * block;
-    if (symbols > RMT_LL_TX_CANDIDATES_PER_INST * block) { // more than the chip has
-        symbols = RMT_LL_TX_CANDIDATES_PER_INST * block;
-    }
-    led_strip_rmt_config_t rmt_cfg = {
-        .resolution_hz = 10 * 1000 * 1000,
-        .mem_block_symbols = symbols,
-    };
-    esp_err_t err;
-    while ((err = led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s.strip)) != ESP_OK &&
-           rmt_cfg.mem_block_symbols > block) {
-        rmt_cfg.mem_block_symbols -= block;
-    }
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "no RMT memory for %u symbols, using the default",
-                 (unsigned)rmt_cfg.mem_block_symbols);
-        rmt_cfg.mem_block_symbols = 0;
-        ESP_RETURN_ON_ERROR(led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s.strip), TAG, "strip");
-    }
+    ESP_RETURN_ON_ERROR(open_strip(&strip_cfg), TAG, "strip");
     BaseType_t ok = xTaskCreate(backlight_task, "backlight", 3072, NULL, 3, NULL);
-    ESP_LOGI(TAG, "%d LEDs on GPIO%d, RMT memory %u symbols", s.count, board->leds.pin,
-             (unsigned)rmt_cfg.mem_block_symbols);
+    ESP_LOGI(TAG, "%d LEDs on GPIO%d", s.count, board->leds.pin);
     return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

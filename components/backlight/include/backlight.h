@@ -21,7 +21,7 @@ typedef enum {
     BL_MODE_PULSE = 3,       // colour fades in and out (sine)
     BL_MODE_BREATH = 4,      // slow, organic breathing curve
     BL_MODE_GRADIENT = 5,    // fixed colours from colour 1 (left) to colour 2 (right)
-    BL_MODE_NIXIE = 6,       // neon orange with a slight flicker, like a glow discharge
+    BL_MODE_NIXIE = 6,       // colour 1 with a slight flicker, like a glow discharge
     BL_MODE_WAVE = 7,        // colour 1 and colour 2 blend into each other and move along
     BL_MODE_SECONDS = 8,     // a light steps to the next tube every second
     BL_MODE_DIGIT_FLASH = 9, // a tube lights up when its digit changes

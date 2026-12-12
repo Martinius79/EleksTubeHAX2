@@ -289,12 +289,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P8.15 wrong colours on the stripe – With the seconds effect, stripe LEDs stayed white
+  or blue instead of red, always behind LED 21: 512 symbols of RMT memory hold 21.3 LEDs, and the
+  refill interrupt waits while the flash is read for the new digit. Chains that do not fit into
+  RMT memory are now sent by DMA over SPI3 (ESP32, S2, S3); up to 6 LEDs still use RMT. Second
+  colour is orange by default (it was a colour the menu could not name).
 - 2026-12-12 – P8.15 backlight rework after the owner's check, D-034 – Tubes and stripe are
   separate zones with their own effect, speed and direction. The stripe is wired from right to
   left, so every effect ran backwards there; photos show the tubes evenly above the 28 LEDs (one
   every 4.67), so the light now falls off around the middle of each tube instead of groups of 4
   or 5 LEDs. Scanner 2.5 times slower, candle slower with rare draughts instead of constant
-  flicker, nixie glow in neon orange. Colours are rounded instead of cut off (dim orange turned
+  flicker. Colours are rounded instead of cut off (dim orange turned
   red). Fixed: the hour chime never showed over rainbow and candle. The digit flash shows itself
   in the on-device menu. New: colour wave, duo scanner; daylight removed. Rainbows now move in
   the set direction (left to right by default, before: right to left).

@@ -8,7 +8,6 @@
 
 #define PI_F      3.14159265f
 #define E_F       2.71828183f
-#define NEON      0xFF8020u // nixie glow: the orange of neon
 #define FLAME_LOW 0xFF5A08u // candle: small flame
 #define FLAME_HI  0xFF9A2Au // candle: full flame
 #define WHITE     0xFFFFFFu
@@ -205,7 +204,6 @@ static void render_zone(const bl_params_t *p, const bl_zone_t *z, uint32_t now_m
                 break;
             }
             case BL_MODE_NIXIE:
-                color = NEON;
                 level = part(z->brightness, 0.85f + 0.15f * noise(t, 140, seed + (uint32_t)i));
                 break;
             case BL_MODE_SECONDS: {

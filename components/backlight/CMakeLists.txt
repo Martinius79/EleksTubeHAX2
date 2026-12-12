@@ -7,5 +7,5 @@ else()
     idf_component_register(SRCS "effects.c" "backlight.c"
                            INCLUDE_DIRS "include"
                            REQUIRES board
-                           PRIV_REQUIRES config esp_hal_rmt esp_timer freertos log)
+                           PRIV_REQUIRES config esp_driver_spi esp_hal_rmt esp_timer freertos log)
 endif()

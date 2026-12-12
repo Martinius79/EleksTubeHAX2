@@ -299,7 +299,7 @@ static void test_flicker_stays_in_range(void)
     for (uint32_t t = 0; t < 5000; t += 50) {
         bl_render(&p, t, N, b);
         TEST_ASSERT_TRUE(b[0].r >= 165);
-        TEST_ASSERT_INT_WITHIN(2, b[0].r / 2, b[0].g); // orange, whatever colour is set
+        TEST_ASSERT_INT_WITHIN(2, b[0].r * 0x60 / 0xFF, b[0].g); // the set colour
     }
     // a candle is calm most of the time: small steps from frame to frame
     p = base(BL_MODE_CANDLE);
