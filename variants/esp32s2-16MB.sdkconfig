@@ -6,3 +6,12 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/16MB.csv"
 CONFIG_BOARD_DEFAULT_ID="marveltubes"
 
 CONFIG_APP_VARIANT="esp32s2-16MB"
+
+# PSRAM (D-032): the S2-WROVER module of the MarvelTubes has 2 MB, the S2 itself the least internal
+# RAM of all chips. malloc() puts blocks over 2 KB there (decoder work buffer, TLS, web requests);
+# DMA buffers and task stacks stay internal. A board without PSRAM still starts.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=2048
+CONFIG_MBEDTLS_DEFAULT_MEM_ALLOC=y

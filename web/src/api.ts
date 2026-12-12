@@ -52,6 +52,7 @@ export interface SystemInfo {
   uptime: number;
   reset_reason: number;
   heap: { free: number; minimum: number; largest: number };
+  psram?: { total: number; free: number };
   coredump?: { size: number; reason?: string; task?: string; pc?: string; backtrace?: string; elf_sha256?: string };
 }
 
@@ -131,7 +132,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+async function requestText(path: string): Promise<string> {
+  const res = await fetch(path);
+  if (!res.ok) throw new ApiError(`${res.status} ${res.statusText}`, res.status);
+  return res.text();
+}
+
 export const api = {
+  log: () => requestText('/api/log'),
   status: () => request<Status>('GET', '/api/status'),
   system: () => request<SystemInfo>('GET', '/api/system'),
   reboot: (safe = false) => request<{ ok: boolean }>('POST', `/api/system/reboot${safe ? '?safe=1' : ''}`),

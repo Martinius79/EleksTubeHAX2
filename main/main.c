@@ -20,6 +20,7 @@
 #include "faceview.h"
 #include "hwclock.h"
 #include "input.h"
+#include "logbuf.h"
 #include "mqtt_ha.h"
 #include "net.h"
 #include "nvs_flash.h"
@@ -137,6 +138,7 @@ static void check_builtin_faces(void)
 
 void app_main(void)
 {
+    logbuf_init(); // before the first line to keep (P5.10)
     const esp_app_desc_t *app = esp_app_get_description();
     esp_chip_info_t chip;
     esp_chip_info(&chip);
@@ -213,6 +215,10 @@ void app_main(void)
             ESP_LOGW(TAG, "REST API: %s", esp_err_to_name(api_err));
         }
         healthy = healthy && api_err == ESP_OK;
+        esp_err_t log_err = logbuf_start(); // syslog, if set
+        if (log_err != ESP_OK) {
+            ESP_LOGW(TAG, "syslog: %s", esp_err_to_name(log_err));
+        }
     }
     if (!safe && net_err == ESP_OK) {
         esp_err_t mq_err = mqtt_ha_start(faceview_list, ui_is_night); // Home Assistant (Phase 6)
@@ -230,6 +236,11 @@ void app_main(void)
         ESP_LOGW(TAG, "console: %s", esp_err_to_name(cli_err));
     }
     ESP_LOGI(TAG, "free heap %u bytes, largest block %u bytes",
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    size_t psram = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+    if (psram) {
+        ESP_LOGI(TAG, "PSRAM %u bytes, %u free", (unsigned)psram,
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    }
 }

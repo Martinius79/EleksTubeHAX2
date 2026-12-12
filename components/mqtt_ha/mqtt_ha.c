@@ -250,7 +250,8 @@ static void start_client(void)
         return;
     }
     set_state("connecting", "");
-    ESP_LOGI(TAG, "connecting to %s as %s", url, s.id);
+    const char *at = strrchr(url, '@'); // the log can be read remotely: no user:password@
+    ESP_LOGI(TAG, "connecting to %s as %s", at ? at + 1 : url, s.id);
 }
 
 typedef struct {

@@ -183,6 +183,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [ ] **P5.9** 🔌 – IPSTube Gen1 flash tuning: with the P5.8 setup try faster SDK settings
   (DIO 80 MHz, QIO/QOUT, flash/SPI timing options) and check for stable operation over days.
   Result updates D-016 and the `esp32-8MB-dio` variant. *Needs* P5.8.
+- [ ] **P5.10** 🔌 – Remote log: last lines across crash restarts (`GET /api/log`, web UI), optional
+  syslog server (D-033). *Done when* the lines before a crash were read from a clock over WiFi.
 
 ## Phase 6 – Home Assistant 🔌
 
@@ -286,6 +288,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-12 – P5.10 remote log (new), PSRAM on the MarvelTubes – Asked for by the owner after a
+  crash loop that could only be seen on the serial port. Component `logbuf`: 6 KB ring in RTC
+  memory, `GET /api/log`, log card on the status page, `log.syslog` (D-033); host tests for ring,
+  target and message format. The MQTT log line no longer shows `user:password@` of a broker URL.
+  Heap values in the API, console and menu now count internal RAM only, PSRAM is listed apart.
+  Reason for the PSRAM (D-032): both S2 clocks have about 37 KB free, but the lowest values after
+  15 h were 1.3 KB (Xunfeng) and 1.1 KB (MarvelTubes); no leak, short peaks. Built, not yet run on
+  a clock. Open: does the Xunfeng have PSRAM, and what causes its peaks.
 - 2026-12-12 – fix (P7.9, P7.10): crash loop on clocks with a USB-Serial-JTAG console – A
   MarvelTubes Mini froze, went black and restarted about every 7 s, also in safe mode. Root cause:
   the ROM loader leaves the bus reset interrupt (`USB_SERIAL_JTAG_INT_ENA` bit 9) enabled after

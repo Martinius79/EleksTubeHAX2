@@ -33,6 +33,7 @@ export const GROUPS: [prefix: string, title: string][] = [
   ['menu', 'On-device menu'],
   ['mqtt', 'Home Assistant (MQTT)'],
   ['upd', 'Firmware updates'],
+  ['log', 'Log'],
 ];
 
 const percent: Widget = { kind: 'percent' };
@@ -144,6 +145,11 @@ export const META: Record<string, Meta> = {
         [2, 'Check daily, install at night'],
       ],
     },
+  },
+  'log.syslog': {
+    label: 'Syslog server (host or host:port, empty: off)',
+    hint: 'Sends every log line over UDP, also the last ones before a crash. The text is not encrypted.',
+    advanced: true,
   },
   'upd.repo': { label: 'Release source (GitHub owner/name or URL)', advanced: true },
 };

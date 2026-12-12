@@ -26,6 +26,7 @@
 #include "faces.h"
 #include "faceview.h"
 #include "factory.h"
+#include "logbuf.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
 #include "net.h"
@@ -304,6 +305,29 @@ static esp_err_t delete_coredump(httpd_req_t *req)
     return err == ESP_OK ? send_ok(req) : send_error(req, status_for(err), "cannot erase");
 }
 
+/** GET /api/log: the last log lines as text, across restarts (P5.10). */
+static esp_err_t get_log(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char buf[512];
+    uint32_t pos = 0;
+    // bounded: lines written meanwhile must not keep this going
+    for (size_t sent = 0, n; sent < LOGBUF_SIZE; sent += n) {
+        n = logbuf_read(&pos, buf, sizeof(buf));
+        if (n == 0) {
+            break;
+        }
+        if (httpd_resp_send_chunk(req, buf, (ssize_t)n) != ESP_OK) {
+            return ESP_FAIL;
+        }
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 static esp_err_t get_system(httpd_req_t *req)
 {
     if (!authorised(req)) {
@@ -322,9 +346,18 @@ static esp_err_t get_system(httpd_req_t *req)
     cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
     cJSON_AddNumberToObject(o, "reset_reason", esp_reset_reason());
     cJSON *heap = cJSON_AddObjectToObject(o, "heap");
-    cJSON_AddNumberToObject(heap, "free", heap_caps_get_free_size(MALLOC_CAP_8BIT));
-    cJSON_AddNumberToObject(heap, "minimum", heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
-    cJSON_AddNumberToObject(heap, "largest", heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    cJSON_AddNumberToObject(heap, "free",
+                            heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    cJSON_AddNumberToObject(heap, "minimum",
+                            heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    cJSON_AddNumberToObject(
+        heap, "largest", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    size_t psram = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+    if (psram) {
+        cJSON *p = cJSON_AddObjectToObject(o, "psram");
+        cJSON_AddNumberToObject(p, "total", psram);
+        cJSON_AddNumberToObject(p, "free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    }
     add_coredump(o);
     return send_json(req, "200 OK", o);
 }
@@ -906,6 +939,7 @@ static esp_err_t get_page(httpd_req_t *req)
 static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/status", .method = HTTP_GET, .handler = get_status},
     {.uri = "/api/system", .method = HTTP_GET, .handler = get_system},
+    {.uri = "/api/log", .method = HTTP_GET, .handler = get_log},
     {.uri = "/api/system/reboot", .method = HTTP_POST, .handler = post_reboot},
     {.uri = "/api/system/factory-reset", .method = HTTP_POST, .handler = post_factory_reset},
     {.uri = "/api/boards", .method = HTTP_GET, .handler = get_boards},

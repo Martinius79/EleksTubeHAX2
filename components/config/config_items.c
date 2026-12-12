@@ -55,6 +55,7 @@ const cfg_item_t cfg_items[] = {
     {"mqtt.disc",    CFG_TYPE_STR,  0,         0,   0,         "homeassistant", 31, "Home Assistant discovery prefix (empty: no discovery)", 0},
     {"upd.mode",     CFG_TYPE_INT,  0,         0,   2,         NULL,            0,  "Firmware updates from GitHub: 0 only on request, 1 check daily, 2 also install at night", 0},
     {"upd.repo",     CFG_TYPE_STR,  0,         0,   0,         "Martinius79/EleksTubeHAX2", 63, "Release source: GitHub repository owner/name, or URL of a directory with manifest.json", 0},
+    {"log.syslog",   CFG_TYPE_STR,  0,         0,   0,         "",              63, "Send the log to a syslog server (UDP), host or host:port (empty: off)", 0},
 };
 // clang-format on
 

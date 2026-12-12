@@ -43,6 +43,7 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 | GET | `/api/status` | Name, version, board, active face, uptime, time, WiFi |
 | GET | `/api/system` | Version, image variant, ESP-IDF, build date, chip, board, uptime, reset reason, heap |
 | POST | `/api/system/reboot` | Save pending settings and restart (after ~0.5 s); `?safe=1`: into safe mode |
+| GET | `/api/log` | Last log lines as text, across restarts |
 | GET | `/api/system/coredump` | Core dump of the last crash (raw flash format, `404` if none) |
 | DELETE | `/api/system/coredump` | Erase the stored core dump |
 | GET | `/api/boards` | Board profiles for this chip, the active and the stored one |
@@ -98,6 +99,21 @@ after start; it runs network, setup network, API, web UI and console only. A res
 
 `stored` is empty while the build default is used. `PUT /api/board` with `{"id": "..."}` stores
 a profile of this chip (`400` otherwise); it applies after a restart.
+
+### Log
+
+`GET /api/log` returns the last log lines (6 KB, about 80 lines) as plain text. They live in RTC
+memory and survive restarts and crashes, not a power loss; every start is marked:
+
+```text
+==== start of a1b2c3d, reset reason 6: CRASH (task watchdog) ====
+I (289) main: EleksTubeHAX2 a1b2c3d (IDF v6.1.1), chip model 5 rev 4, 1 core(s)
+```
+
+With the setting `log.syslog` (`host` or `host:port`, default port 514) the clock also sends every
+line to a syslog server (UDP, RFC 5424, host name = the clock's network name). After a crash the
+lines that were still waiting follow once WiFi is back. The messages have no time stamp of their
+own and are not encrypted.
 
 ### Crash reports (core dump)
 

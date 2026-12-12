@@ -442,8 +442,8 @@ esp_err_t faceview_benchmark(void)
                esp_timer_get_time() - t0);
     }
     printf("  heap free %u, largest block %u bytes\n",
-           (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
-           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     s.force = true;
     unlock();
     return err;

@@ -313,7 +313,8 @@ static void info_faces(void *ctx, char *out, size_t size)
 
 static void info_memory(void *ctx, char *out, size_t size)
 {
-    snprintf(out, size, "%u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_8BIT) / 1024));
+    snprintf(out, size, "%u KB",
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024));
 }
 
 static void info_wifi(void *ctx, char *out, size_t size)
