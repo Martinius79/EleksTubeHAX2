@@ -299,6 +299,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   (23)`), so 16 instead of 10 lwIP sockets and TCP keep-alive (about 60 s) stay. Also seen: the
   DEsign reported a RIGHT click 3 s after an upload started (touched by someone or triggered by the
   flash writes: open).
+  Checked on the NovelLife SE with f0b1a33: an upload stalled after 100 KB is dropped and other
+  requests are answered after 31.6 s; with 9 idle connections every request still works.
 - 2026-12-13 – P7.4, P7.6 PWM trial finished, D-039; P1.8 done – Owner's check: NovelLife SE is dark
   below 98 %, one panel flickers at 98 %; Xunfeng flickers at 99 % and is dark below. Every board
   with a switch has been tried now, only the DEsign dims that way. `disp.trypwm`, `dim.no_pwm` and
