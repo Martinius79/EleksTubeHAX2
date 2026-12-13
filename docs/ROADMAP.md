@@ -289,6 +289,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P7.4, P7.5, P7.8 owner's check of the input – NovelLife SE (gesture sensor), DEsign
+  (touch sensor) and MarvelTubes Gen2 (buttons): press, hold and the menus work. Build 3cf63ca
+  installed over OTA on all 15 clocks, all confirmed, settings kept. Open: owner's check of the
+  software dimming at night and of the input on the remaining clocks.
 - 2026-12-12 – P1.8 software dimming, D-035 – User report: the faces look terrible on clocks with
   software dimming once night mode starts. Cause: levels scaled the pixel values linearly, so 20 %
   gave 3 % of the light in 6 coarse steps. Now the level means light (gamma 2.2) and the steps are
