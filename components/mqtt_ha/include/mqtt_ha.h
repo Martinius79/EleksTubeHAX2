@@ -65,7 +65,7 @@ typedef struct {
 void mqtt_ha_device_name(const char *dev_name, const char *model, const char *id, char *out,
                          size_t size);
 
-/** Number of discovery messages (one per entity). */
+/** Number of discovery messages: one per entity, also those of earlier versions (to empty). */
 size_t mqtt_ha_entity_count(void);
 
 /**

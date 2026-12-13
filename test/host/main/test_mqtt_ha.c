@@ -79,6 +79,13 @@ static void test_discovery(void)
     TEST_ASSERT_EQUAL(28, n);
     // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
+        if (i >= 25) { // entities of earlier versions: their topics are emptied
+            char *none;
+            TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED,
+                              mqtt_ha_discovery(&DEV, i, topic, sizeof(topic), &none));
+            TEST_ASSERT_NULL(none);
+            continue;
+        }
         cJSON *o = discovery(i, topic);
         TEST_ASSERT_EQUAL(0, strncmp(topic, "homeassistant/", 14));
         TEST_ASSERT_EQUAL(0, strncmp(str(o, "unique_id"), "ipstube-a1b2c3_", 15));
@@ -98,6 +105,7 @@ static void test_discovery(void)
         TEST_ASSERT_EQUAL_STRING("v0.3.0", str(d, "sw_version"));
         cJSON_Delete(o);
     }
+    TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/led_rainbow/config", topic);
     cJSON *o = discovery(0, topic);
     TEST_ASSERT_EQUAL_STRING("homeassistant/light/ipstube-a1b2c3/display/config", topic);
     TEST_ASSERT_EQUAL_STRING("template", str(o, "schema"));
@@ -115,11 +123,11 @@ static void test_discovery(void)
     TEST_ASSERT_NULL(cJSON_GetObjectItem(o, "command_topic"));
     TEST_ASSERT_EQUAL_STRING("diagnostic", str(o, "entity_category"));
     cJSON_Delete(o);
-    o = discovery(entity_index("led_rainbow"), topic);
-    TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/led_rainbow/config", topic);
-    TEST_ASSERT_EQUAL_DOUBLE(0.2, cJSON_GetObjectItem(o, "min")->valuedouble);
-    TEST_ASSERT_EQUAL_DOUBLE(10, cJSON_GetObjectItem(o, "max")->valuedouble);
-    TEST_ASSERT_EQUAL_STRING("s", str(o, "unit_of_measurement"));
+    o = discovery(entity_index("led_speed"), topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/led_speed/config", topic);
+    TEST_ASSERT_EQUAL_DOUBLE(10, cJSON_GetObjectItem(o, "min")->valuedouble);
+    TEST_ASSERT_EQUAL_DOUBLE(400, cJSON_GetObjectItem(o, "max")->valuedouble);
+    TEST_ASSERT_EQUAL_STRING("%", str(o, "unit_of_measurement"));
     TEST_ASSERT_EQUAL_STRING("config", str(o, "entity_category"));
     cJSON_Delete(o);
     o = discovery(entity_index("night_from"), topic);
@@ -200,7 +208,7 @@ static void test_v1_topics(void)
         for (size_t j = 0; j < mqtt_ha_entity_count(); j++) {
             char own[MQTT_HA_TOPIC_MAX];
             char *payload;
-            TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_discovery(&DEV, j, own, sizeof(own), &payload));
+            mqtt_ha_discovery(&DEV, j, own, sizeof(own), &payload); // also the retired ones
             free(payload);
             TEST_ASSERT_NOT_EQUAL(0, strcmp(own, topic));
         }
@@ -282,9 +290,6 @@ static void test_state(void)
     TEST_ASSERT_EQUAL_STRING("07:00", str(o, "night_to"));
     TEST_ASSERT_EQUAL_DOUBLE(20, cJSON_GetObjectItem(o, "night_display")->valuedouble); // 51
     TEST_ASSERT_EQUAL_DOUBLE(10, cJSON_GetObjectItem(o, "night_leds")->valuedouble);    // 26
-    TEST_ASSERT_EQUAL_DOUBLE(30, cJSON_GetObjectItem(o, "led_pulse")->valuedouble);
-    TEST_ASSERT_EQUAL_DOUBLE(12, cJSON_GetObjectItem(o, "led_breath")->valuedouble);
-    TEST_ASSERT_EQUAL_DOUBLE(8, cJSON_GetObjectItem(o, "led_rainbow")->valuedouble);
     TEST_ASSERT_EQUAL_DOUBLE(0, cJSON_GetObjectItem(o, "led_count")->valuedouble);
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "hw_dimming")));
     TEST_ASSERT_EQUAL_STRING("Europe/Berlin", str(o, "time_zone"));
@@ -513,22 +518,19 @@ static void test_numbers_times_texts(void)
     TEST_ASSERT_EQUAL(102, value("night.bright")); // 40 % of 255
     TEST_ASSERT_EQUAL(ESP_OK, run("night_leds", "0", &mem));
     TEST_ASSERT_EQUAL(0, value("night.led"));
-    TEST_ASSERT_EQUAL(ESP_OK, run("led_pulse", "60", &mem));
-    TEST_ASSERT_EQUAL(60, value("led.pulse"));
-    TEST_ASSERT_EQUAL(ESP_OK, run("led_breath", "6", &mem));
-    TEST_ASSERT_EQUAL(6, value("led.breath"));
-    TEST_ASSERT_EQUAL(ESP_OK, run("led_rainbow", "2.5", &mem));
-    TEST_ASSERT_EQUAL(2500, value("led.rainbow"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_speed", "60", &mem));
+    TEST_ASSERT_EQUAL(60, value("led.speed"));
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("led_pulse", "60", &mem)); // of earlier versions
     TEST_ASSERT_EQUAL(ESP_OK, run("led_count", "34", &mem));
     TEST_ASSERT_EQUAL(34, value("led.count"));
     TEST_ASSERT_EQUAL(ESP_OK, run("hw_dimming", "OFF", &mem));
     TEST_ASSERT_EQUAL(0, value("disp.hwdim"));
     // out of range or not a number: refused, nothing changes
-    TEST_ASSERT_NOT_EQUAL(ESP_OK, run("led_pulse", "500", &mem));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_pulse", "fast", &mem));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_pulse", "", &mem));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_pulse", "nan", &mem));
-    TEST_ASSERT_EQUAL(60, value("led.pulse"));
+    TEST_ASSERT_NOT_EQUAL(ESP_OK, run("led_speed", "500", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_speed", "fast", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_speed", "", &mem));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_speed", "nan", &mem));
+    TEST_ASSERT_EQUAL(60, value("led.speed"));
     // times
     TEST_ASSERT_EQUAL(ESP_OK, run("night_from", "23:30", &mem));
     TEST_ASSERT_EQUAL(23 * 60 + 30, value("night.start"));

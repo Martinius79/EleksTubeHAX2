@@ -54,13 +54,12 @@ typedef struct {
 typedef struct {
     bl_zone_t tubes, stripe;
     bool wired_reversed; // LED 0 is under the right tube; the stripe is wired the other way round
-    // effect periods in ms at 100 % speed (led.rainbow, led.pulse, led.breath); 0: default below
-    uint32_t rainbow_ms, pulse_ms, breath_ms;
-    int32_t day_ms;                  // local time, ms after midnight; -1 if not known
-    bool chime;                      // a rainbow runs across at every full hour (led.chime)
+    int32_t day_ms;      // local time, ms after midnight; -1 if not known
+    bool chime;          // a rainbow runs across at every full hour (led.chime)
     uint32_t digit_age_ms[BL_TUBES]; // ms since digit d changed (0 = right); large: long ago
 } bl_params_t;
 
+// Effect periods at 100 % speed
 #define BL_RAINBOW_PERIOD_MS 8000  // one hue cycle (v1 default: 8 s)
 #define BL_PULSE_PERIOD_MS   2000  // 30 pulses per minute
 #define BL_BREATH_PERIOD_MS  5000  // 12 breaths per minute

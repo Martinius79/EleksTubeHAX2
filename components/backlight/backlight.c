@@ -93,7 +93,6 @@ static bl_zone_t read_zone(const char *prefix)
 static void backlight_task(void *unused)
 {
     for (;;) {
-        int32_t rainbow = BL_RAINBOW_PERIOD_MS, pulse = 30, breath = 12;
         bl_params_t p = {.wired_reversed = s.reversed, .day_ms = day_ms()};
         p.tubes = read_zone("led");
         if (s.level_override >= 0) {
@@ -106,12 +105,6 @@ static void backlight_task(void *unused)
             p.stripe.reversed = p.stripe.reversed != p.tubes.reversed;
         }
         cfg_get_bool("led.chime", &p.chime);
-        cfg_get_int("led.rainbow", &rainbow);
-        cfg_get_int("led.pulse", &pulse);   // per minute
-        cfg_get_int("led.breath", &breath); // per minute
-        p.rainbow_ms = (uint32_t)rainbow;
-        p.pulse_ms = pulse > 0 ? 60000u / (uint32_t)pulse : 0;
-        p.breath_ms = breath > 0 ? 60000u / (uint32_t)breath : 0;
         int64_t now = esp_timer_get_time() / 1000;
         for (int d = 0; d < BL_TUBES; d++) {
             int64_t age = s.changed_ms[d] ? now - s.changed_ms[d] : INT32_MAX;

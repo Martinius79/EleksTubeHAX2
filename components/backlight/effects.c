@@ -155,9 +155,6 @@ static void render_zone(const bl_params_t *p, const bl_zone_t *z, uint32_t now_m
 {
     // time of the effects that move by themselves; seconds, digit flash and chime follow the clock
     uint32_t t = (uint32_t)((uint64_t)now_ms * (z->speed ? z->speed : 100) / 100);
-    uint32_t rainbow = p->rainbow_ms ? p->rainbow_ms : BL_RAINBOW_PERIOD_MS;
-    uint32_t pulse = p->pulse_ms ? p->pulse_ms : BL_PULSE_PERIOD_MS;
-    uint32_t breath = p->breath_ms ? p->breath_ms : BL_BREATH_PERIOD_MS;
     // the clock's own time where known, else the monotonic counter (effects still move)
     uint32_t clock_ms = p->day_ms >= 0 ? (uint32_t)p->day_ms : now_ms;
     float flames[BL_TUBES];
@@ -180,17 +177,20 @@ static void render_zone(const bl_params_t *p, const bl_zone_t *z, uint32_t now_m
             case BL_MODE_CONSTANT:
                 break;
             case BL_MODE_RAINBOW:
-                px = bl_hsv((int)((uint64_t)(t % rainbow) * 360 / rainbow) - pos * 360 / n, 255,
-                            z->brightness);
+                px = bl_hsv(
+                    (int)((uint64_t)(t % BL_RAINBOW_PERIOD_MS) * 360 / BL_RAINBOW_PERIOD_MS) -
+                        pos * 360 / n,
+                    255, z->brightness);
                 done = true;
                 break;
             case BL_MODE_PULSE:
-                level =
-                    part(z->brightness, 0.5f - 0.5f * cosf(2 * PI_F * (float)(t % pulse) / pulse));
+                level = part(z->brightness,
+                             0.5f - 0.5f * cosf(2 * PI_F * (float)(t % BL_PULSE_PERIOD_MS) /
+                                                BL_PULSE_PERIOD_MS));
                 break;
             case BL_MODE_BREATH: {
                 // exp(sin) curve: long dim phase, gentle swell - looks more natural than a sine
-                float ph = (float)(t % breath) / breath;
+                float ph = (float)(t % BL_BREATH_PERIOD_MS) / BL_BREATH_PERIOD_MS;
                 float v = (expf(sinf(2 * PI_F * ph - PI_F / 2)) - 1 / E_F) / (E_F - 1 / E_F);
                 level = part(z->brightness, 0.04f + 0.96f * v);
                 break;

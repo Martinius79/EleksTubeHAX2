@@ -80,21 +80,21 @@ static void test_pulse_and_breath_ranges(void)
     TEST_ASSERT_INT_WITHIN(2, 200, hi);
 }
 
-static void test_periods_from_settings(void)
+static void test_speed_of_pulse_and_rainbow(void)
 {
-    bl_params_t p = {.tubes = {.mode = BL_MODE_PULSE, .color = 0xFFFFFF, .brightness = 200},
-                     .pulse_ms = 500};
+    bl_params_t p = {
+        .tubes = {.mode = BL_MODE_PULSE, .color = 0xFFFFFF, .brightness = 200, .speed = 400}};
     bl_rgb_t px[1];
-    bl_render(&p, 250, 1, px);
-    TEST_ASSERT_EQUAL(200, px[0].r); // middle of a 0.5 s pulse
-    bl_render(&p, 500, 1, px);
+    bl_render(&p, BL_PULSE_PERIOD_MS / 8, 1, px);
+    TEST_ASSERT_EQUAL(200, px[0].r); // middle of a pulse at 400 %
+    bl_render(&p, BL_PULSE_PERIOD_MS / 4, 1, px);
     TEST_ASSERT_EQUAL(0, px[0].r); // next pulse starts
-    p = (bl_params_t){.tubes = {.mode = BL_MODE_RAINBOW, .brightness = 255}, .rainbow_ms = 1000};
+    p = (bl_params_t){.tubes = {.mode = BL_MODE_RAINBOW, .brightness = 255, .speed = 50}};
     bl_rgb_t a[1], b[1];
     bl_render(&p, 0, 1, a);
-    bl_render(&p, 1000, 1, b);
-    TEST_ASSERT_EQUAL_MEMORY(a, b, sizeof(a)); // one cycle in 1 s
-    bl_render(&p, 500, 1, b);
+    bl_render(&p, 2 * BL_RAINBOW_PERIOD_MS, 1, b);
+    TEST_ASSERT_EQUAL_MEMORY(a, b, sizeof(a)); // one cycle takes twice as long
+    bl_render(&p, BL_RAINBOW_PERIOD_MS, 1, b);
     TEST_ASSERT_NOT_EQUAL(0, memcmp(a, b, sizeof(a)));
 }
 
@@ -384,7 +384,7 @@ void run_backlight_tests(void)
     RUN_TEST(test_hsv_primaries);
     RUN_TEST(test_rainbow_moves_and_repeats);
     RUN_TEST(test_pulse_and_breath_ranges);
-    RUN_TEST(test_periods_from_settings);
+    RUN_TEST(test_speed_of_pulse_and_rainbow);
     RUN_TEST(test_tube_places);
     RUN_TEST(test_zones);
     RUN_TEST(test_stripe_under_the_tubes);

@@ -66,13 +66,7 @@ static const entity_t ENTITIES[] = {
      PERCENT("night.bright")},
     {E("night_leds", "number", KIND_NUMBER, "Backlight brightness at night", "mdi:brightness-4"),
      PERCENT("night.led")},
-    // backlight effect speeds (as in v1)
-    {E("led_pulse", "number", KIND_NUMBER, "Pulse speed", "mdi:heart-pulse"),
-     NUM("led.pulse", 20, 120, 1, 1, "bpm")},
-    {E("led_breath", "number", KIND_NUMBER, "Breath speed", "mdi:weather-windy"),
-     NUM("led.breath", 5, 60, 1, 1, "bpm")},
-    {E("led_rainbow", "number", KIND_NUMBER, "Rainbow cycle", "mdi:looks"),
-     NUM("led.rainbow", 0.2, 10, 0.1, 1000, "s")},
+    // backlight effects
     {E("led_speed", "number", KIND_NUMBER, "Effect speed", "mdi:speedometer"),
      NUM("led.speed", 10, 400, 10, 1, "%")},
     {E("led_reverse", "switch", KIND_SWITCH, "Effect from right to left", "mdi:arrow-left"),
@@ -102,6 +96,11 @@ static const entity_t ENTITIES[] = {
     {E("storage_free", "sensor", KIND_SENSOR, "Free space for faces", "mdi:harddisk")},
 };
 #define ENTITY_COUNT (sizeof(ENTITIES) / sizeof(ENTITIES[0]))
+
+// Entities of earlier v2 versions: their retained discovery topics are emptied
+static const char *const RETIRED[][2] = {
+    {"number", "led_pulse"}, {"number", "led_breath"}, {"number", "led_rainbow"}};
+#define RETIRED_COUNT (sizeof(RETIRED) / sizeof(RETIRED[0]))
 
 // led.mode 1..13; 0 is "off". The stripe also knows -1, the first name.
 static const char *const STRIPE_EFFECTS[] = {
@@ -148,7 +147,7 @@ void mqtt_ha_device_name(const char *dev_name, const char *model, const char *id
 
 size_t mqtt_ha_entity_count(void)
 {
-    return ENTITY_COUNT;
+    return ENTITY_COUNT + RETIRED_COUNT;
 }
 
 static int32_t get_int(const char *key)
@@ -182,16 +181,17 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
                             size_t topic_size, char **payload)
 {
     *payload = NULL;
-    if (index >= ENTITY_COUNT) {
+    if (index >= ENTITY_COUNT + RETIRED_COUNT) {
         return ESP_ERR_INVALID_ARG;
     }
-    const entity_t *e = &ENTITIES[index];
-    int n =
-        snprintf(topic, topic_size, "%s/%s/%s/%s/config", dev->disc, e->component, dev->id, e->key);
+    const entity_t *e = index < ENTITY_COUNT ? &ENTITIES[index] : NULL;
+    int n = snprintf(topic, topic_size, "%s/%s/%s/%s/config", dev->disc,
+                     e ? e->component : RETIRED[index - ENTITY_COUNT][0], dev->id,
+                     e ? e->key : RETIRED[index - ENTITY_COUNT][1]);
     if (n < 0 || (size_t)n >= topic_size) {
         return ESP_ERR_INVALID_SIZE;
     }
-    if ((e->need == NEED_HWDIM && !dev->hwdim) || (e->need == NEED_STRIPE && !dev->stripe)) {
+    if (!e || (e->need == NEED_HWDIM && !dev->hwdim) || (e->need == NEED_STRIPE && !dev->stripe)) {
         return ESP_ERR_NOT_SUPPORTED; // the caller empties the topic: no such entity here
     }
     char buf[MQTT_HA_TOPIC_MAX];

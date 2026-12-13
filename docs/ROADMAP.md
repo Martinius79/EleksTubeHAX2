@@ -289,6 +289,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P8.15 one speed for all effects – `led.pulse`, `led.breath` and `led.rainbow` removed
+  (asked for by the owner): `led.speed` already scaled them. At 100 % they run as their defaults did
+  (30 and 12 per minute, 8 s). The clock empties the discovery topics of the three Home Assistant
+  entities. The entry is called "Effect speed" in the menu and the web UI, as in Home Assistant.
 - 2026-12-13 – P3.8 power button in three steps, D-036; PWM trial for switch-only boards – Asked for
   by the owner. The boards that dim in software are the same as in v1 (EleksTube, Gen2, PunkCyber,
   NovelLife SE, Xunfeng, DEsign, BeFunS, IPSTube without Q1). On the EleksTube family and the

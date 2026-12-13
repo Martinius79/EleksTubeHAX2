@@ -44,14 +44,14 @@ scene that sets several values gives one update) and every 60 s:
  "backlight": {"on": true, "brightness": 128, "effect": "Constant", "r": 255, "g": 96, "b": 0},
  "face": "nixie-glow", "twelve_hour": false, "leading_zero": true, "night_mode": true,
  "night_from": "22:00", "night_to": "07:00", "night_display": 20,
- "night_leds": 10, "led_pulse": 30, "led_breath": 12, "led_rainbow": 8, "led_chime": false, "led_count": 0,
+ "night_leds": 10, "led_speed": 100, "led_chime": false, "led_count": 0,
  "hw_dimming": true, "time_zone": "Europe/Berlin",
  "rssi": -61, "uptime": 3600, "ip": "192.0.2.7", "storage_free": 676,
  "fw": {"installed": "v0.3.0", "latest": "v0.3.0"}}
 ```
 
-Values are in Home Assistant units: percent for the night levels (settings 0-255), seconds for
-the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after midnight).
+Values are in Home Assistant units: percent for the night levels (settings 0-255),
+"HH:MM" for times (settings in minutes after midnight).
 `fw.latest` is the newest release only when one can be installed (P5.2); otherwise it equals
 `fw.installed`, so Home Assistant offers no update.
 
@@ -69,10 +69,7 @@ the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after 
 | `uptime` | sensor (diagnostic, s) | – | – |
 | `night_from`, `night_to` | text `HH:MM` | `23:30` | `night.start`, `night.end` |
 | `night_display`, `night_leds` | number, % | `0`-`100` | `night.bright`, `night.led` |
-| `led_pulse` | number, bpm | `20`-`120` | `led.pulse` |
-| `led_breath` | number, bpm | `5`-`60` | `led.breath` |
-| `led_rainbow` | number, s | `0.2`-`10` | `led.rainbow` (ms) |
-| `led_speed` | number, %: speed of the moving effects | `10`-`400` | `led.speed` |
+| `led_speed` | number, %: speed of the moving effects, also pulse, breath and rainbow | `10`-`400` | `led.speed` |
 | `led_reverse` | switch: effects run from right to left | `ON` / `OFF` | `led.rev` |
 | `stripe` | light, only on clocks with an LED stripe (`led.count` above 6; elsewhere the topic is emptied, also for the next two) | as `backlight`, plus the effect `As the tubes` | `led2.mode` (off = 0, as the tubes = -1), `led2.bright` (relative to the tubes), `led2.color`. A colour gives the stripe an effect of its own |
 | `stripe_speed` | number, % | `10`-`400` | `led2.speed` |
