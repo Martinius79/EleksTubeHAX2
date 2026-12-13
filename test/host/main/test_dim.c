@@ -30,8 +30,9 @@ static void test_plan_software(void)
     // PWM board without the transistor: pin fully on, pixels scaled
     expect_plan(BOARD_DIM_PWM, true, 40, false, 255, 40);
     expect_plan(BOARD_DIM_PWM, true, 0, false, 0, 0);
-    expect_plan(BOARD_DIM_SWITCH, true, 40, true, 255, 40);
-    expect_plan(BOARD_DIM_SWITCH, true, 0, true, 0, 0);
+    expect_plan(BOARD_DIM_SWITCH, true, 40, false, 255, 40);
+    expect_plan(BOARD_DIM_SWITCH, true, 0, false, 0, 0);
+    expect_plan(BOARD_DIM_SWITCH, true, 40, true, 40, 255); // disp.trypwm
     expect_plan(BOARD_DIM_NONE, true, 200, true, 255, 200);
     expect_plan(BOARD_DIM_NONE, false, 200, true, 0, 0);
 }

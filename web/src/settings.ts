@@ -63,9 +63,15 @@ export const META: Record<string, Meta> = {
   'clock.lead0': { label: 'Leading zero of the hour' },
   'clock.namems': { label: 'Show face name after a change', unit: 'ms', advanced: true },
   'disp.bright': { label: 'Brightness', widget: percent },
+  'disp.on': { label: 'Displays on' },
   'disp.hwdim': {
     label: 'Dim with the panel backlight (hardware)',
     hint: 'Brightness does not change? Some IPSTubes lack the Q1 transistor - switch this off to dim by scaling the pixels.',
+  },
+  'disp.trypwm': {
+    label: 'Experimental: dim the panels by PWM',
+    hint: 'Only for clocks without hardware dimming. Reduce the brightness and check the picture; switch it off again if it flickers, stays dark or shows garbage.',
+    advanced: true,
   },
   'night.on': { label: 'Night mode' },
   'night.start': { label: 'Starts', widget: minutes },
@@ -85,6 +91,7 @@ export const META: Record<string, Meta> = {
   'led.rainbow': { label: 'Rainbow: one colour cycle at 100 %', unit: 'ms' },
   'led.pulse': { label: 'Pulse speed at 100 %', unit: 'per min' },
   'led.breath': { label: 'Breath speed at 100 %', unit: 'per min' },
+  'led.last': { label: 'Effect the power button brings back (0: none)', advanced: true },
   'led.count': {
     label: 'Number of LEDs (0: board default)',
     hint: 'For an added LED stripe, e.g. 34 on an IPSTube. Applies after a restart.',
@@ -104,6 +111,7 @@ export const META: Record<string, Meta> = {
   'led2.color2': { label: 'Colour 2 (gradient, colour wave, duo scanner)', widget: color },
   'led2.speed': { label: 'Speed of the effect', unit: '%' },
   'led2.rev': { label: 'Run against the direction of the tubes' },
+  'led2.last': { label: 'Effect the power button brings back (0: none)', advanced: true },
   'time.tz': { label: 'Time zone', widget: { kind: 'timezone' } },
   'time.ntp_on': { label: 'Set the time from the internet (NTP)' },
   'time.ntp': { label: 'NTP server' },

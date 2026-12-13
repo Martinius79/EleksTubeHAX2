@@ -8,8 +8,11 @@
 // Night levels for displays and backlight are applied in every mode.
 //
 // Buttons in the clock:
-//   one button:   click = next face, double click = backlight on / off, hold = menu
-//   four buttons: LEFT / RIGHT = previous / next face, MODE = menu, POWER = backlight on / off
+//   one button:    click = next face, double click = power, hold = menu
+//   four buttons:  LEFT / RIGHT = previous / next face, MODE = menu, POWER = power
+//   three buttons: as four, hold LEFT = power
+// "Power" steps through: LEDs off - displays off as well - everything on. While the displays are
+// off, every button switches everything on.
 // Menu buttons: see menu.h.
 
 #include "ui.h"
@@ -83,7 +86,9 @@ static struct {
     char face[CFG_STR_MAX];
     menu_t menu;
     int64_t last_input_us;
-    int last_led_mode, last_led2_mode;      // before the light was switched off; 0: not known
+    bool on;                                // displays on (disp.on)
+    bool was_on;                            // as last passed to display_power()
+    uint8_t led_level;                      // backlight level of the current period
     int flash_tube;                         // digit flash preview in the menu
     uint8_t shown_digits[BOARD_NUM_DIGITS]; // digits of the clock view (digit flash effect)
     char faces[MAX_FACES][CFG_STR_MAX];
@@ -184,9 +189,23 @@ static void update_levels(const struct tm *t)
                  lv.backlight);
         mqtt_ha_publish_soon(); // Home Assistant shows the levels of the new period
     }
-    backlight_set_level(lv.backlight);
+    s.led_level = lv.backlight;
+    s.on = cfg_bool("disp.on", true) || s.mode == MODE_RESET;
+    // everything off: no hour chime either
+    bool dark = !s.on && cfg_int("led.mode", 1) == 0 && cfg_int("led2.mode", -1) <= 0;
+    backlight_set_level(dark ? 0 : lv.backlight);
     bool redraw;
-    esp_err_t err = display_set_brightness(lv.display, cfg_bool("disp.hwdim", true), &redraw);
+    const board_profile_t *board = board_get_active();
+    bool hw = board && board->dim.mode == BOARD_DIM_SWITCH ? cfg_bool("disp.trypwm", false)
+                                                           : cfg_bool("disp.hwdim", true);
+    esp_err_t err = display_set_brightness(lv.display, hw, &redraw);
+    if (err == ESP_OK && s.on != s.was_on) {
+        err = display_power(s.on);
+        redraw = true;
+        s.was_on = s.on;
+        ESP_LOGI(TAG, "displays %s", s.on ? "on" : "off");
+        mqtt_ha_publish_soon();
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "brightness: %s", esp_err_to_name(err));
     } else if (redraw) {
@@ -924,31 +943,35 @@ static void next_face(int dir)
     }
 }
 
-static void toggle_backlight(void)
+/** The power button, see clock_power_next(). */
+static void power_button(void)
 {
-    // a stripe with an effect of its own goes off and on together with the tubes
-    int mode = cfg_int("led.mode", 1);
-    int mode2 = backlight_has_stripe() ? cfg_int("led2.mode", -1) : 0;
-    if (mode > 0 || mode2 > 0) {
-        s.last_led_mode = mode;
-        s.last_led2_mode = mode2;
-        cfg_set_int("led.mode", 0);
-        if (mode2 > 0) {
-            cfg_set_int("led2.mode", 0);
-        }
-        return;
+    clock_power_t p = {
+        .display = cfg_bool("disp.on", true),
+        .led = cfg_int("led.mode", 1),
+        .led2 = backlight_has_stripe() ? cfg_int("led2.mode", -1) : -1,
+        .led_last = cfg_int("led.last", 0),
+        .led2_last = cfg_int("led2.last", 0),
+    };
+    clock_power_next(&p, s.led_level > 0);
+    cfg_set_bool("disp.on", p.display);
+    cfg_set_int("led.mode", p.led);
+    if (backlight_has_stripe()) {
+        cfg_set_int("led2.mode", p.led2);
     }
-    if (s.last_led2_mode > 0) {
-        cfg_set_int("led2.mode", s.last_led2_mode);
-    }
-    if (s.last_led_mode > 0 || s.last_led2_mode <= 0) { // else only the stripe was on
-        cfg_set_int("led.mode", s.last_led_mode > 0 ? s.last_led_mode : 1);
-    }
+    cfg_set_int("led.last", p.led_last);
+    cfg_set_int("led2.last", p.led2_last);
 }
 
 static void clock_input(const input_event_t *ev)
 {
     bool click = ev->type == INPUT_EV_CLICK, hold = ev->type == INPUT_EV_HOLD;
+    if (!s.on) {
+        if (click || hold) {
+            power_button(); // everything on
+        }
+        return;
+    }
     if (s.one_button) {
         if (ev->button != INPUT_BTN_MODE) {
             return;
@@ -958,7 +981,7 @@ static void clock_input(const input_event_t *ev)
         } else if (click && ev->clicks == 1) {
             next_face(+1);
         } else if (click && ev->clicks == 2) {
-            toggle_backlight();
+            power_button();
         }
         return;
     }
@@ -966,8 +989,9 @@ static void clock_input(const input_event_t *ev)
         enter_menu();
     } else if ((ev->button == INPUT_BTN_LEFT || ev->button == INPUT_BTN_RIGHT) && click) {
         next_face(ev->button == INPUT_BTN_RIGHT ? +1 : -1);
-    } else if (ev->button == INPUT_BTN_POWER && click) {
-        toggle_backlight();
+    } else if ((ev->button == INPUT_BTN_POWER && click) ||
+               (s.keys == MENU_KEYS_THREE && ev->button == INPUT_BTN_LEFT && hold)) {
+        power_button();
     }
 }
 
@@ -1039,6 +1063,12 @@ static void preview_digit_flash(void)
 
 static void draw(bool new_second)
 {
+    if (!s.on) { // switched off, maybe from Home Assistant while the menu was open
+        if (s.mode != MODE_CLOCK) {
+            enter_clock();
+        }
+        return;
+    }
     load_colors();
     if (new_second && s.mode == MODE_MENU) {
         preview_digit_flash();
@@ -1155,6 +1185,10 @@ esp_err_t ui_start(void)
         return ESP_ERR_NO_MEM;
     }
     enter_clock();
+    s.on = s.was_on = true;
+    if (esp_reset_reason() == ESP_RST_POWERON && !cfg_bool("disp.on", true)) {
+        power_button(); // plugged in: a dark clock would look broken
+    }
     if (input_held_ms(INPUT_BTN_MODE) > 0) { // held since power-on
         ESP_LOGW(TAG, "mode button held at start: factory reset in %d s unless released",
                  FACTORY_HOLD_MS / 1000);

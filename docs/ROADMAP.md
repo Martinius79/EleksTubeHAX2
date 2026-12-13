@@ -121,7 +121,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   hold = OK with hold progress bar, live preview (faces, brightness, light), Back / timeout
   restores. Two renderers chosen by the hidden setting `menu.style` (console now, REST later):
   tiles (default) and the text strip with scrolling labels. Clock shortcuts: click = next face
-  (name shown), double click = backlight on/off, hold = menu.
+  (name shown), double click = backlight on/off (since D-036: LEDs off, all off, on), hold = menu.
   *Done when* the IPSTube runs as a standalone clock without WiFi config (RTC time).
 
 ## Phase 4 – Network, setup, REST & web UI 🔌
@@ -289,6 +289,16 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P3.8 power button in three steps, D-036; PWM trial for switch-only boards – Asked for
+  by the owner. The boards that dim in software are the same as in v1 (EleksTube, Gen2, PunkCyber,
+  NovelLife SE, Xunfeng, DEsign, BeFunS, IPSTube without Q1). On the EleksTube family and the
+  Xunfeng the MOSFET switches the ground of the whole panels, on the NovelLife SE VCC and LEDA: PWM
+  there also cuts the controller's supply, which is why v1 never dimmed with it. The IPSTube's Q1
+  works that way too (per v1's notes) and dims well, and on the DEsign the pin only drives LEDA. So
+  it may work: the advanced setting `disp.trypwm` (off) puts the 20 kHz PWM on the switch. To be
+  tried per board; where it works, the profile becomes `BOARD_DIM_PWM` and the setting goes away.
+  Found on the way: v2 did not initialise the panels again after switching them off. Host tests
+  only so far, nothing checked on a clock.
 - 2026-12-13 – P7.4, P7.5, P7.8 owner's check of the input – NovelLife SE (gesture sensor), DEsign
   (touch sensor) and MarvelTubes Gen2 (buttons): press, hold and the menus work. Build 3cf63ca
   installed over OTA on all 15 clocks, all confirmed, settings kept. Open: owner's check of the

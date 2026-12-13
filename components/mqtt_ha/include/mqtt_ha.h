@@ -50,12 +50,11 @@ typedef struct {
 
 /** What "on" restores after "off" (kept in RAM). */
 typedef struct {
-    int32_t display_bright; // brightness before the display was switched off
-    int32_t led_mode;       // led.mode before the backlight was switched off
-    int32_t led2_mode;      // led2.mode before the LED stripe was switched off
+    int32_t led_mode;  // led.mode before the backlight was switched off
+    int32_t led2_mode; // led2.mode before the LED stripe was switched off
 } mqtt_ha_memory_t;
 
-#define MQTT_HA_MEMORY_INIT {.display_bright = 255, .led_mode = 1, .led2_mode = -1}
+#define MQTT_HA_MEMORY_INIT {.led_mode = 1, .led2_mode = -1}
 
 // --- pure (host-tested) ----------------------------------------------------------------------
 

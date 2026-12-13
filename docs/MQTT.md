@@ -59,7 +59,7 @@ the rainbow cycle (setting in ms), "HH:MM" for times (settings in minutes after 
 
 | Entity | Type | Command payload | Setting |
 |--------|------|-----------------|---------|
-| `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.bright` / `night.bright` (off = 0; on restores the previous value), `clock.face` |
+| `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.on`, `disp.bright` / `night.bright`, `clock.face` |
 | `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath, Gradient, Nixie glow, Colour wave, Seconds, Digit flash, Candle, Sparkle, Scanner, Duo scanner), `led.bright` / `night.led`, `led.color` |
 | `face` | select | face name | `clock.face` |
 | `twelve_hour` | switch | `ON` / `OFF` | `clock.24h` (inverted) |

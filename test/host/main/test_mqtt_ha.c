@@ -352,8 +352,10 @@ static void test_display_light(void)
     TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"on\",\"brightness\":100}", &mem));
     TEST_ASSERT_EQUAL(100, value("disp.bright"));
     TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"off\"}", &mem));
-    TEST_ASSERT_EQUAL(0, value("disp.bright"));
+    TEST_ASSERT_EQUAL(0, value("disp.on"));
+    TEST_ASSERT_EQUAL(100, value("disp.bright"));
     TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"on\"}", &mem)); // back to 100
+    TEST_ASSERT_EQUAL(1, value("disp.on"));
     TEST_ASSERT_EQUAL(100, value("disp.bright"));
     TEST_ASSERT_EQUAL(ESP_OK, run("display", "{\"state\":\"on\",\"effect\":\"minimal\"}", &mem));
     char face[32];
@@ -456,7 +458,8 @@ static void test_night_levels(void)
     TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_command("display", off, strlen(off), true, &mem, &patch));
     TEST_ASSERT_EQUAL(ESP_OK, api_config_patch(patch, strlen(patch), msg, sizeof(msg)));
     free(patch);
-    TEST_ASSERT_EQUAL(0, value("night.bright"));
+    TEST_ASSERT_EQUAL(0, value("disp.on")); // off by day too, the levels stay
+    TEST_ASSERT_EQUAL(20, value("night.bright"));
     TEST_ASSERT_EQUAL(255, value("disp.bright"));
 
     mqtt_ha_live_t live = {.night = true};
@@ -465,7 +468,7 @@ static void test_night_levels(void)
     free(text);
     cJSON *d = cJSON_GetObjectItem(o, "display");
     TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(d, "on")));
-    TEST_ASSERT_EQUAL(0, cJSON_GetObjectItem(d, "brightness")->valueint);
+    TEST_ASSERT_EQUAL(20, cJSON_GetObjectItem(d, "brightness")->valueint);
     TEST_ASSERT_EQUAL(
         10, cJSON_GetObjectItem(cJSON_GetObjectItem(o, "backlight"), "brightness")->valueint);
     cJSON_Delete(o);

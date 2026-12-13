@@ -479,7 +479,7 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
     cJSON *o = cJSON_CreateObject();
     cJSON *d = cJSON_AddObjectToObject(o, "display");
     int32_t bright = get_int(bright_key(true, live->night));
-    cJSON_AddBoolToObject(d, "on", bright > 0);
+    cJSON_AddBoolToObject(d, "on", bright > 0 && get_int("disp.on"));
     cJSON_AddNumberToObject(d, "brightness", bright);
     cJSON_AddStringToObject(d, "effect", face);
     int32_t mode = get_int("led.mode"), mode2 = get_int("led2.mode");
@@ -637,25 +637,20 @@ static bool add_color(const cJSON *cmd, const char *key, cJSON *patch)
     return true;
 }
 
-static void display_command(const cJSON *cmd, bool on, bool night, mqtt_ha_memory_t *mem,
-                            cJSON *patch)
+static void display_command(const cJSON *cmd, bool on, bool night, cJSON *patch)
 {
     const char *key = bright_key(true, night);
     cJSON *bright = cJSON_GetObjectItem(cmd, "brightness");
     const char *effect = cJSON_GetStringValue(cJSON_GetObjectItem(cmd, "effect"));
-    int32_t now = get_int(key);
+    cJSON_AddBoolToObject(patch, "disp.on", on);
     if (!on) {
-        if (now > 0) {
-            mem->display_bright = now;
-        }
-        cJSON_AddNumberToObject(patch, key, 0);
         return;
     }
     if (cJSON_IsNumber(bright)) {
         int b = clamp_byte(bright->valuedouble);
         cJSON_AddNumberToObject(patch, key, b ? b : 1);
-    } else if (now == 0) {
-        cJSON_AddNumberToObject(patch, key, mem->display_bright > 0 ? mem->display_bright : 255);
+    } else if (get_int(key) == 0) { // "on" must show something
+        cJSON_AddNumberToObject(patch, key, night ? 51 : 255);
     }
     if (effect) {
         cJSON_AddStringToObject(patch, "clock.face", effect);
@@ -676,6 +671,11 @@ static esp_err_t backlight_command(const cJSON *cmd, bool on, bool night, mqtt_h
         return ESP_OK;
     }
     int32_t want = mode > 0 ? mode : (mem->led_mode > 0 ? mem->led_mode : 1);
+    int32_t last = get_int("led.last");
+    if (mode == 0 && last > 0) { // switched off by the button on the clock
+        want = last;
+        cJSON_AddNumberToObject(patch, "led.last", 0);
+    }
     if (effect && !find_effect(effect, LED_EFFECTS, LED_EFFECT_COUNT, 1, &want)) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -732,7 +732,7 @@ static esp_err_t light_command(const char *entity, const char *payload, size_t l
     } else {
         bool on = strcmp(state, "on") == 0;
         if (strcmp(entity, "display") == 0) {
-            display_command(cmd, on, night, mem, patch);
+            display_command(cmd, on, night, patch);
         } else if (strcmp(entity, "backlight") == 0) {
             err = backlight_command(cmd, on, night, mem, patch);
         } else {

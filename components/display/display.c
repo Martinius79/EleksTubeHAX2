@@ -29,6 +29,7 @@ static const char *TAG = "display";
 #define DIM_TIMER    LEDC_TIMER_0
 #define DIM_CHANNEL  LEDC_CHANNEL_0
 #define DIM_PWM_BITS LEDC_TIMER_8_BIT
+#define DIM_PWM_HZ   20000 // boards without a frequency of their own
 
 static struct {
     const board_profile_t *board;
@@ -39,6 +40,7 @@ static struct {
     bool first_write; // next area write carries RAMWR
     bool pending;     // a pixel transfer is in flight
     bool on, bright_set, allow_hw;
+    bool lost; // the panels were without supply: initialise them again when switched on
     uint8_t level;
     dim_lut_t lut;   // software dimming, level 255 = off
     dim_area_t area; // of the open area: where the next pixels go
@@ -94,21 +96,29 @@ static void panel_reset(int8_t rst)
     vTaskDelay(pdMS_TO_TICKS(150));
 }
 
+/** Reset and initialise all panels (they share reset and get the sequence at the same time). */
+static esp_err_t panels_start(void)
+{
+    panel_reset(s.board->spi.rst);
+    ESP_RETURN_ON_ERROR(cs_select(DISPLAY_ALL_DIGITS), TAG, "select");
+    esp_err_t err = panel_init_sequence(&s.pio, &s.board->panel);
+    cs_select(NO_DIGITS);
+    ESP_RETURN_ON_ERROR(err, TAG, "panel init");
+    return display_fill(DISPLAY_ALL_DIGITS, 0, 0, s.board->panel.width, s.board->panel.height,
+                        0x0000);
+}
+
+/** The enable pin gets LEDC on every board: a plain switch uses duty 0 or 100 %. */
 static esp_err_t dim_pin_init(const board_dim_t *dim)
 {
     if (dim->pin == BOARD_PIN_NONE) {
         return ESP_OK;
     }
-    if (dim->mode != BOARD_DIM_PWM) {
-        gpio_set_level(dim->pin, dim->active_low); // off
-        gpio_config_t io = {.pin_bit_mask = 1ULL << dim->pin, .mode = GPIO_MODE_OUTPUT};
-        return gpio_config(&io);
-    }
     ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .duty_resolution = DIM_PWM_BITS,
         .timer_num = DIM_TIMER,
-        .freq_hz = dim->pwm_freq_hz,
+        .freq_hz = dim->pwm_freq_hz ? dim->pwm_freq_hz : DIM_PWM_HZ,
         .clk_cfg = LEDC_AUTO_CLK,
     };
     ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "pwm timer");
@@ -139,13 +149,26 @@ static esp_err_t apply_dimming(bool *redraw)
     if (dim->pin == BOARD_PIN_NONE) {
         return ESP_OK;
     }
-    if (dim->mode != BOARD_DIM_PWM) {
-        return gpio_set_level(dim->pin, (plan.pin > 0) != dim->active_low);
-    }
     ESP_RETURN_ON_ERROR(
         ledc_set_duty(LEDC_LOW_SPEED_MODE, DIM_CHANNEL, dim_duty(plan.pin, DIM_PWM_BITS)), TAG,
         "duty");
-    return ledc_update_duty(LEDC_LOW_SPEED_MODE, DIM_CHANNEL);
+    ESP_RETURN_ON_ERROR(ledc_update_duty(LEDC_LOW_SPEED_MODE, DIM_CHANNEL), TAG, "duty");
+    if (dim->mode != BOARD_DIM_SWITCH) {
+        return ESP_OK; // only the panel backlight, or proven to wake up without a new start (v1)
+    }
+    if (plan.pin == 0) {
+        s.lost = true; // the pin cuts the supply of the panel controllers on most of these boards
+        return ESP_OK;
+    }
+    if (!s.lost) {
+        return ESP_OK;
+    }
+    s.lost = false;
+    if (redraw) {
+        *redraw = true;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10)); // supply
+    return panels_start();
 }
 
 esp_err_t display_set_brightness(uint8_t level, bool allow_hw, bool *redraw)
@@ -157,6 +180,9 @@ esp_err_t display_set_brightness(uint8_t level, bool allow_hw, bool *redraw)
     if (s.bright_set && level == s.level && allow_hw == s.allow_hw) {
         return ESP_OK;
     }
+    if (s.bright_set && allow_hw != s.allow_hw && s.board->dim.mode == BOARD_DIM_SWITCH) {
+        s.lost = true; // PWM tried out or given up: the controllers may have lost their state
+    }
     s.bright_set = true;
     s.level = level;
     s.allow_hw = allow_hw;
@@ -166,6 +192,16 @@ esp_err_t display_set_brightness(uint8_t level, bool allow_hw, bool *redraw)
 esp_err_t display_power(bool on)
 {
     ESP_RETURN_ON_FALSE(s.board, ESP_ERR_INVALID_STATE, TAG, "not initialised");
+    if (on == s.on) {
+        return ESP_OK;
+    }
+    if (!on) { // black pixels: some boards cannot switch the panels off, and no old image later
+        esp_err_t err = display_fill(DISPLAY_ALL_DIGITS, 0, 0, s.board->panel.width,
+                                     s.board->panel.height, 0x0000);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "blank: %s", esp_err_to_name(err));
+        }
+    }
     s.on = on;
     return s.bright_set ? apply_dimming(NULL) : ESP_OK;
 }
@@ -224,17 +260,11 @@ esp_err_t display_init(const board_profile_t *board)
     // same: "Put SPI bus in known state").
     ESP_RETURN_ON_ERROR(io_tx_cmd(NULL, PANEL_CMD_NOP, NULL, 0), TAG, "bus idle level");
 
-    // All panels share reset and receive the init sequence at the same time.
-    panel_reset(board->spi.rst);
-    ESP_RETURN_ON_ERROR(cs_select(DISPLAY_ALL_DIGITS), TAG, "select");
-    esp_err_t err = panel_init_sequence(&s.pio, &board->panel);
-    cs_select(NO_DIGITS);
-    ESP_RETURN_ON_ERROR(err, TAG, "panel init");
-
+    ESP_RETURN_ON_ERROR(panels_start(), TAG, "panels");
     ESP_LOGI(TAG, "%u panels %ux%u ready (SPI %lu MHz, mode %u)", BOARD_NUM_DIGITS,
              board->panel.width, board->panel.height, (unsigned long)(board->spi.freq_hz / 1000000),
              board->panel.spi_mode);
-    return display_fill(DISPLAY_ALL_DIGITS, 0, 0, board->panel.width, board->panel.height, 0x0000);
+    return ESP_OK;
 }
 
 uint16_t display_width(void)
