@@ -97,15 +97,11 @@ static void test_discovery(void)
             TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "state_topic"));
         }
         cJSON *d = cJSON_GetObjectItem(o, "device");
-        bool night = mqtt_ha_moved(i); // a device of its own, connected to the clock
-        TEST_ASSERT_EQUAL_STRING(night ? "Kitchen clock Night mode" : "Kitchen clock",
-                                 str(d, "name"));
-        if (night) {
-            TEST_ASSERT_EQUAL_STRING("ipstube-a1b2c3", str(d, "via_device"));
-        }
+        TEST_ASSERT_EQUAL_STRING("Kitchen clock", str(d, "name"));
+        TEST_ASSERT_EQUAL(mqtt_ha_moved(i), strncmp(str(o, "name"), "Night mode", 10) == 0);
         TEST_ASSERT_EQUAL_STRING("IPSTube", str(d, "manufacturer"));
         TEST_ASSERT_EQUAL_STRING(
-            night ? "ipstube-a1b2c3_night" : "ipstube-a1b2c3",
+            "ipstube-a1b2c3",
             cJSON_GetArrayItem(cJSON_GetObjectItem(d, "identifiers"), 0)->valuestring);
         TEST_ASSERT_EQUAL_STRING("v0.3.0", str(d, "sw_version"));
         cJSON_Delete(o);
@@ -138,9 +134,6 @@ static void test_discovery(void)
     o = discovery(entity_index("night_from"), topic);
     TEST_ASSERT_EQUAL_STRING("homeassistant/text/ipstube-a1b2c3/night_from/config", topic);
     TEST_ASSERT_NOT_NULL(cJSON_GetObjectItem(o, "pattern"));
-    cJSON_Delete(o);
-    o = discovery(entity_index("night_mode"), topic);
-    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(o, "name"))); // called like its device
     cJSON_Delete(o);
     o = discovery(entity_index("night_effect"), topic);
     TEST_ASSERT_EQUAL(15, cJSON_GetArraySize(cJSON_GetObjectItem(o, "options")));

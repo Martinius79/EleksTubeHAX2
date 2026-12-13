@@ -78,9 +78,9 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
                             size_t topic_size, char **payload);
 
 /**
- * True if entity `index` belongs to the night mode device, but to the clock itself in versions
- * before D-037. Home Assistant does not move a known entity: once, its topic has to be emptied
- * before the new discovery message.
+ * True if entity `index` was on a night mode device of its own (D-037, development versions only)
+ * and is back on the clock (D-038). Home Assistant does not move a known entity: once, its topic
+ * has to be emptied before the new discovery message.
  */
 bool mqtt_ha_moved(size_t index);
 

@@ -312,32 +312,25 @@ static uint32_t faces_hash(void)
     return f.h;
 }
 
-// The entities of the night mode moved to a device of their own (mqtt_ha_moved()): done once per
-// clock, noted in NVS.
+// Development versions put the night mode on a device of its own and noted that as layout 2 in NVS:
+// such a clock takes its entities back once (mqtt_ha_moved()).
 #define NVS_NAMESPACE "mqtt_ha"
 #define NVS_LAYOUT    "layout"
-#define LAYOUT        2
 
-static bool layout_done(void)
+/** True once on a clock that noted the layout with the night mode device; clears the note. */
+static bool take_back_night_mode(void)
 {
     nvs_handle_t h;
     uint8_t v = 0;
-    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) == ESP_OK) {
-        nvs_get_u8(h, NVS_LAYOUT, &v);
-        nvs_close(h);
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) != ESP_OK) {
+        return false;
     }
-    return v >= LAYOUT;
-}
-
-static void layout_set_done(void)
-{
-    nvs_handle_t h;
-    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) == ESP_OK) {
-        if (nvs_set_u8(h, NVS_LAYOUT, LAYOUT) == ESP_OK) {
-            nvs_commit(h);
-        }
-        nvs_close(h);
+    bool found = nvs_get_u8(h, NVS_LAYOUT, &v) == ESP_OK;
+    if (found && nvs_erase_key(h, NVS_LAYOUT) == ESP_OK) {
+        nvs_commit(h);
     }
+    nvs_close(h);
+    return found && v == 2;
 }
 
 static void publish_discovery(void)
@@ -372,7 +365,7 @@ static void publish_discovery(void)
         .stripe = backlight_has_stripe(),
     };
     char topic[MQTT_HA_TOPIC_MAX];
-    if (!layout_done()) {
+    if (take_back_night_mode()) {
         for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
             char *payload = NULL;
             if (mqtt_ha_moved(i) &&
@@ -382,7 +375,6 @@ static void publish_discovery(void)
             free(payload);
         }
         vTaskDelay(pdMS_TO_TICKS(3000)); // Home Assistant removes them
-        layout_set_done();
     }
     for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
         char *payload = NULL;

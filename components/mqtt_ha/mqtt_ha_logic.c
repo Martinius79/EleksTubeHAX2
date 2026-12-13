@@ -40,7 +40,7 @@ typedef struct {
     double factor;         // numbers: setting = HA value * factor; switches: < 0 inverts
     const char *unit;
     need_t need;
-    bool night; // belongs to the night mode device
+    bool night; // was on a device of its own for a while (D-037)
 } entity_t;
 
 #define E(k, comp, kd, n, i)     .key = k, .component = comp, .kind = kd, .name = n, .icon = i
@@ -48,9 +48,7 @@ typedef struct {
 // percent in Home Assistant, 0..255 in the settings
 #define PERCENT(c) NUM(c, 0, 100, 1, 2.55, "%")
 
-// Home Assistant sorts by name: what belongs together starts with the same word. The night mode
-// is a device of its own ("<clock> Night mode", connected to the clock), so its settings stand
-// together on one card (D-037).
+// Home Assistant sorts by name: what belongs together starts with the same words (D-038).
 static const entity_t ENTITIES[] = {
     {E("display", "light", KIND_LIGHT_DISPLAY, "Display", "mdi:clock-digital")},
     {E("backlight", "light", KIND_LIGHT_BACKLIGHT, "Backlight", "mdi:television-ambient-light")},
@@ -61,18 +59,18 @@ static const entity_t ENTITIES[] = {
      .cfg = "clock.lead0", .factor = 1},
     {E("wifi_signal", "sensor", KIND_SENSOR, "WiFi signal", "mdi:wifi")},
     {E("uptime", "sensor", KIND_SENSOR, "Uptime", "mdi:timer-outline")},
-    // night mode; no name: the switch is called like its device
-    {E("night_mode", "switch", KIND_SWITCH, NULL, "mdi:weather-night"), .cfg = "night.on",
+    // night mode
+    {E("night_mode", "switch", KIND_SWITCH, "Night mode", "mdi:weather-night"), .cfg = "night.on",
      .factor = 1, .night = true},
-    {E("night_from", "text", KIND_TIME, "From", "mdi:weather-sunset-down"), .cfg = "night.start",
-     .night = true},
-    {E("night_to", "text", KIND_TIME, "Until", "mdi:weather-sunset-up"), .cfg = "night.end",
-     .night = true},
-    {E("night_display", "number", KIND_NUMBER, "Display brightness", "mdi:brightness-4"),
+    {E("night_from", "text", KIND_TIME, "Night mode from", "mdi:weather-sunset-down"),
+     .cfg = "night.start", .night = true},
+    {E("night_to", "text", KIND_TIME, "Night mode until", "mdi:weather-sunset-up"),
+     .cfg = "night.end", .night = true},
+    {E("night_display", "number", KIND_NUMBER, "Night mode display brightness", "mdi:brightness-4"),
      PERCENT("night.bright"), .night = true},
-    {E("night_leds", "number", KIND_NUMBER, "Backlight brightness", "mdi:brightness-4"),
+    {E("night_leds", "number", KIND_NUMBER, "Night mode backlight brightness", "mdi:brightness-4"),
      PERCENT("night.led"), .night = true},
-    {E("night_effect", "select", KIND_EFFECT, "Backlight effect", "mdi:auto-fix"),
+    {E("night_effect", "select", KIND_EFFECT, "Night mode backlight effect", "mdi:auto-fix"),
      .cfg = "night.mode", .night = true},
     // backlight details
     {E("led_color2", "select", KIND_COLOR, "Backlight colour 2", "mdi:palette-outline"),
@@ -227,26 +225,17 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
     snprintf(buf, sizeof(buf), "%s_%s", dev->id, e->key);
     cJSON_AddStringToObject(o, "unique_id", buf);
     cJSON_AddStringToObject(o, "object_id", buf);
-    if (e->name) {
-        cJSON_AddStringToObject(o, "name", e->name);
-    } else {
-        cJSON_AddNullToObject(o, "name");
-    }
+    cJSON_AddStringToObject(o, "name", e->name);
     cJSON_AddStringToObject(o, "icon", e->icon);
     add_topic(o, "availability_topic", dev, "status");
     if (e->kind != KIND_BUTTON) { // a button has no state
         add_topic(o, "state_topic", dev, "state");
     }
     cJSON *d = cJSON_AddObjectToObject(o, "device");
-    snprintf(buf, sizeof(buf), "%s%s", dev->id, e->night ? "_night" : "");
-    cJSON_AddItemToArray(cJSON_AddArrayToObject(d, "identifiers"), cJSON_CreateString(buf));
-    snprintf(buf, sizeof(buf), "%s%s", dev->name, e->night ? " Night mode" : "");
-    cJSON_AddStringToObject(d, "name", buf);
+    cJSON_AddItemToArray(cJSON_AddArrayToObject(d, "identifiers"), cJSON_CreateString(dev->id));
+    cJSON_AddStringToObject(d, "name", dev->name);
     cJSON_AddStringToObject(d, "manufacturer", dev->vendor);
     cJSON_AddStringToObject(d, "model", dev->model);
-    if (e->night) {
-        cJSON_AddStringToObject(d, "via_device", dev->id);
-    }
     cJSON_AddStringToObject(d, "sw_version", dev->version);
     snprintf(buf, sizeof(buf), "http://%s.local/", dev->id);
     cJSON_AddStringToObject(d, "configuration_url", buf);

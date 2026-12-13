@@ -85,8 +85,8 @@ Values are in Home Assistant units: percent for the night levels (settings 0-255
 | `ip` | sensor (diagnostic) | – | – |
 | `storage_free` | sensor (diagnostic, kB): free space for faces | – | – |
 
-The `night_*` entities belong to a second device "<clock> Night mode", connected to the clock
-(D-037).
+The names of the `night_*` entities all start with "Night mode", so Home Assistant, which sorts
+by name, shows them together (D-038).
 
 Brightness works like the on-device menu: by day the lights show and set the day levels
 (`disp.bright`, `led.bright`), while the night levels apply (night mode on and inside its window)

@@ -289,6 +289,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P6.2 night mode back on the clock, D-038; P7.2 PWM trial – Owner's check on the
+  EleksTube Gen2: the night mode device appeared in Home Assistant and the old entries went away,
+  but one more device per clock is not wanted. The PWM trial (`disp.trypwm`) has no effect there:
+  the panel backlight stays on whatever the enable pin does, so software dimming stays and "off"
+  is a black image. Next boards to try: EleksTube (original), DEsign.
 - 2026-12-13 – P6.2, P8.15 menu and Home Assistant compared, D-037 – Asked for by the owner: night
   mode as a device of its own, backlight effect at night (`night.mode`), colour 2 in Home Assistant,
   `format_24h` instead of the inverted 12-hour switch, no LED count, hardware dimming only on the

@@ -129,7 +129,9 @@ static const board_profile_t s_profiles[] = {
     },
     {
         // P7.2: EleksTube Gen2 (Classic / PRO / PR1 / PR2 since 2022, ESP32-PICO-D4): like the
-        // original, but the shift register clock and latch moved to GPIO9 / 10.
+        // original, but the shift register clock and latch moved to GPIO9 / 10. On the owner's
+        // clock the enable pin has no effect on the panel backlight (2026-12-13): no PWM, "off"
+        // is a black image. Still switched, other revisions may have the transistor.
         .id = "elekstube_gen2",
         .name = "EleksTube IPS Gen2 (Classic, PRO, PR1, PR2)",
         .device = "EleksTubeG2", .vendor = "EleksMaker",
