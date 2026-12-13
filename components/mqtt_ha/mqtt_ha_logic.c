@@ -53,9 +53,9 @@ static const entity_t ENTITIES[] = {
     {E("display", "light", KIND_LIGHT_DISPLAY, "Display", "mdi:clock-digital")},
     {E("backlight", "light", KIND_LIGHT_BACKLIGHT, "Backlight", "mdi:television-ambient-light")},
     {E("face", "select", KIND_SELECT, "Clock face", "mdi:palette")},
-    {E("format_24h", "switch", KIND_SWITCH, "24-hour format", "mdi:timeline-clock"),
+    {E("format_24h", "switch", KIND_SWITCH, "Clock 24-hour format", "mdi:timeline-clock"),
      .cfg = "clock.24h", .factor = 1},
-    {E("leading_zero", "switch", KIND_SWITCH, "Leading zero", "mdi:numeric-0-box-outline"),
+    {E("leading_zero", "switch", KIND_SWITCH, "Clock leading zero", "mdi:numeric-0-box-outline"),
      .cfg = "clock.lead0", .factor = 1},
     {E("wifi_signal", "sensor", KIND_SENSOR, "WiFi signal", "mdi:wifi")},
     {E("uptime", "sensor", KIND_SENSOR, "Uptime", "mdi:timer-outline")},
@@ -94,7 +94,7 @@ static const entity_t ENTITIES[] = {
     // hardware
     {E("hw_dimming", "switch", KIND_SWITCH, "Hardware dimming", "mdi:brightness-auto"),
      .cfg = "disp.hwdim", .factor = 1, .need = NEED_HWDIM},
-    {E("time_zone", "text", KIND_TEXT, "Time zone", "mdi:map-clock"), .cfg = "time.tz"},
+    {E("time_zone", "text", KIND_TEXT, "Clock time zone", "mdi:map-clock"), .cfg = "time.tz"},
     // actions
     {E("restart", "button", KIND_BUTTON, "Restart", "mdi:restart")},
     {E("firmware", "update", KIND_UPDATE, "Firmware", "mdi:update")},

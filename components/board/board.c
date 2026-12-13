@@ -113,7 +113,8 @@ static const board_profile_t s_profiles[] = {
     },
     {
         // P7.1: original EleksTube IPS (2021/22). Panels switched by a MOSFET (active high),
-        // no hardware dimming.
+        // no hardware dimming: PWM restarts the panel controllers all the time, they flicker above
+        // 90 % and stay dark below (tried on the owner's clock, 2026-12-13).
         .id = "elekstube",
         .name = "EleksTube IPS (original)",
         .device = "EleksTube", .vendor = "EleksMaker", .model = "EleksTube IPS Tube Clock",
@@ -121,7 +122,7 @@ static const board_profile_t s_profiles[] = {
         .panel = PANEL_ST7789_135x240,
         .spi = {.mosi = 23, .sclk = 18, .dc = 25, .rst = 26, .freq_hz = 40000000},
         .cs = CS_HC595(14, 16, 17, NONE, NONE),
-        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 27, .active_low = false},
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 27, .active_low = false, .no_pwm = true},
         .leds = {.pin = 12, .count = 6},
         .input = BUTTONS(33, 32, 35, 34),
         .rtc = RTC_I2C(BOARD_RTC_DS3231, 22, 21),
@@ -141,7 +142,7 @@ static const board_profile_t s_profiles[] = {
         .panel = PANEL_ST7789_135x240,
         .spi = {.mosi = 23, .sclk = 18, .dc = 25, .rst = 26, .freq_hz = 40000000},
         .cs = CS_HC595(14, 9, 10, NONE, NONE),
-        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 27, .active_low = false},
+        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 27, .active_low = false, .no_pwm = true},
         .leds = {.pin = 12, .count = 6},
         .input = BUTTONS(33, 32, 35, 34),
         .rtc = RTC_I2C(BOARD_RTC_DS3231, 22, 21),

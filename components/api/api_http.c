@@ -223,7 +223,8 @@ static esp_err_t get_status(httpd_req_t *req)
         // settings that only mean something on some boards: disp.hwdim (the part for it may be
         // missing), disp.trypwm (PWM not proven)
         cJSON_AddBoolToObject(d, "hwdim_setting", board && board->dim.optional);
-        cJSON_AddBoolToObject(d, "trypwm_setting", board && board->dim.mode == BOARD_DIM_SWITCH);
+        cJSON_AddBoolToObject(d, "trypwm_setting",
+                              board && board->dim.mode == BOARD_DIM_SWITCH && !board->dim.no_pwm);
     }
     // an LED stripe below the tubes has its own effect (led2.*)
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(o, "backlight"), "stripe",

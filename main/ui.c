@@ -203,7 +203,7 @@ static void update_levels(const struct tm *t)
     const board_profile_t *board = board_get_active();
     bool hw = true;
     if (board && board->dim.mode == BOARD_DIM_SWITCH) {
-        hw = cfg_bool("disp.trypwm", false);
+        hw = !board->dim.no_pwm && cfg_bool("disp.trypwm", false);
     } else if (board && board->dim.optional) {
         hw = cfg_bool("disp.hwdim", true);
     }

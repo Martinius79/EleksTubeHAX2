@@ -94,6 +94,7 @@ typedef struct {
     bool active_low;      // level (or PWM duty) that turns the panels on
     uint32_t pwm_freq_hz; // BOARD_DIM_PWM
     bool optional;        // some boards of this type lack the dimming part: setting disp.hwdim
+    bool no_pwm;          // BOARD_DIM_SWITCH: PWM tried, does not work (no disp.trypwm)
 } board_dim_t;
 
 typedef struct {

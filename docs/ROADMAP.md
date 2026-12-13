@@ -289,6 +289,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P7.1 PWM trial on the original EleksTube – Hard flicker between 90 and 100 %, dark
+  below: the pin switches the supply of the panel controllers, which restart all the time. Software
+  dimming stays; the PunkCyber has the same circuit. `disp.trypwm` is ignored and hidden on both
+  EleksTubes now (`dim.no_pwm`). The device with the night mode is gone from
+  Home Assistant, as wanted. The clock settings there now start with "Clock".
 - 2026-12-13 – P6.2 night mode back on the clock, D-038; P7.2 PWM trial – Owner's check on the
   EleksTube Gen2: the night mode device appeared in Home Assistant and the old entries went away,
   but one more device per clock is not wanted. The PWM trial (`disp.trypwm`) has no effect there:
