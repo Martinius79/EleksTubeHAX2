@@ -1017,6 +1017,11 @@ esp_err_t api_start(void)
     cfg.max_uri_handlers = sizeof(ROUTES) / sizeof(ROUTES[0]) + 4;
     cfg.uri_match_fn = httpd_uri_match_wildcard;
     cfg.lru_purge_enable = true;
+    // drop connections whose client went away without a word (WiFi lost): 30 s idle + 3 * 10 s
+    cfg.keep_alive_enable = true;
+    cfg.keep_alive_idle = 30;
+    cfg.keep_alive_interval = 10;
+    cfg.keep_alive_count = 3;
     ESP_RETURN_ON_ERROR(httpd_start(&s_server, &cfg), TAG, "start");
     for (size_t i = 0; i < sizeof(ROUTES) / sizeof(ROUTES[0]); i++) {
         ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_server, &ROUTES[i]), TAG, "route %s",
