@@ -46,6 +46,7 @@ static const char *TAG = "api";
 #define UPLOAD_TMP   STORAGE_BASE "/api_upload.tmp" // own name: the console may upload too
 #define FS_RESERVE   (8 * 1024) // kept free on the storage for LittleFS metadata
 #define UPLOAD_CHUNK 2048
+#define RECV_TRIES   6   // * 5 s (recv_wait_timeout)
 #define REBOOT_DELAY 500 // ms, lets the answer leave first
 #define FACES_PREFIX "/api/faces/"
 
@@ -132,6 +133,19 @@ static bool authorised(httpd_req_t *req)
     return ok;
 }
 
+/**
+ * httpd_req_recv() that gives up after RECV_TRIES timeouts in a row (<= 0: connection lost). The
+ * server has one task: waiting for a client that vanished would block every other request.
+ */
+static int recv_some(httpd_req_t *req, char *buf, size_t len)
+{
+    int n = HTTPD_SOCK_ERR_TIMEOUT;
+    for (int i = 0; i < RECV_TRIES && n == HTTPD_SOCK_ERR_TIMEOUT; i++) {
+        n = httpd_req_recv(req, buf, len);
+    }
+    return n;
+}
+
 /** Read a JSON request body (at most BODY_MAX bytes) into a malloc'd, NUL-terminated buffer. */
 static char *read_body(httpd_req_t *req)
 {
@@ -142,10 +156,7 @@ static char *read_body(httpd_req_t *req)
     char *buf = malloc(req->content_len + 1);
     size_t got = 0;
     while (buf && got < req->content_len) {
-        int n = httpd_req_recv(req, buf + got, req->content_len - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
-            continue;
-        }
+        int n = recv_some(req, buf + got, req->content_len - got);
         if (n <= 0) {
             free(buf);
             return NULL; // connection lost, nothing to answer
@@ -526,10 +537,7 @@ static esp_err_t post_ota(httpd_req_t *req)
     int64_t t0 = esp_timer_get_time();
     while (err == ESP_OK && got < req->content_len) {
         size_t want = req->content_len - got;
-        int n = httpd_req_recv(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
-            continue;
-        }
+        int n = recv_some(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
         if (n <= 0) {
             err = ESP_ERR_TIMEOUT;
             break;
@@ -785,10 +793,7 @@ static esp_err_t put_face(httpd_req_t *req)
     size_t got = 0;
     while (err == ESP_OK && got < req->content_len) {
         size_t want = req->content_len - got;
-        int n = httpd_req_recv(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
-            continue;
-        }
+        int n = recv_some(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
         if (n <= 0) {
             err = ESP_ERR_TIMEOUT;
         } else if (fwrite(buf, 1, (size_t)n, f) != (size_t)n) {

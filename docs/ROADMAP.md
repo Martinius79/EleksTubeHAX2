@@ -290,14 +290,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
-- 2026-12-13 – P5.8 web server refuses every connection – e0c93db went to 14 of 15 clocks. On the
-  NovelLife SE the WiFi broke down during the upload; the clock and MQTT went on, but the web server
-  reset every new connection. Same picture on the DEsign with 7 idle connections: `error in accept
-  (23)`. 10 lwIP sockets are fewer than the web server (7 + 2) and the other services need, so they
-  run out before it closes its oldest connection, and connections of clients that vanished stayed
-  open for ever. Now 16 sockets and TCP keep-alive (about 60 s). To be checked on a clock. Also
-  seen: the DEsign reported a RIGHT click 3 s after an upload started (touched by someone or
-  triggered by the flash writes: open).
+- 2026-12-13 – P5.8 web server blocked by a broken upload – e0c93db went to 14 of 15 clocks. On the
+  NovelLife SE the WiFi broke down during the upload; clock and MQTT went on, but the web server
+  reset every new connection. Its log after a restart from Home Assistant: the upload stopped after
+  447840 bytes and the receive loop retried its 5 s timeout without end, in the only task of the
+  server. All three receive loops now give up after 30 s without data. First guess was a lack of
+  sockets: that gives the same picture (shown on the DEsign with 7 idle connections, `error in accept
+  (23)`), so 16 instead of 10 lwIP sockets and TCP keep-alive (about 60 s) stay. Also seen: the
+  DEsign reported a RIGHT click 3 s after an upload started (touched by someone or triggered by the
+  flash writes: open).
 - 2026-12-13 – P7.4, P7.6 PWM trial finished, D-039; P1.8 done – Owner's check: NovelLife SE is dark
   below 98 %, one panel flickers at 98 %; Xunfeng flickers at 99 % and is dark below. Every board
   with a switch has been tried now, only the DEsign dims that way. `disp.trypwm`, `dim.no_pwm` and
