@@ -71,7 +71,8 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 
 ```json
 {"name": "IPSTube H401/H402 (Gen1, ESP32)", "version": "a1b2c3d", "board": "ipstube_gen1",
- "face": "nixie-glow", "uptime": 3600, "display": {"width": 135, "height": 240, "hwdim": true},
+ "face": "nixie-glow", "uptime": 3600, "display": {"width": 135, "height": 240, "hwdim": true,
+ "hwdim_setting": true, "trypwm_setting": false},
  "backlight": {"stripe": false}, "time": {"local": "2026-12-04T10:15:00", "utc": 1796379300, "source": "ntp"},
  "wifi": {"state": "connected", "ssid": "Home", "ip": "192.168.1.20",
           "host": "elekstube-a1b2c3", "rssi": -62, "retries": 0, "reason": 0,
@@ -81,7 +82,9 @@ password required, `404` unknown setting or face, `503` WiFi busy (scan) or stor
 `time.source`: `none`, `rtc`, `ntp` or `manual`. `wifi.state`: `off`, `not set up`,
 `connecting` or `connected`; `reason` is the last disconnect reason of ESP-IDF
 (`wifi_err_reason_t`); `disconnects` counts lost connections since the start (P5.8).
-`display.hwdim` is true when the board can dim the panels by PWM (setting `disp.hwdim`).
+`display.hwdim` is true when the board can dim the panels by PWM. `display.hwdim_setting` and
+`display.trypwm_setting` tell whether the settings `disp.hwdim` (IPSTube Gen1: the dimming transistor
+may be missing) and `disp.trypwm` (PWM not proven on this board) have an effect.
 `backlight.stripe` is true when the clock drives an LED stripe besides the LEDs of the tubes
 (`led.count` above 6); only then the settings `led2.*` have an effect.
 

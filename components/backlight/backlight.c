@@ -26,15 +26,21 @@ static struct {
     led_strip_handle_t strip;
     int count;
     bool reversed;
-    volatile int level_override; // -1 = use setting
+    volatile int level_override;  // -1 = use setting
+    volatile int effect_override; // -1 = use settings
     bl_rgb_t *frame;
     bl_rgb_t *sent;                        // last frame sent to the LEDs
     volatile int64_t changed_ms[BL_TUBES]; // when digit d last changed (esp_timer ms)
-} s = {.level_override = -1};
+} s = {.level_override = -1, .effect_override = -1};
 
 void backlight_set_level(int level)
 {
     s.level_override = level < 0 ? -1 : (level > 255 ? 255 : level);
+}
+
+void backlight_set_effect(int mode)
+{
+    s.effect_override = mode;
 }
 
 bool backlight_has_stripe(void)
@@ -103,6 +109,11 @@ static void backlight_task(void *unused)
             // relative to the tubes, so the night level dims both
             p.stripe.brightness = (uint8_t)((p.stripe.brightness * p.tubes.brightness + 127) / 255);
             p.stripe.reversed = p.stripe.reversed != p.tubes.reversed;
+        }
+        int effect = s.effect_override;
+        if (effect >= 0) {
+            p.tubes.mode = p.tubes.mode > 0 ? (bl_mode_t)effect : p.tubes.mode;
+            p.stripe.mode = p.stripe.mode > 0 ? (bl_mode_t)effect : p.stripe.mode;
         }
         cfg_get_bool("led.chime", &p.chime);
         int64_t now = esp_timer_get_time() / 1000;

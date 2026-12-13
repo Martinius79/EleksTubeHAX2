@@ -88,6 +88,9 @@ esp_err_t backlight_start(const board_profile_t *board);
 /** Override the brightness (e.g. night mode); -1 returns to the led.bright setting. */
 void backlight_set_level(int level);
 
+/** Effect instead of the settings for all LEDs that are on (night.mode, 0: off); -1: none. */
+void backlight_set_effect(int mode);
+
 /** True if more LEDs than the ones under the tubes are driven (led.count; after the start). */
 bool backlight_has_stripe(void);
 

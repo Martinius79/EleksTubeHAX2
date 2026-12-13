@@ -216,10 +216,14 @@ static esp_err_t get_status(httpd_req_t *req)
         cJSON *d = cJSON_AddObjectToObject(o, "display");
         cJSON_AddNumberToObject(d, "width", display_width());
         cJSON_AddNumberToObject(d, "height", display_height());
-        // the panels can be dimmed by PWM (disp.hwdim); some boards lack the part (no Q1)
+        // the panels can be dimmed by PWM
         cJSON_AddBoolToObject(d, "hwdim",
                               board && (board->dim.mode == BOARD_DIM_PWM ||
                                         board->dim.mode == BOARD_DIM_I2C_EXPANDER));
+        // settings that only mean something on some boards: disp.hwdim (the part for it may be
+        // missing), disp.trypwm (PWM not proven)
+        cJSON_AddBoolToObject(d, "hwdim_setting", board && board->dim.optional);
+        cJSON_AddBoolToObject(d, "trypwm_setting", board && board->dim.mode == BOARD_DIM_SWITCH);
     }
     // an LED stripe below the tubes has its own effect (led2.*)
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(o, "backlight"), "stripe",

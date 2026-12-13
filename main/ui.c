@@ -193,11 +193,20 @@ static void update_levels(const struct tm *t)
     s.on = cfg_bool("disp.on", true) || s.mode == MODE_RESET;
     // everything off: no hour chime either
     bool dark = !s.on && cfg_int("led.mode", 1) == 0 && cfg_int("led2.mode", -1) <= 0;
-    backlight_set_level(dark ? 0 : lv.backlight);
+    int night_effect = s.night.night ? cfg_int("night.mode", -1) : -1;
+    if (dark || night_effect == 0) {
+        s.led_level = 0;
+    }
+    backlight_set_effect(night_effect);
+    backlight_set_level(s.led_level);
     bool redraw;
     const board_profile_t *board = board_get_active();
-    bool hw = board && board->dim.mode == BOARD_DIM_SWITCH ? cfg_bool("disp.trypwm", false)
-                                                           : cfg_bool("disp.hwdim", true);
+    bool hw = true;
+    if (board && board->dim.mode == BOARD_DIM_SWITCH) {
+        hw = cfg_bool("disp.trypwm", false);
+    } else if (board && board->dim.optional) {
+        hw = cfg_bool("disp.hwdim", true);
+    }
     esp_err_t err = display_set_brightness(lv.display, hw, &redraw);
     if (err == ESP_OK && s.on != s.was_on) {
         err = display_power(s.on);
@@ -298,6 +307,25 @@ static esp_err_t set_led(void *ctx, int32_t v)
     return cfg_set_int(period_key(false), v);
 }
 
+/** Effect setting of the current period: at night night.mode, unless it says "as by day". */
+static const char *effect_key(void)
+{
+    return s.night.night && cfg_int("night.mode", -1) >= 0 ? "night.mode" : "led.mode";
+}
+
+static int32_t get_effect(void *ctx)
+{
+    return cfg_int(effect_key(), 1);
+}
+
+static esp_err_t set_effect(void *ctx, int32_t v)
+{
+    if (v > 0 && cfg_int("led.mode", 1) == 0) {
+        cfg_set_int("led.mode", v); // the night effect only shows on LEDs that are on
+    }
+    return cfg_set_int(effect_key(), v);
+}
+
 static int32_t get_clock(void *ctx)
 {
     struct tm t;
@@ -349,10 +377,12 @@ static void info_wifi(void *ctx, char *out, size_t size)
 }
 
 // led.mode 0..13 (backlight.h); the stripe (led2.mode) also knows -1, the first name
-static const char *const STRIPE_MODES[] = {"As the tubes", "Off",     "Constant",    "Rainbow",
-                                           "Pulse",        "Breath",  "Gradient",    "Nixie glow",
-                                           "Colour wave",  "Seconds", "Digit flash", "Candle",
-                                           "Sparkle",      "Scanner", "Duo scanner"};
+// and so does the night (night.mode)
+#define EFFECT_NAMES                                                                               \
+    "Off", "Constant", "Rainbow", "Pulse", "Breath", "Gradient", "Nixie glow", "Colour wave",      \
+        "Seconds", "Digit flash", "Candle", "Sparkle", "Scanner", "Duo scanner"
+static const char *const STRIPE_MODES[] = {"As the tubes", EFFECT_NAMES};
+static const char *const NIGHT_MODES[] = {"As by day", EFFECT_NAMES};
 static const int32_t STRIPE_MODE_VALUES[] = {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
 #define LED_MODES (STRIPE_MODES + 1)
 static const char *const SPEED_NAMES[] = {"25 %",  "50 %",  "75 %",  "100 %",
@@ -403,9 +433,10 @@ static const menu_item_t ITEMS_STRIPE[] = {
 static const menu_item_t ITEMS_LIGHT[] = {
     {.label = "Effect",
      .kind = MENU_CHOICE,
-     .key = "led.mode",
      .names = LED_MODES,
-     .count = COUNT(STRIPE_MODES) - 1},
+     .count = COUNT(STRIPE_MODES) - 1,
+     .get = get_effect,
+     .set = set_effect},
     {.label = "Colour",
      .kind = MENU_CHOICE,
      .key = "led.color",
@@ -432,7 +463,7 @@ static const menu_item_t ITEMS_LIGHT[] = {
      .names = SPEED_NAMES,
      .values = SPEED_VALUES,
      .count = COUNT(SPEED_NAMES)},
-    {.label = "Reverse", .kind = MENU_BOOL, .key = "led.rev"},
+    {.label = "Reverse direction", .kind = MENU_BOOL, .key = "led.rev"},
     {.label = "Hour chime", .kind = MENU_BOOL, .key = "led.chime"},
     // must stay last: hidden on clocks without a stripe (ui_start)
     {.label = "LED stripe", .kind = MENU_SUB, .sub = ITEMS_STRIPE, .count = COUNT(ITEMS_STRIPE)},
@@ -440,8 +471,8 @@ static const menu_item_t ITEMS_LIGHT[] = {
 
 static const menu_item_t ITEMS_NIGHT[] = {
     {.label = "Night mode", .kind = MENU_BOOL, .key = "night.on"},
-    {.label = "Starts", .kind = MENU_TIME, .key = "night.start"},
-    {.label = "Ends", .kind = MENU_TIME, .key = "night.end"},
+    {.label = "From", .kind = MENU_TIME, .key = "night.start"},
+    {.label = "Until", .kind = MENU_TIME, .key = "night.end"},
     {.label = "Display brightness",
      .kind = MENU_INT,
      .percent = true,
@@ -449,13 +480,19 @@ static const menu_item_t ITEMS_NIGHT[] = {
      .min = 10,
      .max = 100,
      .step = 10},
-    {.label = "Light brightness",
+    {.label = "Backlight brightness",
      .kind = MENU_INT,
      .percent = true,
      .key = "night.led",
      .min = 0,
      .max = 100,
      .step = 10},
+    {.label = "Backlight effect",
+     .kind = MENU_CHOICE,
+     .key = "night.mode",
+     .names = NIGHT_MODES,
+     .values = STRIPE_MODE_VALUES,
+     .count = COUNT(NIGHT_MODES)},
 };
 
 static const menu_item_t ITEMS_DISPLAY[] = {
@@ -468,8 +505,8 @@ static const menu_item_t ITEMS_DISPLAY[] = {
      .get = get_bright,
      .set = set_bright},
     {.label = "Night mode", .kind = MENU_SUB, .sub = ITEMS_NIGHT, .count = COUNT(ITEMS_NIGHT)},
-    // off for clocks whose PWM dimming shows no effect (IPSTube without the Q1 transistor);
-    // must stay last: hidden on boards that cannot dim in hardware (ui_start)
+    // off for old IPSTubes without the Q1 transistor (PWM shows no effect);
+    // must stay last: hidden on all other boards (ui_start)
     {.label = "Hardware dimming", .kind = MENU_BOOL, .key = "disp.hwdim"},
 };
 
@@ -493,7 +530,7 @@ static const menu_item_t ITEMS_SYSTEM[] = {
 static menu_item_t ITEMS_ROOT[] = {
     // not const: ui_start() hides what a board cannot do
     {.label = "Clock face", .kind = MENU_FACE},
-    {.label = "Light", .kind = MENU_SUB, .sub = ITEMS_LIGHT, .count = COUNT(ITEMS_LIGHT)},
+    {.label = "Backlight", .kind = MENU_SUB, .sub = ITEMS_LIGHT, .count = COUNT(ITEMS_LIGHT)},
     {.label = "Display", .kind = MENU_SUB, .sub = ITEMS_DISPLAY, .count = COUNT(ITEMS_DISPLAY)},
     {.label = "Time", .kind = MENU_SUB, .sub = ITEMS_TIME, .count = COUNT(ITEMS_TIME)},
     {.label = "System", .kind = MENU_SUB, .sub = ITEMS_SYSTEM, .count = COUNT(ITEMS_SYSTEM)},
@@ -1054,7 +1091,7 @@ static void handle(const input_event_t *ev)
 /** In the menu no digits change: light up one tube after the other, so the effect can be seen. */
 static void preview_digit_flash(void)
 {
-    if (cfg_int("led.mode", 1) == BL_MODE_DIGIT_FLASH ||
+    if (cfg_int(effect_key(), 1) == BL_MODE_DIGIT_FLASH ||
         cfg_int("led2.mode", -1) == BL_MODE_DIGIT_FLASH) {
         backlight_digits_changed(1u << s.flash_tube);
         s.flash_tube = (s.flash_tube + 1) % BOARD_NUM_DIGITS;
@@ -1171,9 +1208,7 @@ esp_err_t ui_start(void)
                  : MENU_KEYS_FOUR;
     const input_timing_t timing = INPUT_TIMING_DEFAULT;
     s.long_ms = timing.long_ms;
-    bool hw_dim =
-        board && (board->dim.mode == BOARD_DIM_PWM || board->dim.mode == BOARD_DIM_I2C_EXPANDER);
-    if (!hw_dim) { // "Hardware dimming" (the last display entry) would change nothing
+    if (!board || !board->dim.optional) { // "Hardware dimming" (the last display entry)
         ITEMS_ROOT[ROOT_DISPLAY].count = COUNT(ITEMS_DISPLAY) - 1;
     }
     if (!backlight_has_stripe()) { // "LED stripe" (the last light entry) would change nothing

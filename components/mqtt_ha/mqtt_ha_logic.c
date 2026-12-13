@@ -20,6 +20,8 @@ typedef enum {
     KIND_NUMBER, // int setting `cfg`, shown as cfg / factor
     KIND_TIME,   // minutes after midnight `cfg`, shown as "HH:MM" (HA text entity)
     KIND_TEXT,   // string setting `cfg`
+    KIND_EFFECT, // backlight effect `cfg` at night (select)
+    KIND_COLOR,  // colour setting `cfg`, one of COLORS (select)
     KIND_BUTTON, // an action (mqtt_ha_action())
     KIND_UPDATE, // firmware: installed / latest version, install (mqtt_ha_action())
     KIND_SENSOR
@@ -38,6 +40,7 @@ typedef struct {
     double factor;         // numbers: setting = HA value * factor; switches: < 0 inverts
     const char *unit;
     need_t need;
+    bool night; // belongs to the night mode device
 } entity_t;
 
 #define E(k, comp, kd, n, i)     .key = k, .component = comp, .kind = kd, .name = n, .icon = i
@@ -45,46 +48,52 @@ typedef struct {
 // percent in Home Assistant, 0..255 in the settings
 #define PERCENT(c) NUM(c, 0, 100, 1, 2.55, "%")
 
+// Home Assistant sorts by name: what belongs together starts with the same word. The night mode
+// is a device of its own ("<clock> Night mode", connected to the clock), so its settings stand
+// together on one card (D-037).
 static const entity_t ENTITIES[] = {
     {E("display", "light", KIND_LIGHT_DISPLAY, "Display", "mdi:clock-digital")},
     {E("backlight", "light", KIND_LIGHT_BACKLIGHT, "Backlight", "mdi:television-ambient-light")},
     {E("face", "select", KIND_SELECT, "Clock face", "mdi:palette")},
-    {E("twelve_hour", "switch", KIND_SWITCH, "12-hour format", "mdi:timeline-clock"),
-     .cfg = "clock.24h", .factor = -1},
+    {E("format_24h", "switch", KIND_SWITCH, "24-hour format", "mdi:timeline-clock"),
+     .cfg = "clock.24h", .factor = 1},
     {E("leading_zero", "switch", KIND_SWITCH, "Leading zero", "mdi:numeric-0-box-outline"),
      .cfg = "clock.lead0", .factor = 1},
-    {E("night_mode", "switch", KIND_SWITCH, "Night mode", "mdi:weather-night"), .cfg = "night.on",
-     .factor = 1},
     {E("wifi_signal", "sensor", KIND_SENSOR, "WiFi signal", "mdi:wifi")},
     {E("uptime", "sensor", KIND_SENSOR, "Uptime", "mdi:timer-outline")},
-    // night mode details
-    {E("night_from", "text", KIND_TIME, "Night mode from", "mdi:weather-sunset-down"),
-     .cfg = "night.start"},
-    {E("night_to", "text", KIND_TIME, "Night mode until", "mdi:weather-sunset-up"),
-     .cfg = "night.end"},
-    {E("night_display", "number", KIND_NUMBER, "Display brightness at night", "mdi:brightness-4"),
-     PERCENT("night.bright")},
-    {E("night_leds", "number", KIND_NUMBER, "Backlight brightness at night", "mdi:brightness-4"),
-     PERCENT("night.led")},
-    // backlight effects
-    {E("led_speed", "number", KIND_NUMBER, "Effect speed", "mdi:speedometer"),
+    // night mode; no name: the switch is called like its device
+    {E("night_mode", "switch", KIND_SWITCH, NULL, "mdi:weather-night"), .cfg = "night.on",
+     .factor = 1, .night = true},
+    {E("night_from", "text", KIND_TIME, "From", "mdi:weather-sunset-down"), .cfg = "night.start",
+     .night = true},
+    {E("night_to", "text", KIND_TIME, "Until", "mdi:weather-sunset-up"), .cfg = "night.end",
+     .night = true},
+    {E("night_display", "number", KIND_NUMBER, "Display brightness", "mdi:brightness-4"),
+     PERCENT("night.bright"), .night = true},
+    {E("night_leds", "number", KIND_NUMBER, "Backlight brightness", "mdi:brightness-4"),
+     PERCENT("night.led"), .night = true},
+    {E("night_effect", "select", KIND_EFFECT, "Backlight effect", "mdi:auto-fix"),
+     .cfg = "night.mode", .night = true},
+    // backlight details
+    {E("led_color2", "select", KIND_COLOR, "Backlight colour 2", "mdi:palette-outline"),
+     .cfg = "led.color2"},
+    {E("led_speed", "number", KIND_NUMBER, "Backlight effect speed", "mdi:speedometer"),
      NUM("led.speed", 10, 400, 10, 1, "%")},
-    {E("led_reverse", "switch", KIND_SWITCH, "Effect from right to left", "mdi:arrow-left"),
+    {E("led_reverse", "switch", KIND_SWITCH, "Backlight reverse direction", "mdi:arrow-left"),
      .cfg = "led.rev", .factor = 1},
+    {E("led_chime", "switch", KIND_SWITCH, "Backlight hour chime", "mdi:bell-ring-outline"),
+     .cfg = "led.chime", .factor = 1},
     // the LED stripe below the tubes
     {E("stripe", "light", KIND_LIGHT_STRIPE, "LED stripe", "mdi:led-strip-variant"),
      .need = NEED_STRIPE},
-    {E("stripe_speed", "number", KIND_NUMBER, "LED stripe speed", "mdi:speedometer"),
+    {E("stripe_color2", "select", KIND_COLOR, "LED stripe colour 2", "mdi:palette-outline"),
+     .cfg = "led2.color2", .need = NEED_STRIPE},
+    {E("stripe_speed", "number", KIND_NUMBER, "LED stripe effect speed", "mdi:speedometer"),
      NUM("led2.speed", 10, 400, 10, 1, "%"), .need = NEED_STRIPE},
     {E("stripe_reverse", "switch", KIND_SWITCH, "LED stripe against the tubes",
        "mdi:swap-horizontal"),
      .cfg = "led2.rev", .factor = 1, .need = NEED_STRIPE},
-    {E("led_chime", "switch", KIND_SWITCH, "Hour chime", "mdi:bell-ring-outline"),
-     .cfg = "led.chime", .factor = 1},
     // hardware
-    {E("led_count", "number", KIND_NUMBER, "Number of LEDs (0: board default, after restart)",
-       "mdi:led-strip-variant"),
-     NUM("led.count", 0, 64, 1, 1, NULL)},
     {E("hw_dimming", "switch", KIND_SWITCH, "Hardware dimming", "mdi:brightness-auto"),
      .cfg = "disp.hwdim", .factor = 1, .need = NEED_HWDIM},
     {E("time_zone", "text", KIND_TEXT, "Time zone", "mdi:map-clock"), .cfg = "time.tz"},
@@ -98,8 +107,11 @@ static const entity_t ENTITIES[] = {
 #define ENTITY_COUNT (sizeof(ENTITIES) / sizeof(ENTITIES[0]))
 
 // Entities of earlier v2 versions: their retained discovery topics are emptied
-static const char *const RETIRED[][2] = {
-    {"number", "led_pulse"}, {"number", "led_breath"}, {"number", "led_rainbow"}};
+static const char *const RETIRED[][2] = {{"number", "led_pulse"},
+                                         {"number", "led_breath"},
+                                         {"number", "led_rainbow"},
+                                         {"number", "led_count"},
+                                         {"switch", "twelve_hour"}};
 #define RETIRED_COUNT (sizeof(RETIRED) / sizeof(RETIRED[0]))
 
 // led.mode 1..13; 0 is "off". The stripe also knows -1, the first name.
@@ -109,6 +121,17 @@ static const char *const STRIPE_EFFECTS[] = {
 #define STRIPE_EFFECT_COUNT (sizeof(STRIPE_EFFECTS) / sizeof(STRIPE_EFFECTS[0]))
 #define LED_EFFECTS         (STRIPE_EFFECTS + 1)
 #define LED_EFFECT_COUNT    (STRIPE_EFFECT_COUNT - 1)
+
+static const char NIGHT_AS_DAY[] = "As by day", NIGHT_OFF[] = "Off";
+
+// the colours of the on-device menu (main/ui.c); any other one, set in the web UI, is "Custom"
+static const struct {
+    const char *name;
+    int32_t rgb;
+} COLORS[] = {{"Orange", 0xFF6000}, {"Red", 0xFF0000},  {"Yellow", 0xFFC000}, {"Green", 0x00FF00},
+              {"Cyan", 0x00FFFF},   {"Blue", 0x0000FF}, {"Purple", 0x8000FF}, {"White", 0xFFFFFF}};
+#define COLOR_COUNT (sizeof(COLORS) / sizeof(COLORS[0]))
+static const char COLOR_CUSTOM[] = "Custom";
 
 // Home Assistant fills these command templates; the clock parses the JSON in mqtt_ha_command().
 static const char ON_TEMPLATE_DISPLAY[] =
@@ -177,6 +200,11 @@ static void add_names(cJSON *o, const char *field, const char *const *names, siz
     }
 }
 
+bool mqtt_ha_moved(size_t index)
+{
+    return index < ENTITY_COUNT && ENTITIES[index].night;
+}
+
 esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *topic,
                             size_t topic_size, char **payload)
 {
@@ -199,17 +227,26 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
     snprintf(buf, sizeof(buf), "%s_%s", dev->id, e->key);
     cJSON_AddStringToObject(o, "unique_id", buf);
     cJSON_AddStringToObject(o, "object_id", buf);
-    cJSON_AddStringToObject(o, "name", e->name);
+    if (e->name) {
+        cJSON_AddStringToObject(o, "name", e->name);
+    } else {
+        cJSON_AddNullToObject(o, "name");
+    }
     cJSON_AddStringToObject(o, "icon", e->icon);
     add_topic(o, "availability_topic", dev, "status");
     if (e->kind != KIND_BUTTON) { // a button has no state
         add_topic(o, "state_topic", dev, "state");
     }
     cJSON *d = cJSON_AddObjectToObject(o, "device");
-    cJSON_AddItemToArray(cJSON_AddArrayToObject(d, "identifiers"), cJSON_CreateString(dev->id));
-    cJSON_AddStringToObject(d, "name", dev->name);
+    snprintf(buf, sizeof(buf), "%s%s", dev->id, e->night ? "_night" : "");
+    cJSON_AddItemToArray(cJSON_AddArrayToObject(d, "identifiers"), cJSON_CreateString(buf));
+    snprintf(buf, sizeof(buf), "%s%s", dev->name, e->night ? " Night mode" : "");
+    cJSON_AddStringToObject(d, "name", buf);
     cJSON_AddStringToObject(d, "manufacturer", dev->vendor);
     cJSON_AddStringToObject(d, "model", dev->model);
+    if (e->night) {
+        cJSON_AddStringToObject(d, "via_device", dev->id);
+    }
     cJSON_AddStringToObject(d, "sw_version", dev->version);
     snprintf(buf, sizeof(buf), "http://%s.local/", dev->id);
     cJSON_AddStringToObject(d, "configuration_url", buf);
@@ -251,6 +288,29 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
             add_names(o, "options", dev->faces, dev->face_count);
             cJSON_AddStringToObject(o, "value_template", "{{ value_json.face }}");
             break;
+        case KIND_EFFECT: {
+            cJSON *a = cJSON_AddArrayToObject(o, "options");
+            cJSON_AddItemToArray(a, cJSON_CreateString(NIGHT_AS_DAY));
+            cJSON_AddItemToArray(a, cJSON_CreateString(NIGHT_OFF));
+            for (size_t i = 0; i < LED_EFFECT_COUNT; i++) {
+                cJSON_AddItemToArray(a, cJSON_CreateString(LED_EFFECTS[i]));
+            }
+            snprintf(buf, sizeof(buf), "{{ value_json.%s }}", e->key);
+            cJSON_AddStringToObject(o, "value_template", buf);
+            cJSON_AddStringToObject(o, "entity_category", "config");
+            break;
+        }
+        case KIND_COLOR: {
+            cJSON *a = cJSON_AddArrayToObject(o, "options");
+            for (size_t i = 0; i < COLOR_COUNT; i++) {
+                cJSON_AddItemToArray(a, cJSON_CreateString(COLORS[i].name));
+            }
+            cJSON_AddItemToArray(a, cJSON_CreateString(COLOR_CUSTOM));
+            snprintf(buf, sizeof(buf), "{{ value_json.%s }}", e->key);
+            cJSON_AddStringToObject(o, "value_template", buf);
+            cJSON_AddStringToObject(o, "entity_category", "config");
+            break;
+        }
         case KIND_SWITCH:
             snprintf(buf, sizeof(buf), "{{ 'ON' if value_json.%s else 'OFF' }}", e->key);
             cJSON_AddStringToObject(o, "value_template", buf);
@@ -451,6 +511,13 @@ static void add_led_state(cJSON *o, const char *name, bool on, int32_t bright, c
     cJSON_AddNumberToObject(b, "b", color & 0xFF);
 }
 
+/** Effect of a zone with the setting `mode` (led.mode, led2.mode) in the current period. */
+static int32_t shown_mode(int32_t mode, bool night)
+{
+    int32_t at_night = get_int("night.mode");
+    return mode > 0 && night && at_night >= 0 ? at_night : mode;
+}
+
 /** Name of led.mode / led2.mode `mode`, "" for off. */
 static const char *effect_name(int32_t mode)
 {
@@ -482,7 +549,8 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
     cJSON_AddBoolToObject(d, "on", bright > 0 && get_int("disp.on"));
     cJSON_AddNumberToObject(d, "brightness", bright);
     cJSON_AddStringToObject(d, "effect", face);
-    int32_t mode = get_int("led.mode"), mode2 = get_int("led2.mode");
+    int32_t mode = shown_mode(get_int("led.mode"), live->night);
+    int32_t mode2 = shown_mode(get_int("led2.mode"), live->night);
     uint32_t color = (uint32_t)get_int("led.color");
     add_led_state(o, "backlight", mode > 0, get_int(bright_key(false, live->night)),
                   effect_name(mode), color);
@@ -506,6 +574,22 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
                 int32_t m = get_int(e->cfg);
                 snprintf(text, sizeof(text), "%02d:%02d", (int)(m / 60), (int)(m % 60));
                 cJSON_AddStringToObject(o, e->key, text);
+                break;
+            }
+            case KIND_EFFECT: {
+                int32_t m = get_int(e->cfg);
+                cJSON_AddStringToObject(o, e->key,
+                                        m < 0    ? NIGHT_AS_DAY
+                                        : m == 0 ? NIGHT_OFF
+                                                 : effect_name(m));
+                break;
+            }
+            case KIND_COLOR: {
+                const char *name = COLOR_CUSTOM;
+                for (size_t c = 0; c < COLOR_COUNT; c++) {
+                    name = COLORS[c].rgb == get_int(e->cfg) ? COLORS[c].name : name;
+                }
+                cJSON_AddStringToObject(o, e->key, name);
                 break;
             }
             case KIND_TEXT:
@@ -676,8 +760,16 @@ static esp_err_t backlight_command(const cJSON *cmd, bool on, bool night, mqtt_h
         want = last;
         cJSON_AddNumberToObject(patch, "led.last", 0);
     }
-    if (effect && !find_effect(effect, LED_EFFECTS, LED_EFFECT_COUNT, 1, &want)) {
+    int32_t at_night = night ? get_int("night.mode") : -1, pick = 0;
+    if (effect && !find_effect(effect, LED_EFFECTS, LED_EFFECT_COUNT, 1, &pick)) {
         return ESP_ERR_INVALID_ARG;
+    }
+    if (at_night >= 0) { // the night has an effect of its own: change that one, as the menu does
+        if (pick || at_night == 0) {
+            cJSON_AddNumberToObject(patch, "night.mode", pick ? pick : -1);
+        }
+    } else if (pick) {
+        want = pick;
     }
     if (want != mode) {
         cJSON_AddNumberToObject(patch, "led.mode", want);
@@ -687,6 +779,32 @@ static esp_err_t backlight_command(const cJSON *cmd, bool on, bool night, mqtt_h
     }
     add_color(cmd, "led.color", patch);
     return ESP_OK;
+}
+
+/** An option of the selects KIND_EFFECT and KIND_COLOR as setting value. */
+static esp_err_t parse_option(const entity_t *e, const char *payload, size_t len, int32_t *v)
+{
+    char name[24];
+    if (len == 0 || len >= sizeof(name)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memcpy(name, payload, len);
+    name[len] = '\0';
+    if (e->kind == KIND_EFFECT) {
+        if (strcmp(name, NIGHT_AS_DAY) == 0 || strcmp(name, NIGHT_OFF) == 0) {
+            *v = strcmp(name, NIGHT_OFF) == 0 ? 0 : -1;
+            return ESP_OK;
+        }
+        return find_effect(name, LED_EFFECTS, LED_EFFECT_COUNT, 1, v) ? ESP_OK
+                                                                      : ESP_ERR_INVALID_ARG;
+    }
+    for (size_t i = 0; i < COLOR_COUNT; i++) {
+        if (strcmp(name, COLORS[i].name) == 0) {
+            *v = COLORS[i].rgb;
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_INVALID_ARG; // also "Custom": it names no colour
 }
 
 static esp_err_t stripe_command(const cJSON *cmd, bool on, mqtt_ha_memory_t *mem, cJSON *patch)
@@ -774,6 +892,10 @@ esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len, b
             err = parse_number(payload, len, &v);
             // the settings check the range (api_config_patch)
             cJSON_AddNumberToObject(p, e->cfg, round(v * e->factor));
+        } else if (e->kind == KIND_EFFECT || e->kind == KIND_COLOR) {
+            int32_t v = 0;
+            err = parse_option(e, payload, len, &v);
+            cJSON_AddNumberToObject(p, e->cfg, v);
         } else if (e->kind == KIND_TIME) {
             int minutes = 0;
             err = parse_time(payload, len, &minutes);

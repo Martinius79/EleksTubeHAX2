@@ -9,5 +9,5 @@ else()
     idf_component_register(SRCS "mqtt_ha_logic.c" "mqtt_ha.c"
                            INCLUDE_DIRS "include"
                            PRIV_REQUIRES api backlight board config esp_app_format esp_timer espressif__cjson
-                                         espressif__mqtt mbedtls net storage update)
+                                         espressif__mqtt mbedtls net nvs_flash storage update)
 endif()

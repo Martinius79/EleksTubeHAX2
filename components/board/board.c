@@ -86,7 +86,8 @@ static const board_profile_t s_profiles[] = {
         .cs = CS_GPIO(15, 2, 27, 14, 12, 13),
         // Q1 transistor: GPIO4 low = panels on; PWM dims in hardware. Boards without Q1
         // ignore the pin (always on): setting disp.hwdim off switches to software dimming.
-        .dim = {.mode = BOARD_DIM_PWM, .pin = 4, .active_low = true, .pwm_freq_hz = 20000},
+        .dim = {.mode = BOARD_DIM_PWM, .pin = 4, .active_low = true, .pwm_freq_hz = 20000,
+                .optional = true},
         .leds = {.pin = 5, .count = 6}, // 34 with the optional LED stripe (setting led.count)
         .input = {.type = BOARD_INPUT_ONE_BUTTON, .left = NONE, .mode = 0, .right = NONE,
                   .power = NONE, .sda = NONE, .scl = NONE, .irq = NONE},

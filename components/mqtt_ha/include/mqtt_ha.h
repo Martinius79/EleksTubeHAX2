@@ -33,7 +33,7 @@ typedef struct {
     const char *disc;         // mqtt.disc (discovery prefix)
     const char *const *faces; // available clock faces (select options, display effects)
     size_t face_count;
-    bool hwdim;  // the board can dim the panels in hardware ("Hardware dimming" entity)
+    bool hwdim;  // the dimming part may be missing ("Hardware dimming" entity, IPSTube Gen1)
     bool stripe; // the clock has an LED stripe below the tubes (its light, speed and direction)
 } mqtt_ha_device_t;
 
@@ -76,6 +76,13 @@ size_t mqtt_ha_entity_count(void);
  */
 esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *topic,
                             size_t topic_size, char **payload);
+
+/**
+ * True if entity `index` belongs to the night mode device, but to the clock itself in versions
+ * before D-037. Home Assistant does not move a known entity: once, its topic has to be emptied
+ * before the new discovery message.
+ */
+bool mqtt_ha_moved(size_t index);
 
 /**
  * Retained topics v1 left on the broker (its discovery messages and status, v1 base

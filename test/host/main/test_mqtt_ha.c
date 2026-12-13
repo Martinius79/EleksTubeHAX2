@@ -76,10 +76,10 @@ static void test_discovery(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_entity_count();
-    TEST_ASSERT_EQUAL(28, n);
+    TEST_ASSERT_EQUAL(32, n);
     // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
-        if (i >= 25) { // entities of earlier versions: their topics are emptied
+        if (i >= 27) { // entities of earlier versions: their topics are emptied
             char *none;
             TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED,
                               mqtt_ha_discovery(&DEV, i, topic, sizeof(topic), &none));
@@ -97,15 +97,20 @@ static void test_discovery(void)
             TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "state_topic"));
         }
         cJSON *d = cJSON_GetObjectItem(o, "device");
-        TEST_ASSERT_EQUAL_STRING("Kitchen clock", str(d, "name"));
+        bool night = mqtt_ha_moved(i); // a device of its own, connected to the clock
+        TEST_ASSERT_EQUAL_STRING(night ? "Kitchen clock Night mode" : "Kitchen clock",
+                                 str(d, "name"));
+        if (night) {
+            TEST_ASSERT_EQUAL_STRING("ipstube-a1b2c3", str(d, "via_device"));
+        }
         TEST_ASSERT_EQUAL_STRING("IPSTube", str(d, "manufacturer"));
         TEST_ASSERT_EQUAL_STRING(
-            "ipstube-a1b2c3",
+            night ? "ipstube-a1b2c3_night" : "ipstube-a1b2c3",
             cJSON_GetArrayItem(cJSON_GetObjectItem(d, "identifiers"), 0)->valuestring);
         TEST_ASSERT_EQUAL_STRING("v0.3.0", str(d, "sw_version"));
         cJSON_Delete(o);
     }
-    TEST_ASSERT_EQUAL_STRING("homeassistant/number/ipstube-a1b2c3/led_rainbow/config", topic);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/switch/ipstube-a1b2c3/twelve_hour/config", topic);
     cJSON *o = discovery(0, topic);
     TEST_ASSERT_EQUAL_STRING("homeassistant/light/ipstube-a1b2c3/display/config", topic);
     TEST_ASSERT_EQUAL_STRING("template", str(o, "schema"));
@@ -118,7 +123,7 @@ static void test_discovery(void)
     TEST_ASSERT_EQUAL_STRING("homeassistant/select/ipstube-a1b2c3/face/config", topic);
     TEST_ASSERT_EQUAL(2, cJSON_GetArraySize(cJSON_GetObjectItem(o, "options")));
     cJSON_Delete(o);
-    o = discovery(6, topic);
+    o = discovery(entity_index("wifi_signal"), topic);
     TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/ipstube-a1b2c3/wifi_signal/config", topic);
     TEST_ASSERT_NULL(cJSON_GetObjectItem(o, "command_topic"));
     TEST_ASSERT_EQUAL_STRING("diagnostic", str(o, "entity_category"));
@@ -133,6 +138,12 @@ static void test_discovery(void)
     o = discovery(entity_index("night_from"), topic);
     TEST_ASSERT_EQUAL_STRING("homeassistant/text/ipstube-a1b2c3/night_from/config", topic);
     TEST_ASSERT_NOT_NULL(cJSON_GetObjectItem(o, "pattern"));
+    cJSON_Delete(o);
+    o = discovery(entity_index("night_mode"), topic);
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(o, "name"))); // called like its device
+    cJSON_Delete(o);
+    o = discovery(entity_index("night_effect"), topic);
+    TEST_ASSERT_EQUAL(15, cJSON_GetArraySize(cJSON_GetObjectItem(o, "options")));
     cJSON_Delete(o);
     o = discovery(entity_index("restart"), topic);
     TEST_ASSERT_EQUAL_STRING("PRESS", str(o, "payload_press"));
@@ -281,7 +292,7 @@ static void test_state(void)
     TEST_ASSERT_EQUAL(0x10, cJSON_GetObjectItem(b, "r")->valueint);
     TEST_ASSERT_EQUAL(0x20, cJSON_GetObjectItem(b, "g")->valueint);
     TEST_ASSERT_EQUAL(0x30, cJSON_GetObjectItem(b, "b")->valueint);
-    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "twelve_hour")));
+    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(o, "format_24h")));
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "night_mode"))); // on by default
     TEST_ASSERT_EQUAL(-61, cJSON_GetObjectItem(o, "rssi")->valueint);
     TEST_ASSERT_EQUAL(3600, cJSON_GetObjectItem(o, "uptime")->valueint);
@@ -290,7 +301,8 @@ static void test_state(void)
     TEST_ASSERT_EQUAL_STRING("07:00", str(o, "night_to"));
     TEST_ASSERT_EQUAL_DOUBLE(20, cJSON_GetObjectItem(o, "night_display")->valuedouble); // 51
     TEST_ASSERT_EQUAL_DOUBLE(10, cJSON_GetObjectItem(o, "night_leds")->valuedouble);    // 26
-    TEST_ASSERT_EQUAL_DOUBLE(0, cJSON_GetObjectItem(o, "led_count")->valuedouble);
+    TEST_ASSERT_EQUAL_STRING("As by day", str(o, "night_effect"));
+    TEST_ASSERT_EQUAL_STRING("Red", str(o, "led_color2"));
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(o, "hw_dimming")));
     TEST_ASSERT_EQUAL_STRING("Europe/Berlin", str(o, "time_zone"));
     // diagnostics and firmware
@@ -494,7 +506,7 @@ static void test_select_and_switches(void)
     char face[32];
     cfg_get_str("clock.face", face, sizeof(face));
     TEST_ASSERT_EQUAL_STRING("nixie-glow", face);
-    TEST_ASSERT_EQUAL(ESP_OK, run("twelve_hour", "ON", &mem));
+    TEST_ASSERT_EQUAL(ESP_OK, run("format_24h", "OFF", &mem));
     TEST_ASSERT_EQUAL(0, value("clock.24h"));
     TEST_ASSERT_EQUAL(1, value("clock.lead0")); // on by default
     TEST_ASSERT_EQUAL(ESP_OK, run("leading_zero", "OFF", &mem));
@@ -510,6 +522,55 @@ static void test_select_and_switches(void)
     TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("bogus", "ON", &mem));
 }
 
+static esp_err_t run_at_night(const char *payload, mqtt_ha_memory_t *mem)
+{
+    char *patch, msg[96];
+    esp_err_t err = mqtt_ha_command("backlight", payload, strlen(payload), true, mem, &patch);
+    if (err == ESP_OK) {
+        err = api_config_patch(patch, strlen(patch), msg, sizeof(msg));
+        free(patch);
+    }
+    return err;
+}
+
+static void expect_backlight(bool night, bool on, const char *effect)
+{
+    mqtt_ha_live_t live = {.night = night};
+    char *text = mqtt_ha_state_json(&live);
+    cJSON *o = cJSON_Parse(text);
+    free(text);
+    cJSON *b = cJSON_GetObjectItem(o, "backlight");
+    TEST_ASSERT_EQUAL(on, cJSON_IsTrue(cJSON_GetObjectItem(b, "on")));
+    TEST_ASSERT_EQUAL_STRING(effect, str(b, "effect"));
+    cJSON_Delete(o);
+}
+
+static void test_night_effect_and_colour_2(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_color2", "Blue", &mem));
+    TEST_ASSERT_EQUAL(0x0000FF, value("led.color2"));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_color2", "Custom", &mem));
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_effect", "Candle", &mem));
+    TEST_ASSERT_EQUAL(10, value("night.mode"));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("night_effect", "Disco", &mem));
+    expect_backlight(false, true, "Constant");
+    expect_backlight(true, true, "Candle");
+    // an effect chosen at night changes the one of the night
+    TEST_ASSERT_EQUAL(ESP_OK, run_at_night("{\"state\":\"on\",\"effect\":\"Breath\"}", &mem));
+    TEST_ASSERT_EQUAL(4, value("night.mode"));
+    TEST_ASSERT_EQUAL(1, value("led.mode"));
+    // off at night; "on" then lights them as by day
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_effect", "Off", &mem));
+    expect_backlight(true, false, "");
+    expect_backlight(false, true, "Constant");
+    TEST_ASSERT_EQUAL(ESP_OK, run_at_night("{\"state\":\"on\"}", &mem));
+    expect_backlight(true, true, "Constant");
+    TEST_ASSERT_EQUAL(ESP_OK, run("night_effect", "As by day", &mem));
+    TEST_ASSERT_EQUAL(-1, value("night.mode"));
+}
+
 static void test_numbers_times_texts(void)
 {
     setup();
@@ -521,8 +582,7 @@ static void test_numbers_times_texts(void)
     TEST_ASSERT_EQUAL(ESP_OK, run("led_speed", "60", &mem));
     TEST_ASSERT_EQUAL(60, value("led.speed"));
     TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("led_pulse", "60", &mem)); // of earlier versions
-    TEST_ASSERT_EQUAL(ESP_OK, run("led_count", "34", &mem));
-    TEST_ASSERT_EQUAL(34, value("led.count"));
+    TEST_ASSERT_EQUAL(ESP_ERR_NOT_FOUND, run("led_count", "34", &mem));
     TEST_ASSERT_EQUAL(ESP_OK, run("hw_dimming", "OFF", &mem));
     TEST_ASSERT_EQUAL(0, value("disp.hwdim"));
     // out of range or not a number: refused, nothing changes
@@ -574,5 +634,6 @@ void run_mqtt_ha_tests(void)
     RUN_TEST(test_night_levels);
     RUN_TEST(test_select_and_switches);
     RUN_TEST(test_numbers_times_texts);
+    RUN_TEST(test_night_effect_and_colour_2);
     RUN_TEST(test_actions);
 }

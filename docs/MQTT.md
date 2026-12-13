@@ -42,9 +42,9 @@ scene that sets several values gives one update) and every 60 s:
 ```json
 {"display": {"on": true, "brightness": 255, "effect": "nixie-glow"},
  "backlight": {"on": true, "brightness": 128, "effect": "Constant", "r": 255, "g": 96, "b": 0},
- "face": "nixie-glow", "twelve_hour": false, "leading_zero": true, "night_mode": true,
+ "face": "nixie-glow", "format_24h": true, "leading_zero": true, "night_mode": true,
  "night_from": "22:00", "night_to": "07:00", "night_display": 20,
- "night_leds": 10, "led_speed": 100, "led_chime": false, "led_count": 0,
+ "night_leds": 10, "night_effect": "As by day", "led_color2": "Red", "led_speed": 100, "led_chime": false,
  "hw_dimming": true, "time_zone": "Europe/Berlin",
  "rssi": -61, "uptime": 3600, "ip": "192.0.2.7", "storage_free": 676,
  "fw": {"installed": "v0.3.0", "latest": "v0.3.0"}}
@@ -62,30 +62,36 @@ Values are in Home Assistant units: percent for the night levels (settings 0-255
 | `display` | light (template schema): on/off, brightness, effect = clock face | `{"state": "on", "brightness": 0-255, "effect": "<face>"}`, `{"state": "off"}` | `disp.on`, `disp.bright` / `night.bright`, `clock.face` |
 | `backlight` | light: on/off, brightness, RGB colour, effect | `{"state": "on", "brightness": n, "r": n, "g": n, "b": n, "effect": "Constant"}` | `led.mode` (off = 0; effects Constant, Rainbow, Pulse, Breath, Gradient, Nixie glow, Colour wave, Seconds, Digit flash, Candle, Sparkle, Scanner, Duo scanner), `led.bright` / `night.led`, `led.color` |
 | `face` | select | face name | `clock.face` |
-| `twelve_hour` | switch | `ON` / `OFF` | `clock.24h` (inverted) |
+| `format_24h` | switch | `ON` / `OFF` | `clock.24h` |
 | `leading_zero` | switch | `ON` / `OFF` | `clock.lead0` |
 | `night_mode` | switch | `ON` / `OFF` | `night.on` |
 | `wifi_signal` | sensor (diagnostic, dBm) | – | – |
 | `uptime` | sensor (diagnostic, s) | – | – |
 | `night_from`, `night_to` | text `HH:MM` | `23:30` | `night.start`, `night.end` |
+| `night_effect` | select: backlight effect at night | `As by day`, `Off` or an effect of `backlight` | `night.mode` (-1, 0, 1-13) |
 | `night_display`, `night_leds` | number, % | `0`-`100` | `night.bright`, `night.led` |
+| `led_color2` | select: second colour | `Orange`, `Red`, `Yellow`, `Green`, `Cyan`, `Blue`, `Purple`, `White`; shows `Custom` for any other colour set in the web UI | `led.color2` |
 | `led_speed` | number, %: speed of the moving effects, also pulse, breath and rainbow | `10`-`400` | `led.speed` |
 | `led_reverse` | switch: effects run from right to left | `ON` / `OFF` | `led.rev` |
 | `stripe` | light, only on clocks with an LED stripe (`led.count` above 6; elsewhere the topic is emptied, also for the next two) | as `backlight`, plus the effect `As the tubes` | `led2.mode` (off = 0, as the tubes = -1), `led2.bright` (relative to the tubes), `led2.color`. A colour gives the stripe an effect of its own |
+| `stripe_color2` | select, as `led_color2` | colour name | `led2.color2` |
 | `stripe_speed` | number, % | `10`-`400` | `led2.speed` |
 | `stripe_reverse` | switch: the stripe runs against the direction of the tubes | `ON` / `OFF` | `led2.rev` |
 | `led_chime` | switch: a rainbow runs across at every full hour | `ON` / `OFF` | `led.chime` |
-| `led_count` | number | `0`-`64` (0: board default; applies after a restart) | `led.count` |
-| `hw_dimming` | switch, only on boards that dim in hardware (elsewhere the topic is emptied) | `ON` / `OFF` | `disp.hwdim` |
+| `hw_dimming` | switch, only on the IPSTube Gen1, whose dimming transistor may be missing (elsewhere the topic is emptied) | `ON` / `OFF` | `disp.hwdim` |
 | `time_zone` | text | IANA name, e.g. `Europe/Berlin` | `time.tz` |
 | `restart` | button | `PRESS` | restarts the clock |
 | `firmware` | update: installed / latest version | `install` | installs the newest release (P5.2) |
 | `ip` | sensor (diagnostic) | – | – |
 | `storage_free` | sensor (diagnostic, kB): free space for faces | – | – |
 
+The `night_*` entities belong to a second device "<clock> Night mode", connected to the clock
+(D-037).
+
 Brightness works like the on-device menu: by day the lights show and set the day levels
 (`disp.bright`, `led.bright`), while the night levels apply (night mode on and inside its window)
-the night levels (`night.bright`, `night.led`). The state is sent again when the period changes.
+the night levels (`night.bright`, `night.led`). The backlight effect does the same while
+`night.mode` names an effect for the night. The state is sent again when the period changes.
 
 When it connects, the clock subscribes to the topics v1 left retained: the discovery topics of
 the v1 entities (`main`, `back`, `use_twelve_hours`, `blank_zero_hours`, `pulse_bpm`,

@@ -93,6 +93,7 @@ typedef struct {
     int8_t pin;           // display enable / dimming pin
     bool active_low;      // level (or PWM duty) that turns the panels on
     uint32_t pwm_freq_hz; // BOARD_DIM_PWM
+    bool optional;        // some boards of this type lack the dimming part: setting disp.hwdim
 } board_dim_t;
 
 typedef struct {

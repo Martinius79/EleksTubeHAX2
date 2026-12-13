@@ -19,6 +19,7 @@
 #include "mqtt_client.h"
 #include "mqtt_ha.h"
 #include "net.h"
+#include "nvs.h"
 #include "storage.h"
 #include "update.h"
 
@@ -311,6 +312,34 @@ static uint32_t faces_hash(void)
     return f.h;
 }
 
+// The entities of the night mode moved to a device of their own (mqtt_ha_moved()): done once per
+// clock, noted in NVS.
+#define NVS_NAMESPACE "mqtt_ha"
+#define NVS_LAYOUT    "layout"
+#define LAYOUT        2
+
+static bool layout_done(void)
+{
+    nvs_handle_t h;
+    uint8_t v = 0;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, NVS_LAYOUT, &v);
+        nvs_close(h);
+    }
+    return v >= LAYOUT;
+}
+
+static void layout_set_done(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) == ESP_OK) {
+        if (nvs_set_u8(h, NVS_LAYOUT, LAYOUT) == ESP_OK) {
+            nvs_commit(h);
+        }
+        nvs_close(h);
+    }
+}
+
 static void publish_discovery(void)
 {
     if (!s.disc[0]) {
@@ -339,11 +368,22 @@ static void publish_discovery(void)
         .disc = s.disc,
         .faces = (const char *const *)faces.names,
         .face_count = faces.n,
-        .hwdim = board &&
-                 (board->dim.mode == BOARD_DIM_PWM || board->dim.mode == BOARD_DIM_I2C_EXPANDER),
+        .hwdim = board && board->dim.optional,
         .stripe = backlight_has_stripe(),
     };
     char topic[MQTT_HA_TOPIC_MAX];
+    if (!layout_done()) {
+        for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
+            char *payload = NULL;
+            if (mqtt_ha_moved(i) &&
+                mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload) == ESP_OK) {
+                esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1);
+            }
+            free(payload);
+        }
+        vTaskDelay(pdMS_TO_TICKS(3000)); // Home Assistant removes them
+        layout_set_done();
+    }
     for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
         char *payload = NULL;
         esp_err_t err = mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload);

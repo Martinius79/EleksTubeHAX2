@@ -51,6 +51,7 @@ test('the stripe knows every effect of the tubes and "as the tubes"', () => {
   };
   assert.deepEqual(options('led.mode'), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   assert.deepEqual(options('led2.mode'), [-1, ...options('led.mode')]);
+  assert.deepEqual(options('night.mode'), options('led2.mode'));
   assert.equal(groupOf('led2.mode'), 'led2');
 });
 
