@@ -289,6 +289,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P7.5 DEsign dims in hardware – Owner's check of the PWM trial: works perfectly. The
+  enable pin only switches the panels' LEDA, so the profile is `BOARD_DIM_PWM` now (20 kHz, active
+  low) and `disp.trypwm` has no meaning there any more. Still dimmed in software: EleksTube, Gen2
+  (both tried), PunkCyber, NovelLife SE, Xunfeng (not tried), BeFunS and IPSTube without Q1 (no
+  dimming part).
 - 2026-12-13 – P7.1 PWM trial on the original EleksTube – Hard flicker between 90 and 100 %, dark
   below: the pin switches the supply of the panel controllers, which restart all the time. Software
   dimming stays; the PunkCyber has the same circuit. `disp.trypwm` is ignored and hidden on both

@@ -184,6 +184,7 @@ static const board_profile_t s_profiles[] = {
     {
         // P7.5: DEsign: small 80x160 ST7735S panels (red tab: visible area at (24, 0), BGR, no
         // inversion), direct CS lines, capacitive touch rings left / right, DS3231, buzzer.
+        // GPIO15 only switches the panels' LEDA, so PWM on it dims them (tried on the clock).
         .id = "design",
         .name = "DEsign (touch rings, 80x160)",
         .device = "D-Esign", .vendor = "D-Esign", .model = "D-Esign IPS Tube Clock",
@@ -192,7 +193,7 @@ static const board_profile_t s_profiles[] = {
                   .y_offset = 0, .bgr = true, .invert = false, .spi_mode = 0},
         .spi = {.mosi = 13, .sclk = 2, .dc = 16, .rst = 4, .freq_hz = 27000000},
         .cs = CS_GPIO(25, 26, 12, 14, 18, 17),
-        .dim = {.mode = BOARD_DIM_SWITCH, .pin = 15, .active_low = true},
+        .dim = {.mode = BOARD_DIM_PWM, .pin = 15, .active_low = true, .pwm_freq_hz = 20000},
         .leds = {.pin = 19, .count = 6},
         .input = {.type = BOARD_INPUT_TOUCH, .left = 32, .mode = NONE, .right = 33,
                   .power = NONE, .sda = NONE, .scl = NONE, .irq = NONE},
