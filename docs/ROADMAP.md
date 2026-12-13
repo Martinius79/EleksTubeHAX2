@@ -70,7 +70,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   2026-12-04; removed from the clock). Wanted: own curved tube shapes, thicker tube with a bright
   core and a strong halo, electrodes at the tube ends, mounting clips, dark blockout where the
   tube passes behind itself. Until then only `neon-outline` is shipped as neon face.
-- [ ] **P1.8** 🔌 – Face sets for software dimming: on clocks without hardware dimming (IPSTube
+- [x] **P1.8** 🔌 – *Not needed any more: software dimming by light with dithering (D-035),
+  accepted by the user 2026-12-13.* Original task: Face sets for software dimming: on clocks without hardware dimming (IPSTube
   Gen1 without Q1, other boards with `disp.hwdim` off) the generated faces look bad at low
   levels (user test 2026-12-10): scaling the pixels in RGB565 turns glows, halos and soft edges
   into coarse bands and dark fringes. Generate separate sets without such edge effects (hard
@@ -289,6 +290,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P7.4, P7.6 PWM trial finished, D-039; P1.8 done – Owner's check: NovelLife SE is dark
+  below 98 %, one panel flickers at 98 %; Xunfeng flickers at 99 % and is dark below. Every board
+  with a switch has been tried now, only the DEsign dims that way. `disp.trypwm`, `dim.no_pwm` and
+  `display.trypwm_setting` are removed. P1.8: no separate face sets, the new software dimming is
+  accepted. Not yet on the clocks.
 - 2026-12-13 – P7.3, P7.5, P7.7, P3.8, P1.8 owner's check – PunkCyber: the PWM trial ends like on the
   original EleksTube (nearly a copy of it), so `dim.no_pwm` is set and software dimming stays. The
   three steps of the power button work on PunkCyber, DEsign and MarvelTubes Gen1, the menu on

@@ -202,9 +202,7 @@ static void update_levels(const struct tm *t)
     bool redraw;
     const board_profile_t *board = board_get_active();
     bool hw = true;
-    if (board && board->dim.mode == BOARD_DIM_SWITCH) {
-        hw = !board->dim.no_pwm && cfg_bool("disp.trypwm", false);
-    } else if (board && board->dim.optional) {
+    if (board && board->dim.optional) {
         hw = cfg_bool("disp.hwdim", true);
     }
     esp_err_t err = display_set_brightness(lv.display, hw, &redraw);

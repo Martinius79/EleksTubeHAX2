@@ -68,11 +68,6 @@ export const META: Record<string, Meta> = {
     label: 'Dim with the panel backlight (hardware)',
     hint: 'Brightness does not change? Some IPSTubes lack the Q1 transistor - switch this off to dim by scaling the pixels.',
   },
-  'disp.trypwm': {
-    label: 'Experimental: dim the panels by PWM',
-    hint: 'Only for clocks without hardware dimming. Reduce the brightness and check the picture; switch it off again if it flickers, stays dark or shows garbage.',
-    advanced: true,
-  },
   'night.on': { label: 'Night mode' },
   'night.start': { label: 'From', widget: minutes },
   'night.end': { label: 'Until', widget: minutes },

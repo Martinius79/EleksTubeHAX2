@@ -162,7 +162,6 @@ export function SettingsPage() {
             (advanced || !metaOf(i.key, i.help).advanced) &&
             // without hardware dimming (no PWM pin) the switch changes nothing
             !(i.key === 'disp.hwdim' && status.data?.display?.hwdim_setting === false) &&
-            !(i.key === 'disp.trypwm' && status.data?.display?.trypwm_setting === false) &&
             // the LED stripe is an extra of a few clocks
             !(prefix === 'led2' && !status.data?.backlight?.stripe),
         ),

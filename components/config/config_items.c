@@ -27,7 +27,6 @@ const cfg_item_t cfg_items[] = {
     {"disp.bright",  CFG_TYPE_INT,  255,       0,   255,       NULL,            0,  "Display brightness", 0},
     {"disp.on",      CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Displays on (the power button switches them; on again after a power loss)", 0},
     {"disp.hwdim",   CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "IPSTube Gen1 only: dim by PWM (off: scale the pixels, for old boards without the Q1 transistor)", 0},
-    {"disp.trypwm",  CFG_TYPE_BOOL, 0,         0,   1,         NULL,            0,  "Experimental: PWM on the panel switch of boards without known hardware dimming", 0},
     {"night.on",     CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Night mode enabled", 0},
     {"night.start",  CFG_TYPE_INT,  22 * 60,   0,   24 * 60 - 1, NULL,          0,  "Night start, minutes after midnight", 0},
     {"night.end",    CFG_TYPE_INT,  7 * 60,    0,   24 * 60 - 1, NULL,          0,  "Night end, minutes after midnight", 0},

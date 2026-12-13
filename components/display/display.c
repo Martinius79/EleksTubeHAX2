@@ -180,9 +180,6 @@ esp_err_t display_set_brightness(uint8_t level, bool allow_hw, bool *redraw)
     if (s.bright_set && level == s.level && allow_hw == s.allow_hw) {
         return ESP_OK;
     }
-    if (s.bright_set && allow_hw != s.allow_hw && s.board->dim.mode == BOARD_DIM_SWITCH) {
-        s.lost = true; // PWM tried out or given up: the controllers may have lost their state
-    }
     s.bright_set = true;
     s.level = level;
     s.allow_hw = allow_hw;

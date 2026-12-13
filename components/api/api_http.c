@@ -220,11 +220,8 @@ static esp_err_t get_status(httpd_req_t *req)
         cJSON_AddBoolToObject(d, "hwdim",
                               board && (board->dim.mode == BOARD_DIM_PWM ||
                                         board->dim.mode == BOARD_DIM_I2C_EXPANDER));
-        // settings that only mean something on some boards: disp.hwdim (the part for it may be
-        // missing), disp.trypwm (PWM not proven)
+        // the setting disp.hwdim only means something where the part for it may be missing
         cJSON_AddBoolToObject(d, "hwdim_setting", board && board->dim.optional);
-        cJSON_AddBoolToObject(d, "trypwm_setting",
-                              board && board->dim.mode == BOARD_DIM_SWITCH && !board->dim.no_pwm);
     }
     // an LED stripe below the tubes has its own effect (led2.*)
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(o, "backlight"), "stripe",

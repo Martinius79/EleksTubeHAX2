@@ -43,7 +43,7 @@ typedef enum {
 
 typedef enum {
     BOARD_DIM_NONE,         // no hardware switch: software dimming only
-    BOARD_DIM_SWITCH,       // enable pin switches the panels on/off, software dimming
+    BOARD_DIM_SWITCH,       // enable pin switches the panels on/off, software dimming (D-039)
     BOARD_DIM_PWM,          // PWM on the enable pin dims the panels in hardware
     BOARD_DIM_I2C_EXPANDER, // brightness via the IO expander
 } board_dim_mode_t;
@@ -94,7 +94,6 @@ typedef struct {
     bool active_low;      // level (or PWM duty) that turns the panels on
     uint32_t pwm_freq_hz; // BOARD_DIM_PWM
     bool optional;        // some boards of this type lack the dimming part: setting disp.hwdim
-    bool no_pwm;          // BOARD_DIM_SWITCH: PWM tried, does not work (no disp.trypwm)
 } board_dim_t;
 
 typedef struct {
