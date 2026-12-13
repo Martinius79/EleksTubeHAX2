@@ -289,6 +289,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-13 – P7.3, P7.5, P7.7, P3.8, P1.8 owner's check – PunkCyber: the PWM trial ends like on the
+  original EleksTube (nearly a copy of it), so `dim.no_pwm` is set and software dimming stays. The
+  three steps of the power button work on PunkCyber, DEsign and MarvelTubes Gen1, the menu on
+  PunkCyber and MarvelTubes Gen1. Software dimming (D-035) looks much better than before;
+  `varisymbol` is not ideal, but acceptable. PWM not tried: NovelLife SE, Xunfeng.
 - 2026-12-13 – P7.5 DEsign dims in hardware – Owner's check of the PWM trial: works perfectly. The
   enable pin only switches the panels' LEDA, so the profile is `BOARD_DIM_PWM` now (20 kHz, active
   low) and `disp.trypwm` has no meaning there any more. Still dimmed in software: EleksTube, Gen2
