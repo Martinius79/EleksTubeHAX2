@@ -333,6 +333,11 @@ static bool take_back_night_mode(void)
     return found && v == 2;
 }
 
+/**
+ * QoS 0 for all messages here: with QoS 1 the client keeps a copy of each until the broker confirms
+ * it, about 20 KB at once. Nothing gets lost: a failed write ends the connection, and the next
+ * CONNECTED event announces everything again.
+ */
 static void publish_discovery(void)
 {
     if (!s.disc[0]) {
@@ -370,7 +375,7 @@ static void publish_discovery(void)
             char *payload = NULL;
             if (mqtt_ha_moved(i) &&
                 mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload) == ESP_OK) {
-                esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1);
+                esp_mqtt_client_publish(s.client, topic, "", 0, 0, 1);
             }
             free(payload);
         }
@@ -380,9 +385,9 @@ static void publish_discovery(void)
         char *payload = NULL;
         esp_err_t err = mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload);
         if (err == ESP_OK) {
-            esp_mqtt_client_publish(s.client, topic, payload, 0, 1, 1);
+            esp_mqtt_client_publish(s.client, topic, payload, 0, 0, 1);
         } else if (err == ESP_ERR_NOT_SUPPORTED) {
-            esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1); // not on this board
+            esp_mqtt_client_publish(s.client, topic, "", 0, 0, 1); // not on this board
         }
         free(payload);
     }
