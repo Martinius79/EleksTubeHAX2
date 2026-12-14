@@ -23,6 +23,31 @@ extern "C" {
 void clock_digits(const struct tm *t, bool h24, bool leading_zero,
                   uint8_t digits[BOARD_NUM_DIGITS]);
 
+/** When the date is shown (setting date.mode). */
+typedef enum {
+    CLOCK_DATE_OFF = 0,
+    CLOCK_DATE_ALTERNATING = 1, // for `secs` seconds in the middle of every `every` seconds
+    CLOCK_DATE_ONLY = 2,
+} clock_date_mode_t;
+
+/** Order of the date on the tubes, from the left (setting date.format). */
+typedef enum {
+    CLOCK_DATE_DMY = 0,
+    CLOCK_DATE_MDY = 1,
+    CLOCK_DATE_YMD = 2,
+} clock_date_format_t;
+
+/** Digits for the date, two each for day, month and year. Index convention as clock_digits(). */
+void clock_date_digits(const struct tm *t, clock_date_format_t format,
+                       uint8_t digits[BOARD_NUM_DIGITS]);
+
+/**
+ * Is the date shown at the local time `t`? The periods count from midnight, so with every = 60 the
+ * date comes at half a minute and the change of the minute stays visible. The date never takes
+ * more than half of a period.
+ */
+bool clock_date_shown(const struct tm *t, clock_date_mode_t mode, int every, int secs);
+
 /**
  * Bit mask of digits whose value changed (bit n = digit n); all digits if `force`.
  * Lets the renderer redraw only what changed - usually one digit per second.

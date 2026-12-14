@@ -49,6 +49,51 @@ static void test_digits_12h(void)
     TEST_ASSERT_TRUE(clock_is_pm(&pm));
 }
 
+static void expect_date(const char *want, clock_date_format_t format)
+{
+    struct tm t = {.tm_mday = 4, .tm_mon = 11, .tm_year = 126}; // 4 December 2026
+    uint8_t d[BOARD_NUM_DIGITS];
+    clock_date_digits(&t, format, d);
+    char out[BOARD_NUM_DIGITS + 1] = "";
+    for (int i = 0; i < BOARD_NUM_DIGITS; i++) {
+        out[i] = (char)('0' + d[BOARD_NUM_DIGITS - 1 - i]);
+    }
+    TEST_ASSERT_EQUAL_STRING(want, out);
+}
+
+static void test_date_digits(void)
+{
+    expect_date("041226", CLOCK_DATE_DMY);
+    expect_date("120426", CLOCK_DATE_MDY);
+    expect_date("261204", CLOCK_DATE_YMD);
+}
+
+/** Seconds of the hour from 10:00 in which the date is shown. */
+static int date_seconds(clock_date_mode_t mode, int every, int secs)
+{
+    int n = 0;
+    for (int i = 0; i < 3600; i++) {
+        struct tm t = {.tm_hour = 10, .tm_min = i / 60, .tm_sec = i % 60};
+        n += clock_date_shown(&t, mode, every, secs);
+    }
+    return n;
+}
+
+static void test_date_alternates(void)
+{
+    TEST_ASSERT_EQUAL(0, date_seconds(CLOCK_DATE_OFF, 60, 5));
+    TEST_ASSERT_EQUAL(3600, date_seconds(CLOCK_DATE_ONLY, 60, 5));
+    TEST_ASSERT_EQUAL(60 * 5, date_seconds(CLOCK_DATE_ALTERNATING, 60, 5));
+    TEST_ASSERT_EQUAL(5, date_seconds(CLOCK_DATE_ALTERNATING, 3600, 5));
+    TEST_ASSERT_EQUAL(1800, date_seconds(CLOCK_DATE_ALTERNATING, 10, 60)); // at most half
+    const struct tm before = {.tm_sec = 29}, first = {.tm_sec = 30}, last = {.tm_sec = 34},
+                    after = {.tm_sec = 35};
+    TEST_ASSERT_FALSE(clock_date_shown(&before, CLOCK_DATE_ALTERNATING, 60, 5));
+    TEST_ASSERT_TRUE(clock_date_shown(&first, CLOCK_DATE_ALTERNATING, 60, 5));
+    TEST_ASSERT_TRUE(clock_date_shown(&last, CLOCK_DATE_ALTERNATING, 60, 5));
+    TEST_ASSERT_FALSE(clock_date_shown(&after, CLOCK_DATE_ALTERNATING, 60, 5));
+}
+
 static void test_window_with_and_without_midnight_wrap(void)
 {
     // 22:00-07:00 wraps over midnight
@@ -168,6 +213,8 @@ void run_clock_tests(void)
 {
     RUN_TEST(test_digits_24h);
     RUN_TEST(test_digits_12h);
+    RUN_TEST(test_date_digits);
+    RUN_TEST(test_date_alternates);
     RUN_TEST(test_window_with_and_without_midnight_wrap);
     RUN_TEST(test_night_levels_follow_the_window);
     RUN_TEST(test_manual_change_lasts_until_the_period_changes);

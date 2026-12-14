@@ -76,10 +76,10 @@ static void test_discovery(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_entity_count();
-    TEST_ASSERT_EQUAL(32, n);
+    TEST_ASSERT_EQUAL(36, n);
     // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
-        if (i >= 27) { // entities of earlier versions: their topics are emptied
+        if (i >= 31) { // entities of earlier versions: their topics are emptied
             char *none;
             TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED,
                               mqtt_ha_discovery(&DEV, i, topic, sizeof(topic), &none));
@@ -538,6 +538,31 @@ static void expect_backlight(bool night, bool on, const char *effect)
     cJSON_Delete(o);
 }
 
+static void test_date(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    char topic[MQTT_HA_TOPIC_MAX];
+    cJSON *o = discovery(entity_index("date"), topic);
+    TEST_ASSERT_EQUAL(3, cJSON_GetArraySize(cJSON_GetObjectItem(o, "options")));
+    TEST_ASSERT_EQUAL_STRING("{{ value_json.date }}", str(o, "value_template"));
+    cJSON_Delete(o);
+    TEST_ASSERT_EQUAL(ESP_OK, run("date", "Alternating", &mem));
+    TEST_ASSERT_EQUAL(1, value("date.mode"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("date_format", "Year month day", &mem));
+    TEST_ASSERT_EQUAL(2, value("date.format"));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("date", "Sometimes", &mem));
+    TEST_ASSERT_EQUAL(ESP_OK, run("date_every", "300", &mem));
+    TEST_ASSERT_EQUAL(300, value("date.every"));
+    mqtt_ha_live_t live = {0};
+    char *text = mqtt_ha_state_json(&live);
+    o = cJSON_Parse(text);
+    free(text);
+    TEST_ASSERT_EQUAL_STRING("Alternating", str(o, "date"));
+    TEST_ASSERT_EQUAL_STRING("Year month day", str(o, "date_format"));
+    cJSON_Delete(o);
+}
+
 static void test_night_effect_and_colour_2(void)
 {
     setup();
@@ -629,6 +654,7 @@ void run_mqtt_ha_tests(void)
     RUN_TEST(test_night_levels);
     RUN_TEST(test_select_and_switches);
     RUN_TEST(test_numbers_times_texts);
+    RUN_TEST(test_date);
     RUN_TEST(test_night_effect_and_colour_2);
     RUN_TEST(test_actions);
 }

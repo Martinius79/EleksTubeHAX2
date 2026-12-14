@@ -505,9 +505,35 @@ static const menu_item_t ITEMS_DISPLAY[] = {
     {.label = "Hardware dimming", .kind = MENU_BOOL, .key = "disp.hwdim"},
 };
 
+static const char *const DATE_MODES[] = {"Off", "Alternating", "Date only"};
+static const char *const DATE_FORMATS[] = {"Day month year", "Month day year", "Year month day"};
+static const char *const DATE_EVERY_NAMES[] = {"30 s", "1 min", "2 min", "5 min", "10 min", "1 h"};
+static const int32_t DATE_EVERY_VALUES[] = {30, 60, 120, 300, 600, 3600};
+
+static const menu_item_t ITEMS_DATE[] = {
+    {.label = "Show date",
+     .kind = MENU_CHOICE,
+     .key = "date.mode",
+     .names = DATE_MODES,
+     .count = COUNT(DATE_MODES)},
+    {.label = "Format",
+     .kind = MENU_CHOICE,
+     .key = "date.format",
+     .names = DATE_FORMATS,
+     .count = COUNT(DATE_FORMATS)},
+    {.label = "Every",
+     .kind = MENU_CHOICE,
+     .key = "date.every",
+     .names = DATE_EVERY_NAMES,
+     .values = DATE_EVERY_VALUES,
+     .count = COUNT(DATE_EVERY_NAMES)},
+    {.label = "Seconds", .kind = MENU_INT, .key = "date.secs", .min = 1, .max = 60, .step = 1},
+};
+
 static const menu_item_t ITEMS_TIME[] = {
     {.label = "24 hours", .kind = MENU_BOOL, .key = "clock.24h"},
     {.label = "Leading zero", .kind = MENU_BOOL, .key = "clock.lead0"},
+    {.label = "Date", .kind = MENU_SUB, .sub = ITEMS_DATE, .count = COUNT(ITEMS_DATE)},
     {.label = "Set time", .kind = MENU_TIME, .get = get_clock, .set = set_clock},
 };
 
@@ -1139,7 +1165,14 @@ static void draw(bool new_second)
             struct tm t;
             local_now(&t);
             uint8_t digits[BOARD_NUM_DIGITS];
-            clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false), digits);
+            if (clock_date_shown(&t, (clock_date_mode_t)cfg_int("date.mode", CLOCK_DATE_OFF),
+                                 cfg_int("date.every", 60), cfg_int("date.secs", 5))) {
+                clock_date_digits(&t, (clock_date_format_t)cfg_int("date.format", CLOCK_DATE_DMY),
+                                  digits);
+            } else {
+                clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false),
+                             digits);
+            }
             uint32_t changed = 0;
             for (int d = 0; d < BOARD_NUM_DIGITS; d++) {
                 changed |= (uint32_t)(digits[d] != s.shown_digits[d]) << d;

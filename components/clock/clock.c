@@ -23,6 +23,35 @@ void clock_digits(const struct tm *t, bool h24, bool leading_zero, uint8_t digit
     }
 }
 
+void clock_date_digits(const struct tm *t, clock_date_format_t format,
+                       uint8_t digits[BOARD_NUM_DIGITS])
+{
+    int day = t->tm_mday, month = t->tm_mon + 1, year = t->tm_year % 100;
+    int left = day, middle = month, right = year;
+    if (format == CLOCK_DATE_MDY) {
+        left = month;
+        middle = day;
+    } else if (format == CLOCK_DATE_YMD) {
+        left = year;
+        right = day;
+    }
+    digits[0] = (uint8_t)(right % 10);
+    digits[1] = (uint8_t)(right / 10);
+    digits[2] = (uint8_t)(middle % 10);
+    digits[3] = (uint8_t)(middle / 10);
+    digits[4] = (uint8_t)(left % 10);
+    digits[5] = (uint8_t)(left / 10);
+}
+
+bool clock_date_shown(const struct tm *t, clock_date_mode_t mode, int every, int secs)
+{
+    if (mode != CLOCK_DATE_ALTERNATING || every < 2) {
+        return mode == CLOCK_DATE_ONLY;
+    }
+    int at = (t->tm_hour * 3600 + t->tm_min * 60 + t->tm_sec) % every - every / 2;
+    return at >= 0 && at < secs; // the period ends after its second half, so this is the limit
+}
+
 uint8_t clock_changed(const uint8_t prev[BOARD_NUM_DIGITS], const uint8_t now[BOARD_NUM_DIGITS],
                       bool force)
 {

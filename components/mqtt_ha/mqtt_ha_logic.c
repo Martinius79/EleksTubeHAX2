@@ -22,6 +22,7 @@ typedef enum {
     KIND_TIME,   // minutes after midnight `cfg`, shown as "HH:MM" (HA text entity)
     KIND_TEXT,   // string setting `cfg`
     KIND_EFFECT, // backlight effect `cfg` at night (select)
+    KIND_CHOICE, // int setting `cfg`, 0 is the first of `names` (select)
     KIND_COLOR,  // colour setting `cfg`, one of BL_COLOR_NAMES (select)
     KIND_BUTTON, // an action (mqtt_ha_action())
     KIND_UPDATE, // firmware: installed / latest version, install (mqtt_ha_action())
@@ -40,6 +41,8 @@ typedef struct {
     double min, max, step; // numbers: range in Home Assistant units
     double factor;         // numbers: setting = HA value * factor; switches: < 0 inverts
     const char *unit;
+    const char *const *names; // options of KIND_CHOICE
+    size_t name_count;
     need_t need;
     bool night; // was on a device of its own for a while (D-037)
 } entity_t;
@@ -48,6 +51,12 @@ typedef struct {
 #define NUM(c, lo, hi, st, f, u) .cfg = c, .min = lo, .max = hi, .step = st, .factor = f, .unit = u
 // percent in Home Assistant, 0..255 in the settings
 #define PERCENT(c) NUM(c, 0, 100, 1, 2.55, "%")
+
+#define CHOICE(c, n) .cfg = c, .names = n, .name_count = sizeof(n) / sizeof((n)[0])
+
+// as in the on-device menu (main/ui.c)
+static const char *const DATE_MODES[] = {"Off", "Alternating", "Date only"};
+static const char *const DATE_FORMATS[] = {"Day month year", "Month day year", "Year month day"};
 
 // Home Assistant sorts by name: what belongs together starts with the same words (D-038).
 static const entity_t ENTITIES[] = {
@@ -58,6 +67,14 @@ static const entity_t ENTITIES[] = {
      .cfg = "clock.24h", .factor = 1},
     {E("leading_zero", "switch", KIND_SWITCH, "Clock leading zero", "mdi:numeric-0-box-outline"),
      .cfg = "clock.lead0", .factor = 1},
+    {E("date", "select", KIND_CHOICE, "Clock date", "mdi:calendar"),
+     CHOICE("date.mode", DATE_MODES)},
+    {E("date_every", "number", KIND_NUMBER, "Clock date every", "mdi:calendar-sync"),
+     NUM("date.every", 10, 3600, 1, 1, "s")},
+    {E("date_secs", "number", KIND_NUMBER, "Clock date for", "mdi:calendar-clock"),
+     NUM("date.secs", 1, 60, 1, 1, "s")},
+    {E("date_format", "select", KIND_CHOICE, "Clock date format", "mdi:calendar-text"),
+     CHOICE("date.format", DATE_FORMATS)},
     {E("wifi_signal", "sensor", KIND_SENSOR, "WiFi signal", "mdi:wifi")},
     {E("uptime", "sensor", KIND_SENSOR, "Uptime", "mdi:timer-outline")},
     // night mode
@@ -284,6 +301,12 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
             cJSON_AddStringToObject(o, "entity_category", "config");
             break;
         }
+        case KIND_CHOICE:
+            add_names(o, "options", e->names, e->name_count);
+            snprintf(buf, sizeof(buf), "{{ value_json.%s }}", e->key);
+            cJSON_AddStringToObject(o, "value_template", buf);
+            cJSON_AddStringToObject(o, "entity_category", "config");
+            break;
         case KIND_COLOR: {
             cJSON *a = cJSON_AddArrayToObject(o, "options");
             for (size_t i = 0; i < BL_COLOR_COUNT; i++) {
@@ -568,6 +591,11 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
                                                  : effect_name(m));
                 break;
             }
+            case KIND_CHOICE: { // the settings check the range
+                size_t c = (size_t)get_int(e->cfg);
+                cJSON_AddStringToObject(o, e->key, c < e->name_count ? e->names[c] : "");
+                break;
+            }
             case KIND_COLOR: {
                 const char *name = COLOR_CUSTOM;
                 for (size_t c = 0; c < BL_COLOR_COUNT; c++) {
@@ -765,7 +793,7 @@ static esp_err_t backlight_command(const cJSON *cmd, bool on, bool night, mqtt_h
     return ESP_OK;
 }
 
-/** An option of the selects KIND_EFFECT and KIND_COLOR as setting value. */
+/** An option of the selects KIND_EFFECT, KIND_CHOICE and KIND_COLOR as setting value. */
 static esp_err_t parse_option(const entity_t *e, const char *payload, size_t len, int32_t *v)
 {
     char name[24];
@@ -781,6 +809,15 @@ static esp_err_t parse_option(const entity_t *e, const char *payload, size_t len
         }
         return find_effect(name, LED_EFFECTS, LED_EFFECT_COUNT, 1, v) ? ESP_OK
                                                                       : ESP_ERR_INVALID_ARG;
+    }
+    if (e->kind == KIND_CHOICE) {
+        for (size_t i = 0; i < e->name_count; i++) {
+            if (strcmp(name, e->names[i]) == 0) {
+                *v = (int32_t)i;
+                return ESP_OK;
+            }
+        }
+        return ESP_ERR_INVALID_ARG;
     }
     for (size_t i = 0; i < BL_COLOR_COUNT; i++) {
         if (strcmp(name, BL_COLOR_NAMES[i]) == 0) {
@@ -876,7 +913,7 @@ esp_err_t mqtt_ha_command(const char *entity, const char *payload, size_t len, b
             err = parse_number(payload, len, &v);
             // the settings check the range (api_config_patch)
             cJSON_AddNumberToObject(p, e->cfg, round(v * e->factor));
-        } else if (e->kind == KIND_EFFECT || e->kind == KIND_COLOR) {
+        } else if (e->kind == KIND_EFFECT || e->kind == KIND_CHOICE || e->kind == KIND_COLOR) {
             int32_t v = 0;
             err = parse_option(e, payload, len, &v);
             cJSON_AddNumberToObject(p, e->cfg, v);

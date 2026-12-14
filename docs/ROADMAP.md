@@ -225,7 +225,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
   menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
 - [ ] **P8.3** – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
-- [ ] **P8.4** – Date mode (switchable / timed rotation; small date digits variant).
+- [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
+  Switchable and alternating are built (`date.*`); open: check on a clock, small digits.
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
   same signal actions as the alarm (P8.6).
 - [ ] **P8.6** 🔌 – Alarm and signal actions, shared by alarm, countdown end and timers:
@@ -290,6 +291,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-14 – P8.4 date on the tubes – New settings `date.mode` (off, alternating, only the date),
+  `date.format` (day month year, month day year, year month day), `date.every` and `date.secs`, also
+  in the menu (Time > Date), the web UI and Home Assistant. Off by default. Alternating shows the
+  date in the middle of each period, with the defaults from second 30 to 34 of every minute, so the
+  change of the minute stays visible. Not yet seen on a clock. Open: the variant with small digits,
+  which the face renderer cannot draw yet.
+- 2026-12-14 – P7.9, Phase 7 owner's check – MarvelTubes Mini #1 and the third IPSTube H401 (without
+  stripe), both moved from v1 today, look right. The long-run recorder watches only one of the old
+  IPSTubes now: their unshielded ESP32 disturbs radio nearby.
 - 2026-12-14 – P7.6 heap drop of the Xunfeng – Cause of the 508 bytes the recorder found: the WiFi
   driver allocates up to 32 packet buffers of 1.6 KB on demand, 51 KB of 58 KB free. Three bursts of
   50 UDP packets left 628 bytes on 2d1d75c, 200 packets 452; API requests, also seven at once, do
