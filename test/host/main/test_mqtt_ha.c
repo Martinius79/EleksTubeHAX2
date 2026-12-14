@@ -543,7 +543,9 @@ static void test_night_effect_and_colour_2(void)
     setup();
     mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
     TEST_ASSERT_EQUAL(ESP_OK, run("led_color2", "Blue", &mem));
-    TEST_ASSERT_EQUAL(0x0000FF, value("led.color2"));
+    TEST_ASSERT_EQUAL(0x7FACFF, value("led.color2")); // blue of Home Assistant's light dialog
+    TEST_ASSERT_EQUAL(ESP_OK, run("led_color2", "Cyan", &mem)); // the last one of the list
+    TEST_ASSERT_EQUAL(0x00FFFF, value("led.color2"));
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("led_color2", "Custom", &mem));
     TEST_ASSERT_EQUAL(ESP_OK, run("night_effect", "Candle", &mem));
     TEST_ASSERT_EQUAL(10, value("night.mode"));

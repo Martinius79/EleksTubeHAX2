@@ -237,8 +237,8 @@ static void test_back_and_cancel_restore_the_old_value(void)
     expect_value(0, "Off"); // wraps
     menu_cancel(&m);
     TEST_ASSERT_EQUAL(1, get("led.mode"));
-    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_int("led.mode", 4)); // not in the list: shown as "-"
-    expect_value(0, "-");
+    TEST_ASSERT_EQUAL(ESP_OK, cfg_set_int("led.mode", 4)); // not in the list: shown as "Custom"
+    expect_value(0, "Custom");
 }
 
 static void test_bool_toggles_on_ok(void)

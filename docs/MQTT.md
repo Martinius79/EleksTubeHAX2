@@ -70,7 +70,7 @@ Values are in Home Assistant units: percent for the night levels (settings 0-255
 | `night_from`, `night_to` | text `HH:MM` | `23:30` | `night.start`, `night.end` |
 | `night_effect` | select: backlight effect at night | `As by day`, `Off` or an effect of `backlight` | `night.mode` (-1, 0, 1-13) |
 | `night_display`, `night_leds` | number, % | `0`-`100` | `night.bright`, `night.led` |
-| `led_color2` | select: second colour | `Orange`, `Red`, `Yellow`, `Green`, `Cyan`, `Blue`, `Purple`, `White`; shows `Custom` for any other colour set in the web UI | `led.color2` |
+| `led_color2` | select: second colour | `Orange`, `Light orange`, `Warm white`, `White`, `Blue`, `Purple`, `Pink`, `Red` (the default colours of the light dialog in Home Assistant), `Yellow`, `Green`, `Cyan`; shows `Custom` for any other colour | `led.color2` |
 | `led_speed` | number, %: speed of the moving effects, also pulse, breath and rainbow | `10`-`400` | `led.speed` |
 | `led_reverse` | switch: effects run from right to left | `ON` / `OFF` | `led.rev` |
 | `stripe` | light, only on clocks with an LED stripe (`led.count` above 6; elsewhere the topic is emptied, also for the next two) | as `backlight`, plus the effect `As the tubes` | `led2.mode` (off = 0, as the tubes = -1), `led2.bright` (relative to the tubes), `led2.color`. A colour gives the stripe an effect of its own |

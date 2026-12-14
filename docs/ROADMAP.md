@@ -290,6 +290,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-14 – P8.15 colours as in Home Assistant – A colour picked from the defaults of Home
+  Assistant's light dialog showed as "-" in the menu. Menu and colour selects now share one table
+  (`bl_colors.h`) with exactly those eight values (new: Light orange, Warm white, Pink); Yellow,
+  Green and Cyan stay, Home Assistant has none. A value outside a list shows as "Custom" in the
+  menu. Defaults of `led.color` / `led.color2` (and `led2.*`) follow to the new Orange and Red.
+  Home Assistant's conversion to hue / saturation and back returns all eight unchanged
+  (calculated). Saved old values, e.g. 0xFF0000, show as "Custom" until a colour is picked again.
 - 2026-12-13 – P5.8 web server blocked by a broken upload – e0c93db went to 14 of 15 clocks. On the
   NovelLife SE the WiFi broke down during the upload; clock and MQTT went on, but the web server
   reset every new connection. Its log after a restart from Home Assistant: the upload stopped after

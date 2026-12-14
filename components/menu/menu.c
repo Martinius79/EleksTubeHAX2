@@ -358,7 +358,7 @@ void menu_value(const menu_t *m, size_t i, char out[MENU_VALUE])
             break;
         case MENU_CHOICE: {
             int c = choice_index(it, get_value(m, it));
-            snprintf(out, MENU_VALUE, "%s", c < 0 ? "-" : it->names[c]);
+            snprintf(out, MENU_VALUE, "%s", c < 0 ? "Custom" : it->names[c]);
             break;
         }
         case MENU_FACE:

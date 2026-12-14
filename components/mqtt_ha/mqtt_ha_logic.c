@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bl_colors.h"
 #include "cJSON.h"
 #include "config.h"
 #include "mqtt_ha.h"
@@ -21,7 +22,7 @@ typedef enum {
     KIND_TIME,   // minutes after midnight `cfg`, shown as "HH:MM" (HA text entity)
     KIND_TEXT,   // string setting `cfg`
     KIND_EFFECT, // backlight effect `cfg` at night (select)
-    KIND_COLOR,  // colour setting `cfg`, one of COLORS (select)
+    KIND_COLOR,  // colour setting `cfg`, one of BL_COLOR_NAMES (select)
     KIND_BUTTON, // an action (mqtt_ha_action())
     KIND_UPDATE, // firmware: installed / latest version, install (mqtt_ha_action())
     KIND_SENSOR
@@ -122,13 +123,7 @@ static const char *const STRIPE_EFFECTS[] = {
 
 static const char NIGHT_AS_DAY[] = "As by day", NIGHT_OFF[] = "Off";
 
-// the colours of the on-device menu (main/ui.c); any other one, set in the web UI, is "Custom"
-static const struct {
-    const char *name;
-    int32_t rgb;
-} COLORS[] = {{"Orange", 0xFF6000}, {"Red", 0xFF0000},  {"Yellow", 0xFFC000}, {"Green", 0x00FF00},
-              {"Cyan", 0x00FFFF},   {"Blue", 0x0000FF}, {"Purple", 0x8000FF}, {"White", 0xFFFFFF}};
-#define COLOR_COUNT (sizeof(COLORS) / sizeof(COLORS[0]))
+// any colour that is not in BL_COLOR_VALUES, as in the on-device menu
 static const char COLOR_CUSTOM[] = "Custom";
 
 // Home Assistant fills these command templates; the clock parses the JSON in mqtt_ha_command().
@@ -291,8 +286,8 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
         }
         case KIND_COLOR: {
             cJSON *a = cJSON_AddArrayToObject(o, "options");
-            for (size_t i = 0; i < COLOR_COUNT; i++) {
-                cJSON_AddItemToArray(a, cJSON_CreateString(COLORS[i].name));
+            for (size_t i = 0; i < BL_COLOR_COUNT; i++) {
+                cJSON_AddItemToArray(a, cJSON_CreateString(BL_COLOR_NAMES[i]));
             }
             cJSON_AddItemToArray(a, cJSON_CreateString(COLOR_CUSTOM));
             snprintf(buf, sizeof(buf), "{{ value_json.%s }}", e->key);
@@ -575,8 +570,8 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
             }
             case KIND_COLOR: {
                 const char *name = COLOR_CUSTOM;
-                for (size_t c = 0; c < COLOR_COUNT; c++) {
-                    name = COLORS[c].rgb == get_int(e->cfg) ? COLORS[c].name : name;
+                for (size_t c = 0; c < BL_COLOR_COUNT; c++) {
+                    name = BL_COLOR_VALUES[c] == get_int(e->cfg) ? BL_COLOR_NAMES[c] : name;
                 }
                 cJSON_AddStringToObject(o, e->key, name);
                 break;
@@ -787,9 +782,9 @@ static esp_err_t parse_option(const entity_t *e, const char *payload, size_t len
         return find_effect(name, LED_EFFECTS, LED_EFFECT_COUNT, 1, v) ? ESP_OK
                                                                       : ESP_ERR_INVALID_ARG;
     }
-    for (size_t i = 0; i < COLOR_COUNT; i++) {
-        if (strcmp(name, COLORS[i].name) == 0) {
-            *v = COLORS[i].rgb;
+    for (size_t i = 0; i < BL_COLOR_COUNT; i++) {
+        if (strcmp(name, BL_COLOR_NAMES[i]) == 0) {
+            *v = BL_COLOR_VALUES[i];
             return ESP_OK;
         }
     }

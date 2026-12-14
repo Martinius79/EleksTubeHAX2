@@ -23,6 +23,7 @@
 #include <time.h>
 
 #include "backlight.h"
+#include "bl_colors.h"
 #include "board.h"
 #include "clock.h"
 #include "config.h"
@@ -386,10 +387,6 @@ static const int32_t STRIPE_MODE_VALUES[] = {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1
 static const char *const SPEED_NAMES[] = {"25 %",  "50 %",  "75 %",  "100 %",
                                           "150 %", "200 %", "300 %", "400 %"};
 static const int32_t SPEED_VALUES[] = {25, 50, 75, 100, 150, 200, 300, 400};
-static const char *const COLOR_NAMES[] = {"Orange", "Red",  "Yellow", "Green",
-                                          "Cyan",   "Blue", "Purple", "White"};
-static const int32_t COLOR_VALUES[] = {0xFF6000, 0xFF0000, 0xFFC000, 0x00FF00,
-                                       0x00FFFF, 0x0000FF, 0x8000FF, 0xFFFFFF};
 
 #define COUNT(a) ((uint8_t)(sizeof(a) / sizeof((a)[0])))
 
@@ -403,15 +400,15 @@ static const menu_item_t ITEMS_STRIPE[] = {
     {.label = "Colour",
      .kind = MENU_CHOICE,
      .key = "led2.color",
-     .names = COLOR_NAMES,
-     .values = COLOR_VALUES,
-     .count = COUNT(COLOR_NAMES)},
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
     {.label = "Colour 2",
      .kind = MENU_CHOICE,
      .key = "led2.color2",
-     .names = COLOR_NAMES,
-     .values = COLOR_VALUES,
-     .count = COUNT(COLOR_NAMES)},
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
     {.label = "Brightness",
      .kind = MENU_INT,
      .percent = true,
@@ -438,15 +435,15 @@ static const menu_item_t ITEMS_LIGHT[] = {
     {.label = "Colour",
      .kind = MENU_CHOICE,
      .key = "led.color",
-     .names = COLOR_NAMES,
-     .values = COLOR_VALUES,
-     .count = COUNT(COLOR_NAMES)},
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
     {.label = "Colour 2",
      .kind = MENU_CHOICE,
      .key = "led.color2",
-     .names = COLOR_NAMES,
-     .values = COLOR_VALUES,
-     .count = COUNT(COLOR_NAMES)},
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
     {.label = "Brightness",
      .kind = MENU_INT,
      .percent = true,

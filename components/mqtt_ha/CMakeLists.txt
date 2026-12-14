@@ -3,7 +3,7 @@
 if(IDF_TARGET STREQUAL "linux")
     idf_component_register(SRCS "mqtt_ha_logic.c"
                            INCLUDE_DIRS "include"
-                           PRIV_REQUIRES config espressif__cjson)
+                           PRIV_REQUIRES backlight config espressif__cjson)
     target_link_libraries(${COMPONENT_LIB} PRIVATE m)  # round() from libm on the host
 else()
     idf_component_register(SRCS "mqtt_ha_logic.c" "mqtt_ha.c"
