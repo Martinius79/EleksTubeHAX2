@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <sys/lock.h>
 
 #include "esp_app_desc.h"
 #include "esp_check.h"
@@ -15,6 +16,9 @@
 #include "sdkconfig.h"
 
 static const char *TAG = "ota";
+
+// ESP-IDF maps one image at a time to check it; a second task would get an error instead
+static _lock_t s_image_lock;
 
 static struct {
     bool busy;
@@ -146,11 +150,13 @@ esp_err_t ota_finish(char *version, size_t version_size, char *msg, size_t msg_s
         ota_abort();
         return ESP_ERR_INVALID_SIZE;
     }
+    _lock_acquire(&s_image_lock);
     esp_err_t err = esp_ota_end(s.handle); // checks segments, checksum and SHA-256
     s.started = false;
     if (err == ESP_OK) {
         err = esp_ota_set_boot_partition(s.target);
     }
+    _lock_release(&s_image_lock);
     s.busy = false;
     if (err != ESP_OK) {
         set_msg(msg, msg_size,
@@ -242,7 +248,9 @@ void ota_get_status(ota_status_t *out)
             snprintf(out->other_version, sizeof(out->other_version), "%s", desc.version);
         }
     }
+    _lock_acquire(&s_image_lock);
     out->rollback_possible = esp_ota_check_rollback_is_possible();
+    _lock_release(&s_image_lock);
 #ifdef CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
     out->rollback_supported = true;
 #endif

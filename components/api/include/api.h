@@ -18,11 +18,17 @@ extern "C" {
 // --- pure (host-tested) ----------------------------------------------------------------------
 
 /**
- * All settings as JSON. Without `schema`: an object key -> value (secrets left out). With
- * `schema`: an array with type, value, default, limits, help and, for secrets, only "set".
- * Returns a malloc'd string (free() it), NULL if out of memory.
+ * All settings as a JSON object key -> value (secrets left out). Returns a malloc'd string
+ * (free() it), NULL if out of memory.
  */
-char *api_config_json(bool schema);
+char *api_config_json(void);
+
+/**
+ * One setting (0 .. cfg_item_count() - 1) as a JSON object with type, value, default, limits, help
+ * and, for secrets, only "set". One at a time: all of them together need more memory than an
+ * ESP32-S2 has left. malloc'd (free() it), NULL if out of memory or range.
+ */
+char *api_config_schema_item(size_t index);
 
 /**
  * Apply a JSON object key -> value (null = back to the default). All values are checked first;
@@ -50,6 +56,9 @@ int api_base64_decode(const char *in, unsigned char *out, size_t out_size);
 
 /** Start the HTTP server on API_PORT (needs esp_netif, cfg and the face store). */
 esp_err_t api_start(void);
+
+/** Save the settings and restart after a short delay, so a pending answer can leave first. */
+esp_err_t api_schedule_reboot(void);
 
 #ifdef __cplusplus
 }

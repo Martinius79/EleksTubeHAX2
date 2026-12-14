@@ -12,6 +12,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "board.h"
@@ -87,11 +88,50 @@ uint32_t input_gesture_held_ms(const input_gesture_t *g, uint32_t now_ms);
 /** Short text for an event, e.g. "MODE click x2", "MODE hold x1" (for logs and tests). */
 const char *input_event_str(const input_event_t *ev, char *buf, unsigned size);
 
+// --- sensors instead of buttons (pure logic, host-tested) ------------------------------------
+
+/** Capacitive touch pad (DEsign rings): pressed while the reading drops well below its idle
+ *  baseline; the baseline follows slow drift while the pad is not touched. */
+typedef struct {
+    uint32_t baseline; // 0 until the first reading
+    bool pressed;
+} input_touch_t;
+
+/** Feed one reading, returns whether the pad is touched. */
+bool input_touch_update(input_touch_t *t, uint32_t value);
+
+/** APDS-9960 gesture directions (as the SparkFun library names them). */
+typedef enum {
+    INPUT_SWIPE_NONE,
+    INPUT_SWIPE_UP,
+    INPUT_SWIPE_DOWN,
+    INPUT_SWIPE_LEFT,
+    INPUT_SWIPE_RIGHT,
+} input_swipe_t;
+
+/** One APDS-9960 FIFO dataset: photodiode counts up, down, left, right. */
+typedef struct {
+    uint8_t u, d, l, r;
+} input_swipe_sample_t;
+
+/**
+ * Direction of a swipe from the FIFO datasets of one gesture (SparkFun algorithm: compare the
+ * up/down and left/right ratios of the first and the last dataset above the noise threshold).
+ */
+input_swipe_t input_swipe_decode(const input_swipe_sample_t *samples, size_t n);
+
+/** Button a swipe acts as (v1 mapping of the NovelLife SE), INPUT_BTN_COUNT for none. */
+input_button_t input_swipe_button(input_swipe_t swipe);
+
 // --- driver (chips) --------------------------------------------------------------------------
 
 typedef void (*input_handler_t)(const input_event_t *ev, void *arg);
 
-/** Poll the board's buttons (active low) every 5 ms and call `handler` from the input task. */
+/**
+ * Poll the board's buttons (active low), touch pads or gesture sensor and call `handler` from the
+ * input task. Touch pads (left / right ring): click = LEFT / RIGHT click, hold right = MODE hold
+ * (menu, OK), hold left = POWER click (back). Swipes become clicks of the mapped button.
+ */
 esp_err_t input_start(const board_profile_t *board, const input_timing_t *timing,
                       input_handler_t handler, void *arg);
 

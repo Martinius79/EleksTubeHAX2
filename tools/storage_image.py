@@ -3,12 +3,15 @@
 
     python tools/storage_image.py partitions/8MB.csv out/storage.bin out/faces/*_135x240.etf
     python tools/storage_image.py partitions/8MB.csv out/storage.bin --preset nixie-glow
+    python tools/storage_image.py partitions/4MB.csv out/storage.bin --default --size 80x160
 
-`--preset` renders a facegen preset in every display size (repeatable); this is how the initial
-image of a release gets its faces. The image has exactly the size of the partition in the given
-partition table (with `--trim` without the erased blocks at its end, so it flashes faster; LittleFS
-erases every block before it writes it, so old flash content behind it does no harm); the tool
-prints the flash offset. Files land in /faces. Files that do not fit are an error.
+`--preset` renders a facegen preset (repeatable), in the display sizes given with `--size`
+(repeatable; default: every size); this is how the initial image of a release gets its faces -
+one image per flash layout and panel size, so a clock only carries the faces it can show.
+
+The image has exactly the size of the partition in the given partition table (with `--trim`
+without the erased blocks at its end, so it flashes faster; LittleFS erases every block before it
+writes it, so old flash content behind it does no harm); the tool prints the flash offset. Files land in /faces. Files that do not fit are an error.
 """
 
 from __future__ import annotations
@@ -23,13 +26,14 @@ from littlefs import LittleFS, LittleFSError
 
 BLOCK_SIZE = 4096  # flash sector, fixed in joltwallet/littlefs
 # Initial storage content of a release (P4.8), chosen by the user; `minimal` is embedded in the
-# app (D-021). Every preset goes in in both panel sizes, because one image variant serves clocks
-# with either size. The full set needs ~1.5 MB, so 4 MB layouts (896 KB) get a smaller set that
-# leaves room for own uploads.
-DEFAULT_PRESETS = ["nixie-glow", "in14", "nixie-mesh", "neon-outline", "vfd", "seg7-block-red",
-                   "seg7-block-bw"]
-DEFAULT_PRESETS_SMALL = ["nixie-glow", "neon-outline", "vfd", "seg7-block-red", "seg7-block-bw"]
-SMALL_PARTITION = 1024 * 1024  # storage partitions below this get DEFAULT_PRESETS_SMALL
+# app (D-021), `nixie-glow` is the default face (clock.face). The full set at 135x240 needs
+# ~1.2 MB, so where it would fill more than DEFAULT_SHARE of the partition (4 MB layout, 896 KB,
+# at 135x240) the smaller set goes in and leaves room for own uploads.
+DEFAULT_PRESETS = ["nixie-glow", "in14", "nixie-mesh", "neon-outline", "vfd", "varisymbol",
+                   "seg7-block-red", "seg7-block-bw"]
+DEFAULT_PRESETS_SMALL = ["nixie-glow", "neon-outline", "vfd", "varisymbol", "seg7-block-red",
+                         "seg7-block-bw"]
+DEFAULT_SHARE = 0.75
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -43,23 +47,41 @@ def storage_partition(table: Path) -> tuple[int, int]:
     raise ValueError(f"{table}: no storage partition")
 
 
-def default_presets(partition_size: int) -> list[str]:
-    """Default faces for a storage partition of `partition_size` bytes."""
-    return DEFAULT_PRESETS if partition_size >= SMALL_PARTITION else DEFAULT_PRESETS_SMALL
+def parse_size(text: str) -> tuple[int, int]:
+    """"135x240" -> (135, 240)."""
+    w, sep, h = text.partition("x")
+    if not (sep and w.isdigit() and h.isdigit()):
+        raise ValueError(f"bad panel size {text!r} (expected WxH)")
+    return int(w), int(h)
 
 
-def render_presets(names: list[str]) -> dict[str, bytes]:
-    """File name -> .etf content of facegen presets in every display size."""
+def render_presets(names: list[str],
+                   sizes: list[tuple[int, int]] | None = None) -> dict[str, bytes]:
+    """File name -> .etf content of facegen presets in `sizes` (default: every display size)."""
     sys.path.insert(0, str(ROOT / "tools" / "facegen"))
     import facegen  # noqa: E402 (needs Pillow, only loaded when presets are asked for)
 
+    sizes = sizes or facegen.SIZES
+    unknown = [s for s in sizes if tuple(s) not in [tuple(t) for t in facegen.SIZES]]
+    if unknown:
+        raise ValueError(f"no faces for panel size {unknown[0][0]}x{unknown[0][1]}")
     out: dict[str, bytes] = {}
     for name in names:
         if name not in facegen.PRESETS:
             raise ValueError(f"unknown preset {name!r} (see facegen.py list)")
-        for w, h in facegen.SIZES:
+        for w, h in sizes:
             out[f"{name}_{w}x{h}.etf"] = facegen.encode_face(name, (w, h))[0]
     return out
+
+
+def default_faces(partition_size: int,
+                  sizes: list[tuple[int, int]] | None = None) -> dict[str, bytes]:
+    """The default faces for a storage partition of `partition_size` bytes: DEFAULT_PRESETS if
+    they fill at most DEFAULT_SHARE of it, else DEFAULT_PRESETS_SMALL."""
+    full = render_presets(DEFAULT_PRESETS, sizes)
+    if sum(len(d) for d in full.values()) <= partition_size * DEFAULT_SHARE:
+        return full
+    return {n: d for n, d in full.items() if n.rsplit("_", 1)[0] in DEFAULT_PRESETS_SMALL}
 
 
 def build_image(files: list[Path], size: int, extra: dict[str, bytes] | None = None) -> bytes:
@@ -91,20 +113,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("out", type=Path, help="image file to write")
     ap.add_argument("faces", nargs="*", help=".etf files (wildcards allowed)")
     ap.add_argument("--preset", action="append", default=[],
-                    help="render a facegen preset in all sizes (repeatable)")
+                    help="render a facegen preset (repeatable)")
+    ap.add_argument("--size", action="append", default=[], type=parse_size,
+                    help="panel size WxH of the rendered presets (repeatable; default: all)")
     ap.add_argument("--trim", action="store_true",
                     help="leave out erased blocks at the end (faster to flash)")
     ap.add_argument("--default", action="store_true",
                     help=f"the initial content of a release: {', '.join(DEFAULT_PRESETS)} "
-                         f"(storage below 1 MB: {', '.join(DEFAULT_PRESETS_SMALL)})")
+                         f"(if they fill more than {DEFAULT_SHARE:.0%} of the partition: "
+                         f"{', '.join(DEFAULT_PRESETS_SMALL)})")
     a = ap.parse_args(argv)
     if not a.faces and not a.preset and not a.default:
         ap.error("give .etf files, --preset or --default")
     offset, size = storage_partition(a.table)
-    presets = a.preset + [p for p in (default_presets(size) if a.default else [])
-                          if p not in a.preset]
     files = [Path(p) for pattern in a.faces for p in (glob.glob(pattern) or [pattern])]
-    extra = render_presets(presets)
+    extra = default_faces(size, a.size) if a.default else {}
+    extra.update(render_presets([p for p in a.preset if not any(
+        n.startswith(p + "_") for n in extra)], a.size))
     try:
         image = build_image(files, size, extra)
     except LittleFSError as e:

@@ -10,6 +10,7 @@ name) and the page in flasher/, and writes a static site:
   vendor/esp-web-tools/                            ESP Web Tools (npm package, flasher/node_modules)
   firmware/index.json                              version and the variants with a manifest
   firmware/webflasher-<variant>.json + images      copied, because the browser loads the images
+  firmware/webflasher-board-<board>.json + images  per clock: also stores its board profile (P5.4c)
                                                    from the page's own origin (GitHub release
                                                    downloads have no CORS headers)
 """
@@ -44,7 +45,7 @@ def build_site(release: Path, out: Path, web_tools: Path = WEB_TOOLS, page: Path
     shutil.copyfile(web_tools / "LICENSE", out / "vendor" / "esp-web-tools" / "LICENSE")
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
-    variants = []
+    variants, boards = [], []
     for wf in sorted(release.glob("webflasher-*.json")):
         variant = wf.stem.removeprefix("webflasher-")
         data = json.loads(wf.read_text(encoding="utf-8"))
@@ -56,18 +57,27 @@ def build_site(release: Path, out: Path, web_tools: Path = WEB_TOOLS, page: Path
             if not (fw / name).exists():
                 shutil.copyfile(release / name, fw / name)
         shutil.copyfile(wf, fw / wf.name)
-        variants.append({"variant": variant, "manifest": wf.name, "chip": build["chipFamily"]})
+        if variant.startswith("board-"):
+            boards.append({"board": variant.removeprefix("board-"), "manifest": wf.name,
+                           "chip": build["chipFamily"]})
+        else:
+            variants.append({"variant": variant, "manifest": wf.name,
+                             "chip": build["chipFamily"]})
     if not variants:
         raise ValueError(f"{release}: no webflasher-*.json")
     index = {"version": manifest["version"], "published": manifest.get("published", ""),
-             "variants": variants}
+             "variants": variants, "boards": boards}
     (fw / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
 
     clocks = json.loads((page / "clocks.json").read_text(encoding="utf-8"))["clocks"]
     built = {v["variant"] for v in variants}
+    with_board = {b["board"] for b in boards}
     for c in clocks:
         if c["supported"] and c["variant"] not in built:
             print(f"warning: {c['name']}: no image for {c['variant']} in this release",
+                  file=sys.stderr)
+        elif c["supported"] and c.get("board") and c["board"] not in with_board:
+            print(f"warning: {c['name']}: no board manifest, the clock keeps the variant default",
                   file=sys.stderr)
     return index
 

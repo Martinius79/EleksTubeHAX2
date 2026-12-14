@@ -113,6 +113,40 @@ void text_marquee(const char *s, int cols, uint32_t ms, uint32_t step_ms, char *
 
 // --- scenes ----------------------------------------------------------------------------------
 
+static int scale_pos(int v, uint32_t f, int offset)
+{
+    int64_t p = (int64_t)v * f;
+    return offset + (int)(p >= 0 ? (p + 500) / 1000 : (p - 500) / 1000);
+}
+
+static uint16_t scale_size(uint16_t v, uint32_t f)
+{
+    uint32_t r = ((uint32_t)v * f + 500) / 1000;
+    return (uint16_t)(v && !r ? 1 : r);
+}
+
+void text_scene_scale(text_scene_t *sc, uint16_t from_w, uint16_t from_h, uint16_t to_w,
+                      uint16_t to_h)
+{
+    if (!sc || !from_w || !from_h || (from_w == to_w && from_h == to_h)) {
+        return;
+    }
+    uint32_t fx = (uint32_t)to_w * 1000 / from_w, fy = (uint32_t)to_h * 1000 / from_h;
+    uint32_t f = fx < fy ? fx : fy; // permille
+    int ox = ((int)to_w - (int)scale_size(from_w, f)) / 2;
+    int oy = ((int)to_h - (int)scale_size(from_h, f)) / 2;
+    for (uint8_t i = 0; i < sc->count; i++) {
+        text_el_t *e = &sc->el[i];
+        e->x = (int16_t)scale_pos(e->x, f, ox);
+        e->y = (int16_t)scale_pos(e->y, f, oy);
+        e->w = scale_size(e->w, f);
+        e->h = scale_size(e->h, f);
+        if (e->thick) {
+            e->thick = (uint8_t)scale_size(e->thick, f);
+        }
+    }
+}
+
 void text_scene_clear(text_scene_t *sc, uint16_t bg)
 {
     memset(sc, 0, sizeof(*sc));

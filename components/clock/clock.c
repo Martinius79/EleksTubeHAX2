@@ -84,3 +84,26 @@ void clock_night_set_backlight(clock_night_t *st, uint8_t level)
     st->override_light = true;
     st->manual.backlight = level;
 }
+
+void clock_power_next(clock_power_t *p, bool leds_visible)
+{
+    bool lit = p->led > 0 || p->led2 > 0;
+    if (!p->display) {
+        p->display = true;
+        if (!lit) { // else they were switched on meanwhile, e.g. by Home Assistant
+            p->led = p->led_last > 0 ? p->led_last : p->led;
+            p->led2 = p->led2_last > 0 ? p->led2_last : p->led2;
+        }
+        p->led_last = p->led2_last = 0;
+        return;
+    }
+    if (!lit || !leds_visible) {
+        p->display = false;
+    }
+    if (lit) {
+        p->led_last = p->led;
+        p->led2_last = p->led2 > 0 ? p->led2 : 0;
+        p->led = 0;
+        p->led2 = p->led2 > 0 ? 0 : p->led2;
+    }
+}

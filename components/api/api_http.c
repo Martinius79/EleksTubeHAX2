@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "api.h"
+#include "backlight.h"
 #include "board.h"
 #include "cJSON.h"
 #include "config.h"
@@ -26,6 +27,7 @@
 #include "faces.h"
 #include "faceview.h"
 #include "factory.h"
+#include "logbuf.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
 #include "net.h"
@@ -44,6 +46,7 @@ static const char *TAG = "api";
 #define UPLOAD_TMP   STORAGE_BASE "/api_upload.tmp" // own name: the console may upload too
 #define FS_RESERVE   (8 * 1024) // kept free on the storage for LittleFS metadata
 #define UPLOAD_CHUNK 2048
+#define RECV_TRIES   6   // * 5 s (recv_wait_timeout)
 #define REBOOT_DELAY 500 // ms, lets the answer leave first
 #define FACES_PREFIX "/api/faces/"
 
@@ -130,6 +133,19 @@ static bool authorised(httpd_req_t *req)
     return ok;
 }
 
+/**
+ * httpd_req_recv() that gives up after RECV_TRIES timeouts in a row (<= 0: connection lost). The
+ * server has one task: waiting for a client that vanished would block every other request.
+ */
+static int recv_some(httpd_req_t *req, char *buf, size_t len)
+{
+    int n = HTTPD_SOCK_ERR_TIMEOUT;
+    for (int i = 0; i < RECV_TRIES && n == HTTPD_SOCK_ERR_TIMEOUT; i++) {
+        n = httpd_req_recv(req, buf, len);
+    }
+    return n;
+}
+
 /** Read a JSON request body (at most BODY_MAX bytes) into a malloc'd, NUL-terminated buffer. */
 static char *read_body(httpd_req_t *req)
 {
@@ -140,10 +156,7 @@ static char *read_body(httpd_req_t *req)
     char *buf = malloc(req->content_len + 1);
     size_t got = 0;
     while (buf && got < req->content_len) {
-        int n = httpd_req_recv(req, buf + got, req->content_len - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
-            continue;
-        }
+        int n = recv_some(req, buf + got, req->content_len - got);
         if (n <= 0) {
             free(buf);
             return NULL; // connection lost, nothing to answer
@@ -214,9 +227,16 @@ static esp_err_t get_status(httpd_req_t *req)
         cJSON *d = cJSON_AddObjectToObject(o, "display");
         cJSON_AddNumberToObject(d, "width", display_width());
         cJSON_AddNumberToObject(d, "height", display_height());
-        // the panels can be dimmed by PWM (disp.hwdim); some boards lack the part (no Q1)
-        cJSON_AddBoolToObject(d, "hwdim", board && board->dim.mode == BOARD_DIM_PWM);
+        // the panels can be dimmed by PWM
+        cJSON_AddBoolToObject(d, "hwdim",
+                              board && (board->dim.mode == BOARD_DIM_PWM ||
+                                        board->dim.mode == BOARD_DIM_I2C_EXPANDER));
+        // the setting disp.hwdim only means something where the part for it may be missing
+        cJSON_AddBoolToObject(d, "hwdim_setting", board && board->dim.optional);
     }
+    // an LED stripe below the tubes has its own effect (led2.*)
+    cJSON_AddBoolToObject(cJSON_AddObjectToObject(o, "backlight"), "stripe",
+                          backlight_has_stripe());
     add_time(o);
     add_wifi(o);
     return send_json(req, "200 OK", o);
@@ -302,6 +322,29 @@ static esp_err_t delete_coredump(httpd_req_t *req)
     return err == ESP_OK ? send_ok(req) : send_error(req, status_for(err), "cannot erase");
 }
 
+/** GET /api/log: the last log lines as text, across restarts (P5.10). */
+static esp_err_t get_log(httpd_req_t *req)
+{
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char buf[512];
+    uint32_t pos = 0;
+    // bounded: lines written meanwhile must not keep this going
+    for (size_t sent = 0, n; sent < LOGBUF_SIZE; sent += n) {
+        n = logbuf_read(&pos, buf, sizeof(buf));
+        if (n == 0) {
+            break;
+        }
+        if (httpd_resp_send_chunk(req, buf, (ssize_t)n) != ESP_OK) {
+            return ESP_FAIL;
+        }
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 static esp_err_t get_system(httpd_req_t *req)
 {
     if (!authorised(req)) {
@@ -320,9 +363,18 @@ static esp_err_t get_system(httpd_req_t *req)
     cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
     cJSON_AddNumberToObject(o, "reset_reason", esp_reset_reason());
     cJSON *heap = cJSON_AddObjectToObject(o, "heap");
-    cJSON_AddNumberToObject(heap, "free", heap_caps_get_free_size(MALLOC_CAP_8BIT));
-    cJSON_AddNumberToObject(heap, "minimum", heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
-    cJSON_AddNumberToObject(heap, "largest", heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    cJSON_AddNumberToObject(heap, "free",
+                            heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    cJSON_AddNumberToObject(heap, "minimum",
+                            heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    cJSON_AddNumberToObject(
+        heap, "largest", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    size_t psram = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+    if (psram) {
+        cJSON *p = cJSON_AddObjectToObject(o, "psram");
+        cJSON_AddNumberToObject(p, "total", psram);
+        cJSON_AddNumberToObject(p, "free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    }
     add_coredump(o);
     return send_json(req, "200 OK", o);
 }
@@ -333,8 +385,7 @@ static void reboot_now(void *arg)
     esp_restart();
 }
 
-/** Restart after REBOOT_DELAY, so the answer can leave first. */
-static esp_err_t schedule_reboot(void)
+esp_err_t api_schedule_reboot(void)
 {
     static esp_timer_handle_t timer;
     const esp_timer_create_args_t args = {.callback = reboot_now, .name = "api_reboot"};
@@ -357,7 +408,7 @@ static esp_err_t post_reboot(httpd_req_t *req)
     if (strcmp(safe, "1") == 0) {
         safemode_request(); // next start without displays (P5.3)
     }
-    if (schedule_reboot() != ESP_OK) {
+    if (api_schedule_reboot() != ESP_OK) {
         return send_error(req, "500 Internal Server Error", "no timer");
     }
     ESP_LOGI(TAG, "reboot requested");
@@ -384,7 +435,7 @@ static esp_err_t post_factory_reset(httpd_req_t *req)
     }
     esp_err_t err = factory_reset(faces);
     if (err == ESP_OK) {
-        err = schedule_reboot();
+        err = api_schedule_reboot();
     }
     if (err != ESP_OK) {
         return send_error(req, status_for(err), "factory reset failed");
@@ -486,10 +537,7 @@ static esp_err_t post_ota(httpd_req_t *req)
     int64_t t0 = esp_timer_get_time();
     while (err == ESP_OK && got < req->content_len) {
         size_t want = req->content_len - got;
-        int n = httpd_req_recv(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
-            continue;
-        }
+        int n = recv_some(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
         if (n <= 0) {
             err = ESP_ERR_TIMEOUT;
             break;
@@ -517,7 +565,7 @@ static esp_err_t post_ota(httpd_req_t *req)
     cJSON_AddStringToObject(o, "version", version);
     cJSON_AddBoolToObject(o, "restarting", true);
     err = send_json(req, "200 OK", o);
-    schedule_reboot();
+    api_schedule_reboot();
     return err;
 }
 
@@ -577,12 +625,47 @@ static esp_err_t post_update_install(httpd_req_t *req)
 
 static esp_err_t get_config(httpd_req_t *req)
 {
-    return authorised(req) ? send_text_json(req, api_config_json(false)) : ESP_OK;
+    return authorised(req) ? send_text_json(req, api_config_json()) : ESP_OK;
 }
 
 static esp_err_t get_schema(httpd_req_t *req)
 {
-    return authorised(req) ? send_text_json(req, api_config_json(true)) : ESP_OK;
+    if (!authorised(req)) {
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char buf[1024]; // collects entries, so not every one becomes a packet
+    size_t fill = 0;
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; err == ESP_OK && i < cfg_item_count(); i++) {
+        char *item = api_config_schema_item(i);
+        if (!item) {
+            return ESP_FAIL; // headers may be out: close the connection
+        }
+        size_t len = strlen(item);
+        if (fill + len + 2 > sizeof(buf)) { // separator and closing bracket
+            err = fill ? httpd_resp_send_chunk(req, buf, (ssize_t)fill) : ESP_OK;
+            fill = 0;
+        }
+        buf[fill++] = i ? ',' : '[';
+        if (fill + len + 1 <= sizeof(buf)) {
+            memcpy(buf + fill, item, len);
+            fill += len;
+        } else if (err == ESP_OK) { // longer than the buffer
+            err = httpd_resp_send_chunk(req, buf, (ssize_t)fill);
+            fill = 0;
+            if (err == ESP_OK) {
+                err = httpd_resp_send_chunk(req, item, (ssize_t)len);
+            }
+        }
+        free(item);
+    }
+    if (err == ESP_OK) {
+        buf[fill++] = ']';
+        err = httpd_resp_send_chunk(req, buf, (ssize_t)fill);
+    }
+    return err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : ESP_FAIL;
 }
 
 static esp_err_t patch_config(httpd_req_t *req)
@@ -600,7 +683,7 @@ static esp_err_t patch_config(httpd_req_t *req)
     if (err != ESP_OK) {
         return send_error(req, status_for(err), msg);
     }
-    return send_text_json(req, api_config_json(false));
+    return send_text_json(req, api_config_json());
 }
 
 // --- time zones ------------------------------------------------------------------------------
@@ -710,10 +793,7 @@ static esp_err_t put_face(httpd_req_t *req)
     size_t got = 0;
     while (err == ESP_OK && got < req->content_len) {
         size_t want = req->content_len - got;
-        int n = httpd_req_recv(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
-            continue;
-        }
+        int n = recv_some(req, buf, want < UPLOAD_CHUNK ? want : UPLOAD_CHUNK);
         if (n <= 0) {
             err = ESP_ERR_TIMEOUT;
         } else if (fwrite(buf, 1, (size_t)n, f) != (size_t)n) {
@@ -905,6 +985,7 @@ static esp_err_t get_page(httpd_req_t *req)
 static const httpd_uri_t ROUTES[] = {
     {.uri = "/api/status", .method = HTTP_GET, .handler = get_status},
     {.uri = "/api/system", .method = HTTP_GET, .handler = get_system},
+    {.uri = "/api/log", .method = HTTP_GET, .handler = get_log},
     {.uri = "/api/system/reboot", .method = HTTP_POST, .handler = post_reboot},
     {.uri = "/api/system/factory-reset", .method = HTTP_POST, .handler = post_factory_reset},
     {.uri = "/api/boards", .method = HTTP_GET, .handler = get_boards},
@@ -941,6 +1022,11 @@ esp_err_t api_start(void)
     cfg.max_uri_handlers = sizeof(ROUTES) / sizeof(ROUTES[0]) + 4;
     cfg.uri_match_fn = httpd_uri_match_wildcard;
     cfg.lru_purge_enable = true;
+    // drop connections whose client went away without a word (WiFi lost): 30 s idle + 3 * 10 s
+    cfg.keep_alive_enable = true;
+    cfg.keep_alive_idle = 30;
+    cfg.keep_alive_interval = 10;
+    cfg.keep_alive_count = 3;
     ESP_RETURN_ON_ERROR(httpd_start(&s_server, &cfg), TAG, "start");
     for (size_t i = 0; i < sizeof(ROUTES) / sizeof(ROUTES[0]); i++) {
         ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_server, &ROUTES[i]), TAG, "route %s",

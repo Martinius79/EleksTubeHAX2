@@ -62,6 +62,14 @@ const board_profile_t *board_get_active(void)
         ESP_LOGW(TAG, "reading stored profile failed: %s", esp_err_to_name(err));
     }
     const board_profile_t *p = board_resolve(stored, CONFIG_BOARD_DEFAULT_ID, board_current_chip());
+    // called by the API for every status request: log only the first result and changes
+    static bool s_logged;
+    static const board_profile_t *s_last;
+    if (s_logged && p == s_last) {
+        return p;
+    }
+    s_logged = true;
+    s_last = p;
     if (p) {
         ESP_LOGI(TAG, "profile '%s' (%s)%s", p->id, p->name,
                  strcmp(stored, p->id) == 0 ? "" : " - build default");

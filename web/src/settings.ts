@@ -26,6 +26,7 @@ export const GROUPS: [prefix: string, title: string][] = [
   ['disp', 'Display'],
   ['night', 'Night mode'],
   ['led', 'Backlight'],
+  ['led2', 'LED stripe'],
   ['time', 'Time'],
   ['wifi', 'WiFi'],
   ['dev', 'Device'],
@@ -33,11 +34,28 @@ export const GROUPS: [prefix: string, title: string][] = [
   ['menu', 'On-device menu'],
   ['mqtt', 'Home Assistant (MQTT)'],
   ['upd', 'Firmware updates'],
+  ['log', 'Log'],
 ];
 
 const percent: Widget = { kind: 'percent' };
 const color: Widget = { kind: 'color' };
 const minutes: Widget = { kind: 'minutes' };
+const effects: [number, string][] = [
+  [0, 'Off'],
+  [1, 'Constant'],
+  [2, 'Rainbow'],
+  [3, 'Pulse'],
+  [4, 'Breath'],
+  [5, 'Gradient (colour to colour 2)'],
+  [6, 'Nixie glow'],
+  [7, 'Colour wave (colour and colour 2 move along)'],
+  [8, 'Seconds (a light steps from tube to tube)'],
+  [9, 'Digit flash (a tube lights up when its digit changes)'],
+  [10, 'Candle'],
+  [11, 'Sparkle'],
+  [12, 'Scanner'],
+  [13, 'Duo scanner (colour and colour 2)'],
+];
 
 export const META: Record<string, Meta> = {
   'clock.face': { label: 'Clock face', widget: { kind: 'face' } },
@@ -45,35 +63,51 @@ export const META: Record<string, Meta> = {
   'clock.lead0': { label: 'Leading zero of the hour' },
   'clock.namems': { label: 'Show face name after a change', unit: 'ms', advanced: true },
   'disp.bright': { label: 'Brightness', widget: percent },
+  'disp.on': { label: 'Displays on' },
   'disp.hwdim': {
     label: 'Dim with the panel backlight (hardware)',
     hint: 'Brightness does not change? Some IPSTubes lack the Q1 transistor - switch this off to dim by scaling the pixels.',
   },
   'night.on': { label: 'Night mode' },
-  'night.start': { label: 'Starts', widget: minutes },
-  'night.end': { label: 'Ends', widget: minutes },
+  'night.start': { label: 'From', widget: minutes },
+  'night.end': { label: 'Until', widget: minutes },
   'night.bright': { label: 'Display brightness at night', widget: percent },
   'night.led': { label: 'Backlight brightness at night', widget: percent },
+  'night.mode': {
+    label: 'Backlight effect at night',
+    widget: { kind: 'choice', options: [[-1, 'As by day'], ...effects] },
+  },
   'led.mode': {
     label: 'Effect',
-    widget: {
-      kind: 'choice',
-      options: [
-        [0, 'Off'],
-        [1, 'Constant'],
-        [2, 'Rainbow'],
-        [3, 'Pulse'],
-        [4, 'Breath'],
-      ],
-    },
+    widget: { kind: 'choice', options: effects },
   },
   'led.color': { label: 'Colour', widget: color },
+  'led.color2': { label: 'Colour 2 (gradient, colour wave, duo scanner)', widget: color },
+  'led.speed': { label: 'Effect speed', unit: '%' },
+  'led.rev': { label: 'Reverse direction' },
+  'led.chime': { label: 'Hour chime: a rainbow runs across at every full hour' },
   'led.bright': { label: 'Brightness', widget: percent },
+  'led.last': { label: 'Effect the power button brings back (0: none)', advanced: true },
   'led.count': {
     label: 'Number of LEDs (0: board default)',
     hint: 'For an added LED stripe, e.g. 34 on an IPSTube. Applies after a restart.',
     advanced: true,
   },
+  'led2.mode': {
+    label: 'Effect',
+    widget: { kind: 'choice', options: [[-1, 'As the tubes'], ...effects] },
+    hint: 'Colours and speed below apply to an effect of its own.',
+  },
+  'led2.bright': {
+    label: 'Brightness relative to the tubes',
+    widget: percent,
+    hint: 'The night brightness dims both.',
+  },
+  'led2.color': { label: 'Colour', widget: color },
+  'led2.color2': { label: 'Colour 2 (gradient, colour wave, duo scanner)', widget: color },
+  'led2.speed': { label: 'Effect speed', unit: '%' },
+  'led2.rev': { label: 'Run against the direction of the tubes' },
+  'led2.last': { label: 'Effect the power button brings back (0: none)', advanced: true },
   'time.tz': { label: 'Time zone', widget: { kind: 'timezone' } },
   'time.ntp_on': { label: 'Set the time from the internet (NTP)' },
   'time.ntp': { label: 'NTP server' },
@@ -131,6 +165,11 @@ export const META: Record<string, Meta> = {
         [2, 'Check daily, install at night'],
       ],
     },
+  },
+  'log.syslog': {
+    label: 'Syslog server (host or host:port, empty: off)',
+    hint: 'Sends every log line over UDP, also the last ones before a crash. The text is not encrypted.',
+    advanced: true,
   },
   'upd.repo': { label: 'Release source (GitHub owner/name or URL)', advanced: true },
 };

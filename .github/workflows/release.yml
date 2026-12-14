@@ -29,11 +29,14 @@ jobs:
           cache: pip
           cache-dependency-path: tools/requirements.txt
       - run: pip install -r tools/requirements.txt
-      - name: Build (default faces per flash size)
+      - name: Build (default faces per flash size and panel size)
         run: |
           for table in partitions/*.csv; do
             size=$(basename "$table" .csv)
-            python tools/storage_image.py "$table" "out/storage/storage-$size.bin" --default --trim
+            for panel in 135x240 80x160; do
+              python tools/storage_image.py "$table" "out/storage/storage-$size-$panel.bin" \
+                --default --size "$panel" --trim
+            done
           done
       - uses: actions/upload-artifact@v7
         with:

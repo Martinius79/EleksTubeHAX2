@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "api.h"
+#include "backlight.h"
 #include "board.h"
 #include "config.h"
 #include "esp_app_desc.h"
@@ -18,6 +19,9 @@
 #include "mqtt_client.h"
 #include "mqtt_ha.h"
 #include "net.h"
+#include "nvs.h"
+#include "storage.h"
+#include "update.h"
 
 static const char *TAG = "mqtt_ha";
 
@@ -26,7 +30,8 @@ static const char *TAG = "mqtt_ha";
 #define BIT_HA_ONLINE  (1u << 2) // Home Assistant restarted: discovery and state again
 #define BIT_STATE      (1u << 3) // a setting changed: publish the state
 #define STATE_EVERY_MS 60000     // also publish the state this often (RSSI, uptime)
-#define STATE_DELAY_MS 300       // batch setting changes into one state message (P6.3)
+#define WIFI_POLL_MS   250
+#define STATE_DELAY_MS 300 // batch setting changes into one state message (P6.3)
 #define MAX_FACES      32
 
 static struct {
@@ -102,6 +107,21 @@ void mqtt_ha_publish_soon(void)
 
 static void handle_data(esp_mqtt_event_handle_t e)
 {
+    const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
+    if (e->current_data_offset == 0 && e->total_data_len > 0 &&
+        mqtt_ha_v1_match(&dev, e->topic, (size_t)e->topic_len)) {
+        char topic[MQTT_HA_TOPIC_MAX];
+        if ((size_t)e->topic_len < sizeof(topic)) {
+            memcpy(topic, e->topic, e->topic_len);
+            topic[e->topic_len] = '\0';
+            if (strcmp(topic, s.status_topic) == 0) {
+                return; // mqtt.base "elekstubehax": that is our own status
+            }
+            ESP_LOGI(TAG, "clearing v1 topic %s", topic);
+            esp_mqtt_client_enqueue(s.client, topic, "", 0, 1, 1, true);
+        }
+        return;
+    }
     if (e->current_data_offset != 0 || e->data_len != e->total_data_len) {
         return; // commands are small; fragments are not ours
     }
@@ -118,6 +138,19 @@ static void handle_data(esp_mqtt_event_handle_t e)
     if (!mqtt_ha_command_entity(s.base, s.id, e->topic, (size_t)e->topic_len, entity,
                                 sizeof(entity))) {
         return;
+    }
+    switch (mqtt_ha_action(entity, e->data, (size_t)e->data_len)) {
+        case MQTT_HA_RESTART:
+            ESP_LOGI(TAG, "restart requested");
+            api_schedule_reboot();
+            return;
+        case MQTT_HA_INSTALL: {
+            esp_err_t err = update_install();
+            ESP_LOGI(TAG, "firmware update requested: %s", esp_err_to_name(err));
+            return;
+        }
+        case MQTT_HA_NO_ACTION:
+            break;
     }
     char *patch = NULL;
     esp_err_t err =
@@ -180,8 +213,18 @@ static void stop_client(void)
     set_state("off", NULL);
 }
 
+/** A first attempt without WiFi fails at once, and the client then pauses for 10 s. */
+static void wait_for_wifi(void)
+{
+    net_status_t net;
+    for (net_get_status(&net); net.state != NET_CONNECTED; net_get_status(&net)) {
+        vTaskDelay(pdMS_TO_TICKS(WIFI_POLL_MS));
+    }
+}
+
 static void start_client(void)
 {
+    wait_for_wifi(); // before reading the settings: they may change meanwhile
     bool on = false;
     cfg_get_bool("mqtt.on", &on);
     char url[64] = "", user[64] = "", pass[64] = "";
@@ -220,7 +263,8 @@ static void start_client(void)
         return;
     }
     set_state("connecting", "");
-    ESP_LOGI(TAG, "connecting to %s as %s", url, s.id);
+    const char *at = strrchr(url, '@'); // the log can be read remotely: no user:password@
+    ESP_LOGI(TAG, "connecting to %s as %s", at ? at + 1 : url, s.id);
 }
 
 typedef struct {
@@ -268,6 +312,32 @@ static uint32_t faces_hash(void)
     return f.h;
 }
 
+// Development versions put the night mode on a device of its own and noted that as layout 2 in NVS:
+// such a clock takes its entities back once (mqtt_ha_moved()).
+#define NVS_NAMESPACE "mqtt_ha"
+#define NVS_LAYOUT    "layout"
+
+/** True once on a clock that noted the layout with the night mode device; clears the note. */
+static bool take_back_night_mode(void)
+{
+    nvs_handle_t h;
+    uint8_t v = 0;
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) != ESP_OK) {
+        return false;
+    }
+    bool found = nvs_get_u8(h, NVS_LAYOUT, &v) == ESP_OK;
+    if (found && nvs_erase_key(h, NVS_LAYOUT) == ESP_OK) {
+        nvs_commit(h);
+    }
+    nvs_close(h);
+    return found && v == 2;
+}
+
+/**
+ * QoS 0 for all messages here: with QoS 1 the client keeps a copy of each until the broker confirms
+ * it, about 20 KB at once. Nothing gets lost: a failed write ends the connection, and the next
+ * CONNECTED event announces everything again.
+ */
 static void publish_discovery(void)
 {
     if (!s.disc[0]) {
@@ -296,12 +366,28 @@ static void publish_discovery(void)
         .disc = s.disc,
         .faces = (const char *const *)faces.names,
         .face_count = faces.n,
+        .hwdim = board && board->dim.optional,
+        .stripe = backlight_has_stripe(),
     };
     char topic[MQTT_HA_TOPIC_MAX];
+    if (take_back_night_mode()) {
+        for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
+            char *payload = NULL;
+            if (mqtt_ha_moved(i) &&
+                mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload) == ESP_OK) {
+                esp_mqtt_client_publish(s.client, topic, "", 0, 0, 1);
+            }
+            free(payload);
+        }
+        vTaskDelay(pdMS_TO_TICKS(3000)); // Home Assistant removes them
+    }
     for (size_t i = 0; i < mqtt_ha_entity_count(); i++) {
         char *payload = NULL;
-        if (mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload) == ESP_OK) {
-            esp_mqtt_client_publish(s.client, topic, payload, 0, 1, 1);
+        esp_err_t err = mqtt_ha_discovery(&dev, i, topic, sizeof(topic), &payload);
+        if (err == ESP_OK) {
+            esp_mqtt_client_publish(s.client, topic, payload, 0, 0, 1);
+        } else if (err == ESP_ERR_NOT_SUPPORTED) {
+            esp_mqtt_client_publish(s.client, topic, "", 0, 0, 1); // not on this board
         }
         free(payload);
     }
@@ -310,13 +396,14 @@ static void publish_discovery(void)
     }
 }
 
-/** Empty retained messages: Home Assistant forgets the entities a v1 clock of this id left. */
-static void clear_v1_topics(const mqtt_ha_device_t *dev)
+/** The broker sends what v1 left retained; handle_data() clears what belongs to this clock. */
+static void subscribe_v1_topics(void)
 {
+    const mqtt_ha_device_t any = {.id = "+", .disc = s.disc};
     char topic[MQTT_HA_TOPIC_MAX];
     for (size_t i = 0; i < mqtt_ha_v1_topic_count(); i++) {
-        if (mqtt_ha_v1_topic(dev, i, topic, sizeof(topic))) {
-            esp_mqtt_client_publish(s.client, topic, "", 0, 1, 1);
+        if (mqtt_ha_v1_topic(&any, i, topic, sizeof(topic))) {
+            esp_mqtt_client_subscribe(s.client, topic, 0);
         }
     }
 }
@@ -325,8 +412,19 @@ static void publish_state(void)
 {
     net_status_t net;
     net_get_status(&net);
+    storage_info_t st;
+    storage_get_info(&st);
+    update_status_t up;
+    update_get_status(&up);
     mqtt_ha_live_t live = {
-        .rssi = net.rssi, .uptime = esp_timer_get_time() / 1000000, .night = night_now()};
+        .rssi = net.rssi,
+        .uptime = esp_timer_get_time() / 1000000,
+        .night = night_now(),
+        .ip = net.ip,
+        .storage_free_kb = st.mounted ? (int64_t)(st.total - st.used) / 1024 : 0,
+        .version = esp_app_get_description()->version,
+        .latest = up.available ? up.latest : "", // only an installable release is offered
+    };
     char *text = mqtt_ha_state_json(&live);
     if (text) {
         char topic[MQTT_HA_TOPIC_MAX];
@@ -363,8 +461,7 @@ static void task(void *arg)
                 snprintf(topic, sizeof(topic), "%s/status", s.disc);
                 esp_mqtt_client_subscribe(s.client, topic, 1);
             }
-            const mqtt_ha_device_t dev = {.id = s.id, .disc = s.disc};
-            clear_v1_topics(&dev); // a clock moved from v1 keeps no dead v1 entities (D-029)
+            subscribe_v1_topics(); // a clock moved from v1 keeps no dead v1 entities (D-031)
         }
         // after an upload or delete the face lists (select options, display effects) change
         if ((bits & (BIT_CONNECTED | BIT_HA_ONLINE)) ||

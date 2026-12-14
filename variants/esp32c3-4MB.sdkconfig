@@ -3,4 +3,9 @@ CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/4MB.csv"
 
 # Image variant name (OTA updates pick the matching release image, P5.2).
+# MarvelTubes Mini: native USB only (USB Serial/JTAG), no UART bridge
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+CONFIG_BOARD_DEFAULT_ID="marveltubes_mini"
+
 CONFIG_APP_VARIANT="esp32c3-4MB"
