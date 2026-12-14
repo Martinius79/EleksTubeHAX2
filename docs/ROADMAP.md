@@ -296,8 +296,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   not matter. Both S2 images now allow 10 buffers for receiving and 16 for sending. Discovery goes
   out with QoS 0: with QoS 1 the client kept a copy of all 22 messages (about 24 KB at every
   connection). Measured on the Xunfeng with 2c029fe: lowest 30.7 KB after the start (24.5 before),
-  15.7 KB after the same bursts and 68 more over two minute changes, no failed request. Follow-up:
-  the same on the MarvelTubes (lowest 8.2 KB), not installed there yet.
+  15.7 KB after the same bursts and 68 more over two minute changes, no failed request. The same on
+  the MarvelTubes: 6.0 KB left after the bursts before, 18.2 KB now (17.6 KB after 69 more).
 - 2026-12-14 – P5.8 recorder on Home Assistant – `tools/longrun_addon`, a local add-on for the
   always-on Home Assistant host: samples many clocks every 5 minutes with `longrun.py`, saves the
   log after every reset and new core dumps, and shows state, resets, heap curve and WiFi on one
