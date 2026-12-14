@@ -290,6 +290,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-14 – P7.6 heap drop of the Xunfeng – Cause of the 508 bytes the recorder found: the WiFi
+  driver allocates up to 32 packet buffers of 1.6 KB on demand, 51 KB of 58 KB free. Three bursts of
+  50 UDP packets left 628 bytes on 2d1d75c, 200 packets 452; API requests, also seven at once, do
+  not matter. Both S2 images now allow 10 buffers for receiving and 16 for sending. Discovery goes
+  out with QoS 0: with QoS 1 the client kept a copy of all 22 messages (about 24 KB at every
+  connection). Measured on the Xunfeng with 2c029fe: lowest 30.7 KB after the start (24.5 before),
+  15.7 KB after the same bursts and 68 more over two minute changes, no failed request. Follow-up:
+  the same on the MarvelTubes (lowest 8.2 KB), not installed there yet.
 - 2026-12-14 – P5.8 recorder on Home Assistant – `tools/longrun_addon`, a local add-on for the
   always-on Home Assistant host: samples many clocks every 5 minutes with `longrun.py`, saves the
   log after every reset and new core dumps, and shows state, resets, heap curve and WiFi on one
