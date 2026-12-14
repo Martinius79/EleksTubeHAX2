@@ -530,9 +530,18 @@ static const menu_item_t ITEMS_DATE[] = {
     {.label = "Seconds", .kind = MENU_INT, .key = "date.secs", .min = 1, .max = 60, .step = 1},
 };
 
+static const char *const CLOCK_LAYOUTS[] = {"With seconds", "HH:MM left", "HH:MM right"};
+
 static const menu_item_t ITEMS_TIME[] = {
     {.label = "24 hours", .kind = MENU_BOOL, .key = "clock.24h"},
     {.label = "Leading zero", .kind = MENU_BOOL, .key = "clock.lead0"},
+    {.label = "Digits",
+     .kind = MENU_CHOICE,
+     .key = "clock.digits",
+     .names = CLOCK_LAYOUTS,
+     .count = COUNT(CLOCK_LAYOUTS)},
+    {.label = "Colon blinks", .kind = MENU_BOOL, .key = "clock.blink"},
+    {.label = "AM/PM", .kind = MENU_BOOL, .key = "clock.ampm"},
     {.label = "Date", .kind = MENU_SUB, .sub = ITEMS_DATE, .count = COUNT(ITEMS_DATE)},
     {.label = "Set time", .kind = MENU_TIME, .get = get_clock, .set = set_clock},
 };
@@ -1170,12 +1179,21 @@ static void draw(bool new_second)
                 clock_date_digits(&t, (clock_date_format_t)cfg_int("date.format", CLOCK_DATE_DMY),
                                   digits);
             } else {
-                clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false),
-                             digits);
+                const clock_style_t style = {
+                    .layout = (clock_layout_t)cfg_int("clock.digits", CLOCK_LAYOUT_SECONDS),
+                    .h24 = cfg_bool("clock.24h", true),
+                    .leading_zero = cfg_bool("clock.lead0", false),
+                    .blink = cfg_bool("clock.blink", true),
+                    .ampm = cfg_bool("clock.ampm", true),
+                };
+                clock_time_digits(&t, &style, digits);
             }
             uint32_t changed = 0;
             for (int d = 0; d < BOARD_NUM_DIGITS; d++) {
-                changed |= (uint32_t)(digits[d] != s.shown_digits[d]) << d;
+                // a blinking colon is no new digit
+                if (digits[d] != CLOCK_COLON && s.shown_digits[d] != CLOCK_COLON) {
+                    changed |= (uint32_t)(digits[d] != s.shown_digits[d]) << d;
+                }
                 s.shown_digits[d] = digits[d];
             }
             if (changed && !fresh) {

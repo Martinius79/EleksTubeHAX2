@@ -55,6 +55,7 @@ typedef struct {
 #define CHOICE(c, n) .cfg = c, .names = n, .name_count = sizeof(n) / sizeof((n)[0])
 
 // as in the on-device menu (main/ui.c)
+static const char *const CLOCK_LAYOUTS[] = {"With seconds", "HH:MM left", "HH:MM right"};
 static const char *const DATE_MODES[] = {"Off", "Alternating", "Date only"};
 static const char *const DATE_FORMATS[] = {"Day month year", "Month day year", "Year month day"};
 
@@ -67,6 +68,12 @@ static const entity_t ENTITIES[] = {
      .cfg = "clock.24h", .factor = 1},
     {E("leading_zero", "switch", KIND_SWITCH, "Clock leading zero", "mdi:numeric-0-box-outline"),
      .cfg = "clock.lead0", .factor = 1},
+    {E("clock_digits", "select", KIND_CHOICE, "Clock digits", "mdi:clock-outline"),
+     CHOICE("clock.digits", CLOCK_LAYOUTS)},
+    {E("colon_blink", "switch", KIND_SWITCH, "Clock colon blinks", "mdi:dots-vertical"),
+     .cfg = "clock.blink", .factor = 1},
+    {E("am_pm", "switch", KIND_SWITCH, "Clock AM/PM", "mdi:hours-12"), .cfg = "clock.ampm",
+     .factor = 1},
     {E("date", "select", KIND_CHOICE, "Clock date", "mdi:calendar"),
      CHOICE("date.mode", DATE_MODES)},
     {E("date_every", "number", KIND_NUMBER, "Clock date every", "mdi:calendar-sync"),

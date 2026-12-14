@@ -17,16 +17,21 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "etf.h"
+#include "face_ink.h"
 #include "faces.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "text.h"
 
 static const char *TAG = "faceview";
 
 #define BATCH_ROWS 16
 #define FILE_BUF   4096 // stdio buffer of the open face (LittleFS reads in big blocks)
 #define PATH_MAX_  96
+
+#define CODE_AM 0xE000u // docs/FORMAT_ETF.md
+#define CODE_PM 0xE001u
 
 static struct {
     SemaphoreHandle_t lock; // recursive
@@ -41,6 +46,8 @@ static struct {
     char want[FACES_NAME_MAX + 1]; // last face asked for; shown as soon as it is installed
     uint8_t shown[BOARD_NUM_DIGITS];
     bool force;
+    bool ink_known; // `ink`: colour of the digits of the open face
+    uint16_t ink;
 } s;
 
 static void lock(void)
@@ -57,6 +64,7 @@ static void unlock(void)
 
 static void close_face(void)
 {
+    s.ink_known = false;
     if (s.open) {
         etf_close(&s.face);
         s.open = false;
@@ -349,12 +357,127 @@ static esp_err_t render(const etf_glyph_t *g, uint8_t digits)
     return err;
 }
 
+/** Text for signs a face may have no glyph for, NULL for other codes. */
+static const char *sign_text(uint32_t code)
+{
+    switch (code) {
+        case ETF_CODE_COLON:
+            return ":";
+        case CODE_AM:
+            return "AM";
+        case CODE_PM:
+            return "PM";
+        default:
+            return NULL;
+    }
+}
+
+/** Colour of the digits of the open face, from its '8'. */
+static esp_err_t find_ink(void)
+{
+    const etf_glyph_t *g = etf_find(&s.face, '8');
+    ESP_RETURN_ON_FALSE(g, ESP_ERR_NOT_FOUND, TAG, "no 8");
+    size_t work_size = etf_dec_work_size(g);
+    void *work = malloc(work_size);
+    uint8_t *row = malloc((size_t)g->w * 2);
+    face_ink_t *ink = calloc(1, sizeof(*ink));
+    etf_dec_t dec;
+    esp_err_t err =
+        work && row && ink ? etf_dec_begin(&dec, &s.face, g, work, work_size) : ESP_ERR_NO_MEM;
+    if (err == ESP_OK) { // the area around a cropped glyph is background
+        const uint8_t bg[2] = {(uint8_t)(g->bg_color >> 8), (uint8_t)g->bg_color};
+        if (g->w < s.face.canvas_w || g->h < s.face.canvas_h) {
+            face_ink_add(ink, bg, 1);
+        }
+    }
+    for (uint16_t y = 0; err == ESP_OK && y < g->h; y++) {
+        err = etf_dec_row(&dec, row);
+        if (err == ESP_OK) {
+            face_ink_add(ink, row, g->w);
+        }
+    }
+    if (err == ESP_OK) {
+        s.ink = face_ink_color(ink);
+        s.ink_known = true;
+    }
+    free(ink);
+    free(row);
+    free(work);
+    return err;
+}
+
+/** Draw `text` (a sign) in the colour of the digits over the blank glyph of the face. */
+static esp_err_t render_sign(const char *text, uint8_t digits)
+{
+    if (!s.ink_known) {
+        ESP_RETURN_ON_ERROR(find_ink(), TAG, "colour of the digits");
+    }
+    uint16_t cw = s.face.canvas_w, ch = s.face.canvas_h;
+    size_t len = strlen(text);
+    // the colon as high as a digit, AM / PM so that it leaves a margin
+    uint16_t h = ch / 2;
+    while (len > 1 && h > 8 && text_width(h, len) > cw * 2 / 3) {
+        h--;
+    }
+    const text_style_t style = {
+        .w = text_cell_w(h), .h = h, .stroke = len > 1 ? h / 8.0f : cw / 7.0f, .fg = s.ink};
+    int tx = (cw - text_width(h, len)) / 2, ty = (ch - h) / 2;
+
+    const etf_glyph_t *g = etf_find(&s.face, ETF_CODE_BLANK); // NULL: black
+    uint16_t bg = g ? g->bg_color : 0x0000;
+    size_t work_size = g ? etf_dec_work_size(g) : 1;
+    size_t line = (size_t)cw * 2;
+    void *work = malloc(work_size);
+    uint8_t *rows = heap_caps_malloc(line * BATCH_ROWS, MALLOC_CAP_DMA);
+    esp_err_t err = work && rows ? ESP_OK : ESP_ERR_NO_MEM;
+    etf_dec_t dec;
+    if (err == ESP_OK && g) {
+        err = etf_dec_begin(&dec, &s.face, g, work, work_size);
+    }
+    bool area = false;
+    if (err == ESP_OK) {
+        err = display_area_begin(digits, 0, 0, cw, ch);
+        area = err == ESP_OK;
+    }
+    for (uint16_t y = 0; err == ESP_OK && y < ch;) {
+        uint16_t n = 0;
+        for (; err == ESP_OK && n < BATCH_ROWS && y + n < ch; n++) {
+            uint8_t *row = rows + n * line;
+            int at = y + n;
+            for (uint16_t x = 0; x < cw; x++) {
+                row[2 * x] = (uint8_t)(bg >> 8);
+                row[2 * x + 1] = (uint8_t)bg;
+            }
+            if (g && at >= g->y && at < g->y + g->h) {
+                err = etf_dec_row(&dec, row + (size_t)g->x * 2);
+            }
+            for (size_t i = 0; at >= ty && at < ty + h && i < len; i++) {
+                text_blend_row(text[i], &style, (uint16_t)(at - ty), row,
+                               tx + (int)i * text_advance(h), cw);
+            }
+        }
+        if (err == ESP_OK) {
+            err = display_area_write(rows, n * line);
+        }
+        y += n;
+    }
+    if (area) {
+        esp_err_t end = display_area_end();
+        err = err == ESP_OK ? end : err;
+    }
+    heap_caps_free(rows);
+    free(work);
+    return err;
+}
+
 esp_err_t faceview_draw(uint8_t digits, uint32_t code)
 {
     ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
     lock();
     esp_err_t err = ESP_ERR_INVALID_STATE;
-    if (s.open) {
+    if (s.open && sign_text(code) && !etf_find(&s.face, code)) {
+        err = render_sign(sign_text(code), digits);
+    } else if (s.open) {
         const etf_glyph_t *g = find_glyph(code);
         if (g) {
             err = render(g, digits);
@@ -369,6 +492,23 @@ esp_err_t faceview_draw(uint8_t digits, uint32_t code)
     return err;
 }
 
+/** Glyph code for a digit value of the clock logic. */
+static uint32_t value_code(uint8_t value)
+{
+    switch (value) {
+        case CLOCK_BLANK:
+            return ETF_CODE_BLANK;
+        case CLOCK_COLON:
+            return ETF_CODE_COLON;
+        case CLOCK_AM:
+            return CODE_AM;
+        case CLOCK_PM:
+            return CODE_PM;
+        default:
+            return '0' + value;
+    }
+}
+
 esp_err_t faceview_show(const uint8_t values[BOARD_NUM_DIGITS])
 {
     ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
@@ -380,8 +520,7 @@ esp_err_t faceview_show(const uint8_t values[BOARD_NUM_DIGITS])
         if (!(mask & (1u << d))) {
             continue;
         }
-        uint32_t code = values[d] == CLOCK_BLANK ? ETF_CODE_BLANK : '0' + values[d];
-        err = faceview_draw((uint8_t)(1u << d), code);
+        err = faceview_draw((uint8_t)(1u << d), value_code(values[d]));
         s.shown[d] = values[d];
     }
     if (err != ESP_OK) {

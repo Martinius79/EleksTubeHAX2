@@ -43,6 +43,7 @@ scene that sets several values gives one update) and every 60 s:
 {"display": {"on": true, "brightness": 255, "effect": "nixie-glow"},
  "backlight": {"on": true, "brightness": 128, "effect": "Constant", "r": 255, "g": 96, "b": 0},
  "face": "nixie-glow", "format_24h": true, "leading_zero": true,
+ "clock_digits": "With seconds", "colon_blink": true, "am_pm": true,
  "date": "Off", "date_every": 60, "date_secs": 5, "date_format": "Day month year", "night_mode": true,
  "night_from": "22:00", "night_to": "07:00", "night_display": 20,
  "night_leds": 10, "night_effect": "As by day", "led_color2": "Red", "led_speed": 100, "led_chime": false,
@@ -65,6 +66,9 @@ Values are in Home Assistant units: percent for the night levels (settings 0-255
 | `face` | select | face name | `clock.face` |
 | `format_24h` | switch | `ON` / `OFF` | `clock.24h` |
 | `leading_zero` | switch | `ON` / `OFF` | `clock.lead0` |
+| `clock_digits` | select: time with seconds, or four digits with a colon | `With seconds`, `HH:MM left`, `HH:MM right` | `clock.digits` (0, 1, 2) |
+| `colon_blink` | switch, only with `HH:MM` | `ON` / `OFF` | `clock.blink` |
+| `am_pm` | switch, only with `HH:MM` in 12-hour format | `ON` / `OFF` | `clock.ampm` |
 | `date` | select: show the date | `Off`, `Alternating`, `Date only` | `date.mode` (0, 1, 2) |
 | `date_every`, `date_secs` | number, s: alternating once in `date_every` seconds for `date_secs` seconds | `10`-`3600`, `1`-`60` | `date.every`, `date.secs` |
 | `date_format` | select | `Day month year`, `Month day year`, `Year month day` | `date.format` (0, 1, 2) |

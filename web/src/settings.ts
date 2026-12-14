@@ -62,6 +62,12 @@ export const META: Record<string, Meta> = {
   'clock.face': { label: 'Clock face', widget: { kind: 'face' } },
   'clock.24h': { label: '24-hour format' },
   'clock.lead0': { label: 'Leading zero of the hour' },
+  'clock.digits': {
+    label: 'Time on the tubes',
+    widget: { kind: 'choice', options: [[0, 'With seconds'], [1, 'HH:MM on the left'], [2, 'HH:MM on the right']] },
+  },
+  'clock.blink': { label: 'HH:MM: colon blinks' },
+  'clock.ampm': { label: 'HH:MM: show AM / PM', hint: 'Only in 12-hour format.' },
   'clock.namems': { label: 'Show face name after a change', unit: 'ms', advanced: true },
   'date.mode': {
     label: 'Show the date',

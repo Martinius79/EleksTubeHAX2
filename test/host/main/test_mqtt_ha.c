@@ -76,10 +76,10 @@ static void test_discovery(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_entity_count();
-    TEST_ASSERT_EQUAL(36, n);
+    TEST_ASSERT_EQUAL(39, n);
     // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
-        if (i >= 31) { // entities of earlier versions: their topics are emptied
+        if (i >= 34) { // entities of earlier versions: their topics are emptied
             char *none;
             TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED,
                               mqtt_ha_discovery(&DEV, i, topic, sizeof(topic), &none));
@@ -563,6 +563,18 @@ static void test_date(void)
     cJSON_Delete(o);
 }
 
+static void test_four_digit_settings(void)
+{
+    setup();
+    mqtt_ha_memory_t mem = MQTT_HA_MEMORY_INIT;
+    TEST_ASSERT_EQUAL(ESP_OK, run("clock_digits", "HH:MM right", &mem));
+    TEST_ASSERT_EQUAL(2, value("clock.digits"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("colon_blink", "OFF", &mem));
+    TEST_ASSERT_EQUAL(0, value("clock.blink"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("am_pm", "OFF", &mem));
+    TEST_ASSERT_EQUAL(0, value("clock.ampm"));
+}
+
 static void test_night_effect_and_colour_2(void)
 {
     setup();
@@ -655,6 +667,7 @@ void run_mqtt_ha_tests(void)
     RUN_TEST(test_select_and_switches);
     RUN_TEST(test_numbers_times_texts);
     RUN_TEST(test_date);
+    RUN_TEST(test_four_digit_settings);
     RUN_TEST(test_night_effect_and_colour_2);
     RUN_TEST(test_actions);
 }

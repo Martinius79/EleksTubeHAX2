@@ -88,11 +88,11 @@ The glyph rectangle allows encoders to crop uniform borders: the area outside it
 |------|-------|----------|
 | U+0030…U+0039 | digits `0`…`9` | **yes** – a valid face MUST contain all ten |
 | U+0020 | blank (digit off) | no – firmware falls back to `bg_color` of `0` |
-| U+003A | `:` colon | no |
+| U+003A | `:` colon | no – firmware draws it over the blank glyph in the colour of the digits |
 | U+002D | `-` | no |
 | U+002E | `.` | no |
-| U+E000 | `AM` indicator | no |
-| U+E001 | `PM` indicator | no |
+| U+E000 | `AM` indicator | no – as the colon |
+| U+E001 | `PM` indicator | no – as the colon |
 | U+E100…U+E1FF | status icons (WiFi, alarm, …), assigned in `docs/FORMAT_ETF.md` when used | no |
 
 Other code points MAY be stored (e.g. letters for menus) and are ignored by firmware that does

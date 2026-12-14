@@ -6,6 +6,7 @@
 void run_smoke_tests(void);
 void run_etf_tests(void);
 void run_faces_tests(void);
+void run_face_ink_tests(void);
 void run_board_tests(void);
 void run_panel_tests(void);
 void run_dim_tests(void);

@@ -224,7 +224,7 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   file on the storage partition (or compiled-in tables). Needs the font to cover the characters
   (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
   menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
-- [ ] **P8.3** – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
+- [ ] **P8.3** 🔌 – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
 - [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
   Switchable and alternating are built (`date.*`); open: check on a clock, small digits.
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
@@ -291,10 +291,18 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-14 – P8.3 four digits with a colon – New settings `clock.digits` (with seconds, HH:MM on
+  the left, HH:MM on the right), `clock.blink` (on: one second on, one off) and `clock.ampm` (on:
+  AM / PM on the spare tube in 12-hour format), also in the menu (Time), the web UI and Home
+  Assistant. No face has glyphs for these signs, so the firmware draws them over the blank glyph in
+  the colour of the digits, taken from the pixels of the "8" that differ most from the background;
+  this covers uploaded faces too, and a glyph in the face goes first. Checked by numbers on all 21
+  presets. The colon does not trigger the digit flash effect. Not yet seen on a clock. The date
+  (P8.4) still uses all six tubes.
 - 2026-12-14 – P7.10 IPSTube H401 Gen3 – A factory-new H401 with ESP32-S3 (QFN56 rev v0.2, 8 MB)
   went from the vendor firmware straight to 3824c6e over USB, after a full backup. Same profile as
   the H402: 6 panels at 40 MHz, 6 LEDs on GPIO42, faces mounted, NTP, MQTT connected, no crash;
-  187 KB heap free, lowest 161 KB. The owner's visual check is still open.
+  187 KB heap free, lowest 161 KB. The owner's visual check is fine; no LED stripe.
 - 2026-12-14 – P8.4 date on the tubes – New settings `date.mode` (off, alternating, only the date),
   `date.format` (day month year, month day year, year month day), `date.every` and `date.secs`, also
   in the menu (Time > Date), the web UI and Home Assistant. Off by default. Alternating shows the

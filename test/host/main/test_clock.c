@@ -49,6 +49,46 @@ static void test_digits_12h(void)
     TEST_ASSERT_TRUE(clock_is_pm(&pm));
 }
 
+static void expect_time(const char *want, int h, int s, clock_style_t style)
+{
+    struct tm t = {.tm_hour = h, .tm_min = 45, .tm_sec = s};
+    uint8_t d[BOARD_NUM_DIGITS];
+    clock_time_digits(&t, &style, d);
+    char out[BOARD_NUM_DIGITS + 1] = "";
+    for (int i = 0; i < BOARD_NUM_DIGITS; i++) {
+        uint8_t v = d[BOARD_NUM_DIGITS - 1 - i];
+        out[i] = v == CLOCK_BLANK   ? '_'
+                 : v == CLOCK_COLON ? ':'
+                 : v == CLOCK_AM    ? 'A'
+                 : v == CLOCK_PM    ? 'P'
+                                    : (char)('0' + v);
+    }
+    TEST_ASSERT_EQUAL_STRING(want, out);
+}
+
+static void test_four_digits(void)
+{
+    clock_style_t st = {.h24 = true, .leading_zero = true, .blink = true, .ampm = true};
+    expect_time("074531", 7, 31, st);
+    st.layout = CLOCK_LAYOUT_LEFT;
+    expect_time("07:45_", 7, 30, st);
+    expect_time("07_45_", 7, 31, st); // blinking
+    st.blink = false;
+    expect_time("07:45_", 7, 31, st);
+    st.layout = CLOCK_LAYOUT_RIGHT;
+    expect_time("_07:45", 7, 31, st);
+    st.leading_zero = false;
+    expect_time("__7:45", 7, 31, st);
+    st.h24 = false;
+    expect_time("A_7:45", 7, 31, st);
+    expect_time("P_7:45", 19, 31, st);
+    expect_time("A12:45", 0, 31, st);
+    st.layout = CLOCK_LAYOUT_LEFT;
+    expect_time("12:45P", 12, 31, st);
+    st.ampm = false;
+    expect_time("12:45_", 12, 31, st);
+}
+
 static void expect_date(const char *want, clock_date_format_t format)
 {
     struct tm t = {.tm_mday = 4, .tm_mon = 11, .tm_year = 126}; // 4 December 2026
@@ -213,6 +253,7 @@ void run_clock_tests(void)
 {
     RUN_TEST(test_digits_24h);
     RUN_TEST(test_digits_12h);
+    RUN_TEST(test_four_digits);
     RUN_TEST(test_date_digits);
     RUN_TEST(test_date_alternates);
     RUN_TEST(test_window_with_and_without_midnight_wrap);
