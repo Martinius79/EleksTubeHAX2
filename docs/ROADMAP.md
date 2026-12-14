@@ -291,6 +291,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-14 – P7.10 IPSTube H401 Gen3 – A factory-new H401 with ESP32-S3 (QFN56 rev v0.2, 8 MB)
+  went from the vendor firmware straight to 3824c6e over USB, after a full backup. Same profile as
+  the H402: 6 panels at 40 MHz, 6 LEDs on GPIO42, faces mounted, NTP, MQTT connected, no crash;
+  187 KB heap free, lowest 161 KB. The owner's visual check is still open.
 - 2026-12-14 – P8.4 date on the tubes – New settings `date.mode` (off, alternating, only the date),
   `date.format` (day month year, month day year, year month day), `date.every` and `date.secs`, also
   in the menu (Time > Date), the web UI and Home Assistant. Off by default. Alternating shows the
