@@ -290,6 +290,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-14 – P5.8 recorder on Home Assistant – `tools/longrun_addon`, a local add-on for the
+  always-on Home Assistant host: samples many clocks every 5 minutes with `longrun.py`, saves the
+  log after every reset and new core dumps, and shows state, resets, heap curve and WiFi on one
+  page. Running since today on a Pi 5 with 17 clocks on 2d1d75c (4 of them switched off).
+  `longrun.py` missed a reset when the new uptime was already higher than the last one (likely at
+  longer intervals); it compares with the time passed now. First finding: lowest free heap since
+  the start 508 bytes on the Xunfeng and 8.2 KB on the MarvelTubes (both ESP32-S2), the others
+  77 KB and more; cause open. P5.8 is done when the report has covered some days.
 - 2026-12-14 – P8.15 colours as in Home Assistant – A colour picked from the defaults of Home
   Assistant's light dialog showed as "-" in the menu. Menu and colour selects now share one table
   (`bl_colors.h`) with exactly those eight values (new: Light orange, Warm white, Pink); Yellow,
