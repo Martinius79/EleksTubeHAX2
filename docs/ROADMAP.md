@@ -291,6 +291,16 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-19 – P5.8 first four days, WiFi buffers of the ESP32 – 12 clocks recorded from 2026-12-14
+  on: no crash, flat heap apart from two findings. (1) All lost 4.2 KB when the router was gone for
+  3 minutes. Not a growing leak: the setup network keeps its netif and DNS task for the next time;
+  opening and closing it twice on the PunkCyber cost nothing more. (2) The BeFunS HG6 lost most of
+  its larger packets for hours at -45 dBm (1400 B pings: 0 of 12, other clocks next to it all), its
+  free heap fell to 7.2 KB and the web UI did not load, while the time stayed right. Moving it did
+  not help, a power cycle did at once; cause open. If it comes back, restart it over the API first
+  to see whether that is enough. The ESP32 images now allow 16 + 16 WiFi buffers instead of 32 + 32.
+  On the PunkCyber (good link) a038113 is as fast as 2d1d75c without a failed request, but the lowest
+  heap under load is the same (69.0 KB, 71.1 before): the benefit on a bad link is not shown yet.
 - 2026-12-14 – P8.3 four digits with a colon – New settings `clock.digits` (with seconds, HH:MM on
   the left, HH:MM on the right), `clock.blink` (on: one second on, one off) and `clock.ampm` (on:
   AM / PM on the spare tube in 12-hour format), also in the menu (Time), the web UI and Home
