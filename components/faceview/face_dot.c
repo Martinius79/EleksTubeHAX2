@@ -8,8 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SCALE 1.25f // larger than the dots of the colon: it stands next to a whole digit
-#define GAP   0.03f // between the foot of the digits and the dot, in panel widths
+#define SCALE 1.25f  // larger than the dots of the colon: it stands next to a whole digit
+#define GAP   0.005f // between the foot of the digits and the dot, in panel widths
 
 static void unpack(const uint8_t *px, int c[3])
 {

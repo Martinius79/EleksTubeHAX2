@@ -304,7 +304,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   or square, course of the glow) and draws it over the digit; faces without a colon get a flat
   one. First version (40c7488) on the clock: too small, and too high next to the foot of the 2. Now
   it is 1.25 times the dot of the colon and stands below the base line, which is measured on the
-  "8". Looked at on the PC for ten presets at 80x160; not yet seen on a clock.
+  "8" (f418559). On the clock the size is right, but the dot was two pixel rows too low: the gap to
+  the base line is gone.
 - 2026-12-29 – P8.3 AM / PM in the look of the face – The owner likes the new colons on the
   MarvelTubes Mini (9672969, all eight stored faces replaced). AM and PM are made the same way now:
   a glyph in every generated face, and from the digits in the web UI. If an uploaded face does not
