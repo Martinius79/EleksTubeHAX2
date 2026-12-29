@@ -142,11 +142,35 @@ def soviet_digit_strokes(d: int) -> list[list[tuple[float, float]]]:
 
 COLON = ":"  # the sign between hours and minutes, in place of a digit
 COLON_V = (0.32, 0.68)  # height of its dots in the digit box
+AM, PM = "am", "pm"  # on the spare tube of the four-digit clock in 12-hour format
+LETTERS = (AM, PM)
+SIGNS = (COLON, *LETTERS)
 
 
 def colon_strokes() -> list[list[tuple[float, float]]]:
     """The colon as two strokes without length: stroke_mask() draws them as round dots."""
     return [[(0.5, v), (0.5, v)] for v in COLON_V]
+
+
+_LETTER = {
+    "a": [[(0.0, 1.0), (0.5, 0.0), (1.0, 1.0)], [(0.19, 0.64), (0.81, 0.64)]],
+    "p": [[(0.0, 1.0), (0.0, 0.0), (0.55, 0.0)] + arc(0.55, 0.28, 0.45, 0.28, 270, 450)
+          + [(0.0, 0.56)]],
+    "m": [[(0.0, 1.0), (0.0, 0.0), (0.5, 0.62), (1.0, 0.0), (1.0, 1.0)]],
+}
+
+
+def letter_strokes(sign: str) -> list[list[tuple[float, float]]]:
+    """AM or PM as strokes in the unit square, to be drawn in letter_box()."""
+    width = 0.41  # of one letter, the rest is the space between them
+    return [[(i * (1 - width) + u * width, v) for u, v in st]
+            for i, letter in enumerate(sign) for st in _LETTER[letter]]
+
+
+def letter_box(size) -> tuple[float, float, float, float]:
+    """Pixel box of AM / PM: the middle of the panel."""
+    w, h = size
+    return 0.18 * w, h / 2 - 0.19 * w, 0.82 * w, h / 2 + 0.19 * w
 
 
 def colon_squares(box, side: float, skew: float = 0.0):

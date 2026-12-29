@@ -7,8 +7,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import (COLON, SS, col, colon_squares, downsample, glow, parse_color, polygon_mask,
-                    to_image, tonemap)
+from common import (COLON, LETTERS, SS, col, colon_squares, downsample, glow, letter_box,
+                    letter_strokes, parse_color, polygon_mask, stroke_mask, to_image, tonemap)
 from segments import SEVEN_DIGITS, seven_segments
 
 NAME = "vfd"
@@ -58,8 +58,10 @@ def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
     color = parse_color(p["color"])
     every = polygon_mask(size, segs.values())
     polys = (colon_squares(box, 1.3 * p["thickness"] * s, p["skew"]) if d == COLON
-             else [segs[n] for n in SEVEN_DIGITS[d]] if d is not None else [])
+             else [segs[n] for n in SEVEN_DIGITS[d]] if d in SEVEN_DIGITS else [])
     lit = polygon_mask(size, polys) if polys else np.zeros((h, w), np.float32)
+    if d in LETTERS:
+        lit = stroke_mask(size, letter_strokes(d), letter_box(size), 0.55 * p["thickness"] * s)
 
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
     img += every[..., None] * col(parse_color(p["unlit"]))

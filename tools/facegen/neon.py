@@ -16,9 +16,9 @@ import colorsys
 import numpy as np
 from PIL import Image
 
-from common import (COLON, anchored_digit_strokes, blur, blur_float, col, colon_strokes, dot_mask, parse_color, polygon_mask,
-                    rounded_path,
-                    stroke_mask, to_image, transform, wobble)
+from common import (COLON, LETTERS, SIGNS, anchored_digit_strokes, blur, blur_float, col,
+                    colon_strokes, dot_mask, letter_box, letter_strokes, parse_color,
+                    polygon_mask, rounded_path, stroke_mask, to_image, transform, wobble)
 
 NAME = "neon"
 PARAMS = {
@@ -77,7 +77,7 @@ _TILT = (-3.0, 2.5, -1.5, 3.0, -2.5, 1.5, -3.5, 2.0, -1.0, 2.5)  # degrees per d
 
 def _color(d, p):
     if p["rainbow"]:
-        d = 0 if d == COLON else d
+        d = 0 if d in SIGNS else d
         r, g, b = colorsys.hsv_to_rgb((d / 10 + 0.95) % 1.0, 1.0, 1.0)
         return int(r * 255), int(g * 255), int(b * 255)
     return parse_color(p["color"])
@@ -127,7 +127,7 @@ def _render_retro(d, size, s, p, img, color):
     w, h = size
     box = (22 * s, 34 * s, w - 22 * s, h - 34 * s)
     x0, y0, x1, y1 = box
-    if d == COLON:  # two closed rings
+    if d in SIGNS:  # colon: two closed rings
         skel, breaks = colon_strokes(), []
     else:
         skel = [rounded_path(st, 0.08) for st in _RETRO[d]]
@@ -141,7 +141,11 @@ def _render_retro(d, size, s, p, img, color):
         return np.clip(stroke_mask(size, skel, box, letter + width) -
                        stroke_mask(size, skel, box, letter - width), 0, 1)
 
-    tube, core = outline(t), outline(t * 0.35)
+    if d in LETTERS:  # too small for outlines: a single tube
+        tube, core = (stroke_mask(size, letter_strokes(d), letter_box(size), f * t)
+                      for f in (1.2, 0.45))
+    else:
+        tube, core = outline(t), outline(t * 0.35)
     px = [[(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in st] for st in skel]
     outer_ring_r = t * 1.3  # radius of the ring's centre line
     outer_gap = 2 * outer_ring_r + t * 1.6  # outer tubes: the ring sits in the gap
@@ -193,7 +197,9 @@ def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
 
     box = (22 * s, 36 * s, w - 22 * s, h - 36 * s)
     strokes, stroke, seed = colon_strokes(), 2.4 * p["stroke"] * s, 410
-    if d != COLON:
+    if d in LETTERS:
+        strokes, stroke, box = letter_strokes(d), 0.8 * p["stroke"] * s, letter_box(size)
+    elif d != COLON:
         strokes = wobble(anchored_digit_strokes(d), p["wobble"], seed=300 + d)
         stroke, seed = p["stroke"] * s, 400 + d
     tube = stroke_mask(size, strokes, box, stroke)

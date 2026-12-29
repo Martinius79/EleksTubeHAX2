@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { errorText, uploadFace } from '../api';
 import { buildFace, ENC_NAMES, type GlyphReport, glyphCodeForFile, type Image565, rgb565ToRgba, rgbaTo565, writeFace } from '../etf';
-import { addMissingSigns } from '../signs';
+import { addMissingSigns, CODE_AM, CODE_PM } from '../signs';
 import { kib, Message, Progress } from '../util';
 
 const NAME_RE = /^[a-z0-9-]{1,31}$/;
@@ -99,11 +99,11 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
     }
   }
 
-  function encode(): Built | undefined {
+  function encode(skip: number[] = []): Built | undefined {
     if (!images) return undefined;
     const report: GlyphReport[] = [];
     try {
-      const face = buildFace(images, { name: name || 'Custom face', generator: 'EleksTubeHAX2 web UI' }, report);
+      const face = buildFace(new Map([...images].filter(([c]) => !skip.includes(c))), { name: name || 'Custom face', generator: 'EleksTubeHAX2 web UI' }, report);
       const b = { data: writeFace(face), report };
       setBuilt(b);
       return b;
@@ -114,7 +114,11 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
   }
 
   async function upload() {
-    const b = built ?? encode();
+    let b = built ?? encode();
+    if (b && props.free !== undefined && b.data.length > props.free) {
+      // little space: without the AM / PM made here, the clock draws plain ones then
+      b = encode([CODE_AM, CODE_PM].filter((c) => made.includes(c)));
+    }
     if (!b) return;
     if (props.free !== undefined && b.data.length > props.free) {
       setMsg({ kind: 'error', text: `The face needs ${kib(b.data.length)}, only ${kib(props.free)} are free. Delete a face first.` });
@@ -154,8 +158,8 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
       <p>
         Pick one image per digit, named <code>0.png</code> … <code>9.png</code> (or ending in the digit, e.g. <code>clock_7.bmp</code>);
         optional <code>blank</code>, <code>colon</code>, <code>am</code>, <code>pm</code>. Images are shrunk to fit {width}x{height} and
-        centred on the colour of their top-left pixel. A missing colon (for the four-digit clock) is made from the digits; to use your own,
-        pick <code>colon.png</code> afterwards. It gets better with a picture of the unlit tube, <code>blank.png</code>.
+        centred on the colour of their top-left pixel. Missing signs of the four-digit clock (colon, AM, PM) are made from the digits; to
+        use your own, pick <code>colon.png</code> etc. afterwards. It gets better with a picture of the unlit tube, <code>blank.png</code>.
       </p>
       <input type="file" accept="image/*" multiple disabled={busy} onChange={onFiles} />
       {ignored.length > 0 && <small>Ignored (no digit in the name): {ignored.join(', ')}</small>}

@@ -23,7 +23,7 @@ class Facegen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             facegen.render_style("minimal", Path(tmp), (80, 160))
             names = sorted(p.stem for p in Path(tmp).iterdir())
-            self.assertEqual(names, sorted([str(d) for d in range(10)] + ["blank", "colon"]))
+            self.assertEqual(names, sorted([str(d) for d in range(10)] + ["blank", "colon", "am", "pm"]))
 
     def test_every_face_encodes_in_every_size(self):
         for name in facegen.PRESETS:
@@ -32,7 +32,7 @@ class Facegen(unittest.TestCase):
                     data, _totals, count = facegen.encode_face(name, size)
                     face = etf.read_face(data)
                     self.assertEqual((face.canvas_w, face.canvas_h), size)
-                    self.assertEqual(count, 12)
+                    self.assertEqual(count, 14)
                     self.assertEqual(face.meta["license"], "CC0-1.0")
 
     def test_presets_reference_existing_styles_and_params(self):

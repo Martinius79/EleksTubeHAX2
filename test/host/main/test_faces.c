@@ -23,7 +23,7 @@ static void test_fallback_faces_verify_and_decode(void)
         const faces_builtin_t *f = faces_fallback_at(i);
         faces_check_stats_t st;
         TEST_ASSERT_EQUAL(ESP_OK, faces_check(f, &st));
-        TEST_ASSERT_EQUAL(12, st.glyphs); // 0-9, colon, blank
+        TEST_ASSERT_EQUAL(14, st.glyphs); // 0-9, colon, AM, PM, blank
         TEST_ASSERT_GREATER_THAN(0, st.decoded_pixels);
         TEST_ASSERT_LESS_OR_EQUAL(32 * 1024, f->size); // keep the app image small
     }

@@ -16,7 +16,8 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import (COLON, SS, blur, blur_float, col, colon_strokes, digit_strokes, downsample, parse_color, rect_mask,
+from common import (COLON, LETTERS, SIGNS, SS, blur, blur_float, col, colon_strokes, digit_strokes,
+                    downsample, letter_box, letter_strokes, parse_color, rect_mask,
                     soviet_digit_strokes, stack_depth, stroke_mask, to_image, tonemap, transform,
                     wobble)
 
@@ -90,15 +91,17 @@ def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
         lit = np.zeros((h, w), np.float32)
     elif d == COLON:  # two glowing dots in front of the stack
         lit = stroke_mask(size, colon_strokes(), box, 3.6 * p["stroke"] * s * z)
+    elif d in LETTERS:
+        lit = stroke_mask(size, letter_strokes(d), letter_box(size), p["stroke"] * s)
     else:
         lit = stroke_mask(size, shape(d), box, p["stroke"] * s * z)
-    spread = blur_float if d == COLON else blur  # faint light of small dots: no 8-bit steps
+    spread = blur_float if d in SIGNS else blur  # faint light of small signs: no 8-bit steps
     near, far, haze = (spread(lit, r * s * z) for r in (3.5, 9, 22))
     fill = spread(lit, 50 * s)
     light = np.clip(0.06 + 3.5 * haze + 2.0 * far, 0, 1.6)
 
     # cathodes behind the lit one: dimly lit metal, more out of focus the deeper they sit
-    lit_depth = stack_depth(d) if d is not None and d != COLON else -1.0
+    lit_depth = stack_depth(d) if d is not None and d not in SIGNS else -1.0
     front = np.zeros((h, w), np.float32)
     for k in range(10):
         if k == d:

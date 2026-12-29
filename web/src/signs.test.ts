@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Colon and blank tube made from the digits of an image set (P8.3).
+// Colon, AM / PM and blank tube made from the digits of an image set (P8.3).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Image565, rgb565ToRgba, rgbaTo565 } from './etf.ts';
-import { addMissingSigns, CODE_BLANK, CODE_COLON, makeColon } from './signs.ts';
+import { addMissingSigns, CODE_AM, CODE_BLANK, CODE_COLON, CODE_PM, makeSigns } from './signs.ts';
 
 const W = 80;
 const H = 160;
@@ -35,7 +35,7 @@ const near = (a: number[], b: number[], tolerance: number) => a.every((v, k) => 
 
 test('the colon has the core, the glow and the background of the digits', () => {
   const m = bars([255, 240, 180], [200, 30, 0], [0, 0, 0]);
-  assert.deepEqual(addMissingSigns(m), [CODE_BLANK, CODE_COLON]);
+  assert.deepEqual(addMissingSigns(m), [CODE_BLANK, CODE_COLON, CODE_AM, CODE_PM]);
   const c = m.get(CODE_COLON)!;
   const y = Math.round(20 + 0.32 * 119);
   assert.ok(near(at(c, 40, y), [255, 240, 180], 12), `core ${at(c, 40, y)}`);
@@ -43,6 +43,22 @@ test('the colon has the core, the glow and the background of the digits', () => 
   assert.ok(r > 60 && r > 3 * g && b < 20, `glow ${[r, g, b]}`);
   assert.deepEqual(at(c, 2, 2), [0, 0, 0]);
   assert.ok(near(at(c, 40, 80), [0, 0, 0], 12), 'nothing between the dots');
+});
+
+test('AM and PM differ in the first letter only and stay inside the panel', () => {
+  const m = bars([255, 240, 180], [200, 30, 0], [0, 0, 0]);
+  addMissingSigns(m);
+  const [am, pm] = [m.get(CODE_AM)!, m.get(CODE_PM)!];
+  let [left, right, core] = [0, 0, 0];
+  for (let i = 0; i < W * H; i++) {
+    const x = i % W;
+    if (am.px[i] !== pm.px[i]) x < W / 2 ? left++ : right++;
+    const bright = at(am, x, Math.floor(i / W))[1] > 200;
+    if (bright) core++;
+    assert.ok(!bright || (x >= 10 && x < W - 10), `stroke at x = ${x}`);
+  }
+  assert.ok(left > 50 && right < left / 4, `${left} ${right}`);
+  assert.ok(core > 150, `core ${core}`);
 });
 
 test('dark digits on a light background', () => {
@@ -65,7 +81,7 @@ test('pictures of the set are kept', () => {
   const m = bars([255, 0, 0], [0, 0, 0], [0, 0, 0]);
   const blank = image(() => [0, 0, 80]);
   m.set(CODE_BLANK, blank);
-  assert.deepEqual(addMissingSigns(m), [CODE_COLON]);
+  assert.deepEqual(addMissingSigns(m), [CODE_COLON, CODE_AM, CODE_PM]);
   assert.equal(m.get(CODE_BLANK), blank);
   assert.deepEqual(at(m.get(CODE_COLON)!, 2, 2), at(blank, 2, 2));
   const own = m.get(CODE_COLON);
@@ -73,10 +89,10 @@ test('pictures of the set are kept', () => {
   assert.equal(m.get(CODE_COLON), own);
 });
 
-test('no colon without digits or strokes', () => {
+test('no signs without digits or strokes', () => {
   const m = bars([255, 0, 0], [0, 0, 0], [0, 0, 0]);
   m.delete(0x37);
   assert.deepEqual(addMissingSigns(m), []);
   const flat = image(() => [9, 9, 9]);
-  assert.equal(makeColon(Array(10).fill(flat), flat), undefined);
+  assert.equal(makeSigns(Array(10).fill(flat), flat), undefined);
 });

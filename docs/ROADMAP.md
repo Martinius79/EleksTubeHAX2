@@ -225,6 +225,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
   menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
 - [ ] **P8.3** 🔌 – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
+  Built; colon checked on a clock. Open: AM / PM and `_00:00` on a clock; upload an own image set
+  without signs (with and without `blank.png`) in the web UI and look at the signs made from it.
 - [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
   Switchable and alternating are built (`date.*`); open: check on a clock, small digits.
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
@@ -291,6 +293,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-29 – P8.3 AM / PM in the look of the face – The owner likes the new colons on the
+  MarvelTubes Mini (9672969, all eight stored faces replaced). AM and PM are made the same way now:
+  a glyph in every generated face, and from the digits in the web UI. If an uploaded face does not
+  fit, the web UI leaves out the AM / PM it made. The default faces of the 4 MB and 8 MB
+  layouts at 135x240 come without them for the same reason; there the firmware draws plain letters
+  until a face is uploaded again. The full default
+  set at 80x160 takes 665 KB, just below the limit of 672 KB for that layout. Tested on the
+  generated faces only; own images are on the list of P8.3.
 - 2026-12-29 – P8.3 colon in the look of the face – First look on a clock (MarvelTubes Mini, OTA
   2d1d75c -> 0b5ffaf): order and empty tube are right, but the drawn colon looks foreign (flat, one
   colour, no glow) and blinks unevenly. Now every generated face has its own colon glyph with the

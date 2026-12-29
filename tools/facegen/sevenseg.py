@@ -7,8 +7,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
-from common import (COLON, blur, col, colon_squares, glow, parse_color, polygon_mask, to_image,
-                    tonemap)
+from common import (COLON, LETTERS, blur, col, colon_squares, glow, letter_box, letter_strokes,
+                    parse_color, polygon_mask, stroke_mask, to_image, tonemap)
 from segments import SEVEN_DIGITS, seven_segments
 
 NAME = "sevenseg"
@@ -49,7 +49,9 @@ def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
     color = parse_color(p["color"])
     every = polygon_mask(size, segs.values())
     lit = (polygon_mask(size, colon_squares(box, 1.15 * p["thickness"] * s, p["skew"]))
-           if d == COLON else _lit_mask(size, segs, d, p["center_one"]))
+           if d == COLON
+           else stroke_mask(size, letter_strokes(d), letter_box(size), 0.45 * p["thickness"] * s)
+           if d in LETTERS else _lit_mask(size, segs, d, p["center_one"]))
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
     if p["lcd"]:
         shadow = blur(np.roll(lit, (round(3 * s), round(3 * s)), axis=(0, 1)), 1.5 * s)

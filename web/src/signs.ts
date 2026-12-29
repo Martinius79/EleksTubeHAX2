@@ -1,17 +1,52 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Signs an image set has no picture for, made from its digits (P8.3): the colon of the four-digit
-// clock and the blank tube it blinks over. The look is measured, not guessed: how the colour
-// changes from the middle of a stroke over its edge into the glow. Two dots get the same course.
+// Signs an image set has no picture for, made from its digits (P8.3): the colon and AM / PM of the
+// four-digit clock and the blank tube behind them. The look is measured, not guessed: how the colour
+// changes from the middle of a stroke over its edge into the glow. The signs get the same course.
 
 import { type Image565, rgb565ToRgba } from './etf.ts';
 
 export const CODE_BLANK = 0x20;
 export const CODE_COLON = 0x3a;
+export const CODE_AM = 0xe000;
+export const CODE_PM = 0xe001;
 
 const DOTS_V = [0.32, 0.68]; // height of the dots in the digit box, as in tools/facegen
 const CORE = 0.6; // pixels with this share of the strongest contrast belong to a stroke
 
 type Rgb = [number, number, number];
+type Line = [number, number, number, number]; // x0, y0, x1, y1
+
+/** Letters in the unit square, as in tools/facegen/common.py. */
+const LETTERS: Record<string, [number, number][][]> = {
+  A: [
+    [[0, 1], [0.5, 0], [1, 1]],
+    [[0.19, 0.64], [0.81, 0.64]],
+  ],
+  P: [[[0, 1], [0, 0], [0.55, 0], ...arc(0.55, 0.28, 0.45, 0.28), [0, 0.56]]],
+  M: [[[0, 1], [0, 0], [0.5, 0.62], [1, 0], [1, 1]]],
+};
+
+/** Right half of an ellipse, from the top to the bottom. */
+function arc(cx: number, cy: number, rx: number, ry: number): [number, number][] {
+  return Array.from({ length: 13 }, (_, i) => {
+    const a = (Math.PI * i) / 12 - Math.PI / 2;
+    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+  });
+}
+
+/** Two letters as lines in a box around (cx, cy), 0.64 x 0.38 panel widths. */
+function letterLines(text: string, cx: number, cy: number, w: number): Line[] {
+  const width = 0.41; // of one letter, the rest is the space between them
+  const at = (i: number, [u, v]: [number, number]) => [cx + (i * (1 - width) + u * width - 0.5) * 0.64 * w, cy + (v - 0.5) * 0.38 * w];
+  return [...text].flatMap((c, i) => LETTERS[c].flatMap((s) => s.slice(1).map((p, k) => [...at(i, s[k]), ...at(i, p)] as Line)));
+}
+
+function lineDistance([x0, y0, x1, y1]: Line, x: number, y: number): number {
+  const [dx, dy] = [x1 - x0, y1 - y0];
+  const len2 = dx * dx + dy * dy;
+  const f = len2 ? Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / len2)) : 0;
+  return Math.hypot(x - x0 - f * dx, y - y0 - f * dy);
+}
 
 /** Squared distance of every pixel to the nearest pixel with `on` (Felzenszwalb & Huttenlocher). */
 function distance2(on: Uint8Array, w: number, h: number): Float64Array {
@@ -85,8 +120,11 @@ function bayer(x: number, y: number): number {
   return (v + 0.5) / 64;
 }
 
-/** A colon in the look of the digits, over the blank tube; undefined if no strokes are found. */
-export function makeColon(digits: Image565[], blank: Image565): Image565 | undefined {
+/**
+ * Colon, AM and PM in the look of the digits, over the blank tube; undefined if no strokes are
+ * found.
+ */
+export function makeSigns(digits: Image565[], blank: Image565): Map<number, Image565> | undefined {
   const { w, h } = blank;
   const n = w * h;
   const back = rgb565ToRgba(blank.px);
@@ -144,56 +182,70 @@ export function makeColon(digits: Image565[], blank: Image565): Image565 | undef
     return [0, 1, 2].map((k) => list.reduce((s, i) => s + rgba[model][4 * i + k] - (b < mid ? 0 : back[4 * i + k]), 0) / (list.length || 1)) as Rgb;
   });
   const half = median(depths); // half the width of a stroke
-  const radius = Math.min(Math.max(1.4 * half, 0.04 * w), 0.09 * w);
-  let inner = 1; // the deepest bin with enough pixels; a dot thicker than a stroke is filled with it
+  let inner = 1; // the deepest bin with enough pixels; what is thicker than a stroke is filled with it
   while (inner < half && bins[mid - inner - 1].length >= 20) inner++;
   const at = (dist: number, k: number, lo: number, hi: number) => {
     const b = Math.min(Math.max(mid + dist - 0.5, lo), hi); // between the middles of two bins
     const j = Math.min(Math.floor(b), hi - 1);
     return hi > lo ? course[j][k] * (1 - (b - j)) + course[j + 1][k] * (b - j) : course[lo][k];
   };
-  // A dot gives less light than the long strokes around the same spot of a digit, and its glow
+  // A small sign gives less light than the long strokes around the same spot of a digit, and its glow
   // ends inside the panel.
   const reach = 0.5 * w;
   const fade = (dist: number) => (dist <= 0 ? 1 : Math.max(0, 1 - dist / reach) ** 1.5);
 
-  const cx = (x0 + x1) / 2;
-  const cy = DOTS_V.map((v) => y0 + v * (y1 - y0));
-  const px = new Uint16Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = i % w;
-    const y = (i - x) / w;
-    const dist = Math.min(...cy.map((c) => Math.hypot(x - cx, y - c))) - radius;
-    const share = fade(dist);
-    if (share === 0) {
-      px[i] = blank.px[i];
-      continue;
+  /** Draw lines with round ends, 2 * radius wide. */
+  const draw = (lines: Line[], radius: number): Image565 => {
+    const deeper = Math.max(1, half / radius); // thin lines get the middle of a stroke as well
+    const px = new Uint16Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = i % w;
+      const y = (i - x) / w;
+      let dist = Infinity;
+      for (const l of lines) dist = Math.min(dist, lineDistance(l, x, y));
+      dist -= radius;
+      const share = fade(dist);
+      if (share === 0) {
+        px[i] = blank.px[i];
+        continue;
+      }
+      const cover = Math.min(1, Math.max(0, 0.5 - dist)); // share of the pixel inside the sign
+      const t = bayer(x, y);
+      const [r, g, b] = [31, 63, 31].map((levels, k) => {
+        const outer = back[4 * i + k] + at(dist, k, mid, 2 * w - 2) * share;
+        const core = at(Math.min(dist, 0) * deeper, k, mid - inner, mid - 1);
+        const v = Math.min(255, Math.max(0, outer * (1 - cover) + core * cover));
+        return Math.min(levels, Math.floor((v / 255) * levels + t));
+      });
+      px[i] = (r << 11) | (g << 5) | b;
     }
-    const cover = Math.min(1, Math.max(0, 0.5 - dist)); // share of the pixel inside the dot
-    const t = bayer(x, y);
-    const [r, g, b] = [31, 63, 31].map((levels, k) => {
-      const outer = back[4 * i + k] + at(dist, k, mid, 2 * w - 2) * share;
-      const v = Math.min(255, Math.max(0, outer * (1 - cover) + at(dist, k, mid - inner, mid - 1) * cover));
-      return Math.min(levels, Math.floor((v / 255) * levels + t));
-    });
-    px[i] = (r << 11) | (g << 5) | b;
-  }
-  return { w, h, px };
+    return { w, h, px };
+  };
+
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const dots = DOTS_V.map((v) => y0 + v * (y1 - y0)).map((y): Line => [cx, y, cx, y]);
+  const pen = Math.min(Math.max(0.85 * half, 0.012 * w), 0.028 * w);
+  // the letters are nearly as wide as the panel: in its middle, also with digits off centre
+  return new Map([
+    [CODE_COLON, draw(dots, Math.min(Math.max(1.4 * half, 0.04 * w), 0.09 * w))],
+    [CODE_AM, draw(letterLines('AM', (w - 1) / 2, cy, w), pen)],
+    [CODE_PM, draw(letterLines('PM', (w - 1) / 2, cy, w), pen)],
+  ]);
 }
 
-/** Add the missing blank and colon to a set with all ten digits. Returns the codes added. */
+/** Add the missing blank, colon, AM and PM to a set with all ten digits. Returns the codes added. */
 export function addMissingSigns(images: Map<number, Image565>): number[] {
   const digits = [...Array(10).keys()].map((d) => images.get(0x30 + d));
-  if (digits.some((d) => !d) || images.has(CODE_COLON)) return [];
-  const added: number[] = [];
+  const missing = [CODE_COLON, CODE_AM, CODE_PM].filter((c) => !images.has(c));
+  if (digits.some((d) => !d) || !missing.length) return [];
   const blank = images.get(CODE_BLANK) ?? makeBlank(digits as Image565[]);
-  const colon = makeColon(digits as Image565[], blank);
-  if (!colon) return [];
+  const signs = makeSigns(digits as Image565[], blank);
+  if (!signs) return [];
   if (!images.has(CODE_BLANK)) {
     images.set(CODE_BLANK, blank); // else the colon would blink against a black tube
-    added.push(CODE_BLANK);
+    missing.unshift(CODE_BLANK);
   }
-  images.set(CODE_COLON, colon);
-  added.push(CODE_COLON);
-  return added;
+  for (const c of missing) if (c !== CODE_BLANK) images.set(c, signs.get(c)!);
+  return missing;
 }

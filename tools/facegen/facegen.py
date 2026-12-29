@@ -30,7 +30,7 @@ import nixie
 import sevenseg
 import varisymbol
 import vfd
-from common import COLON, dither565, parse_color
+from common import COLON, LETTERS, dither565, parse_color
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "etf"))
@@ -119,7 +119,7 @@ def resolve(name: str, overrides: dict[str, str] | None = None) -> tuple[str, di
 
 def render_style(name: str, out: Path, size: tuple[int, int], montage: bool = False,
                  overrides: dict[str, str] | None = None) -> None:
-    """Write 0.png ... 9.png, colon.png and blank.png for a preset or style."""
+    """Write 0.png ... 9.png, colon.png, am.png, pm.png and blank.png for a preset or style."""
     style, params = resolve(name, overrides)
     out.mkdir(parents=True, exist_ok=True)
     dither = {**STYLES[style].PARAMS, **params}.get("dither", False)
@@ -133,21 +133,31 @@ def render_style(name: str, out: Path, size: tuple[int, int], montage: bool = Fa
         im.save(out / f"{d}.png")
     colon = render(COLON)
     colon.save(out / "colon.png")
-    render(None).save(out / "blank.png")
+    blank = render(None)
+    blank.save(out / "blank.png")
+    letters = [render(d) for d in LETTERS]
+    for d, im in zip(LETTERS, letters):
+        im.save(out / f"{d}.png")
     if montage:
         w, h = size
-        m = Image.new("RGB", (w * 6, h * 2))
-        m.paste(colon, (w * 5, 0))
+        m = Image.new("RGB", (w * 7, h * 2))
+        for i, im in enumerate((colon, letters[0], blank, letters[1])):
+            m.paste(im, ((5 + i % 2) * w, (i // 2) * h))
         for d, im in enumerate(frames):
             m.paste(im, ((d % 5) * w, (d // 5) * h))
         m.save(out / "montage.png")
 
 
-def encode_face(name: str, size: tuple[int, int]) -> tuple[bytes, dict[str, int | None], int]:
-    """Render + encode one preset. Returns (file, total bytes per encoding, glyph count)."""
+def encode_face(name: str, size: tuple[int, int],
+                letters: bool = True) -> tuple[bytes, dict[str, int | None], int]:
+    """Render + encode one preset, without AM / PM if not `letters` (the firmware draws them
+    then). Returns (file, total bytes per encoding, glyph count)."""
     meta = {"name": PRESETS[name][2], **COMMON_META}
     with tempfile.TemporaryDirectory() as tmp:
         render_style(name, Path(tmp), size)
+        if not letters:
+            for d in LETTERS:
+                (Path(tmp) / f"{d}.png").unlink()
         report: list = []
         face = etf.build_face(Path(tmp), None, meta, report=report)
     data = etf.write_face(face)
