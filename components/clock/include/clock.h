@@ -13,11 +13,10 @@
 extern "C" {
 #endif
 
-#define CLOCK_BLANK    0xFF // digit value for an empty (blank) display
-#define CLOCK_COLON    0xFE // digit value for a colon
-#define CLOCK_AM       0xFD // digit values for the AM / PM indicator
-#define CLOCK_PM       0xFC
-#define CLOCK_WITH_DOT 0x40 // added to a digit 0..9: with a dot at its lower right
+#define CLOCK_BLANK 0xFF // digit value for an empty (blank) display
+#define CLOCK_COLON 0xFE // digit value for a colon
+#define CLOCK_AM    0xFD // digit values for the AM / PM indicator
+#define CLOCK_PM    0xFC
 
 /**
  * Digits for a local time. Index convention as board.h: [0] = seconds ones ... [5] = hours
@@ -62,11 +61,8 @@ typedef enum {
     CLOCK_DATE_YMD = 2,
 } clock_date_format_t;
 
-/**
- * Digits for the date, two each for day, month and year; with `dots` as "29.12.26" (a dot in the
- * tube of the second and the fourth digit, CLOCK_WITH_DOT). Index convention as clock_digits().
- */
-void clock_date_digits(const struct tm *t, clock_date_format_t format, bool dots,
+/** Digits for the date, two each for day, month and year. Index convention as clock_digits(). */
+void clock_date_digits(const struct tm *t, clock_date_format_t format,
                        uint8_t digits[BOARD_NUM_DIGITS]);
 
 /**

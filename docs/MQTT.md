@@ -72,7 +72,6 @@ Values are in Home Assistant units: percent for the night levels (settings 0-255
 | `date` | select: show the date | `Off`, `Alternating`, `Date only` | `date.mode` (0, 1, 2) |
 | `date_every`, `date_secs` | number, s: alternating once in `date_every` seconds for `date_secs` seconds | `10`-`3600`, `1`-`60` | `date.every`, `date.secs` |
 | `date_format` | select | `Day month year`, `Month day year`, `Year month day` | `date.format` (0, 1, 2) |
-| `date_dots` | switch: date with dots, `29.12.26` | `ON` / `OFF` | `date.dots` |
 | `night_mode` | switch | `ON` / `OFF` | `night.on` |
 | `wifi_signal` | sensor (diagnostic, dBm) | – | – |
 | `uptime` | sensor (diagnostic, s) | – | – |

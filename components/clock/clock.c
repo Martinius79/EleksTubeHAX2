@@ -41,16 +41,16 @@ void clock_time_digits(const struct tm *t, const clock_style_t *style,
     digits[spare] = style->h24 || !style->ampm ? CLOCK_BLANK : clock_is_pm(t) ? CLOCK_PM : CLOCK_AM;
 }
 
-void clock_date_digits(const struct tm *t, clock_date_format_t format, bool dots,
+void clock_date_digits(const struct tm *t, clock_date_format_t format,
                        uint8_t digits[BOARD_NUM_DIGITS])
 {
-    int day = t->tm_mday, month = t->tm_mon + 1;
-    int left = day, middle = month, right = t->tm_year % 100;
+    int day = t->tm_mday, month = t->tm_mon + 1, year = t->tm_year % 100;
+    int left = day, middle = month, right = year;
     if (format == CLOCK_DATE_MDY) {
         left = month;
         middle = day;
     } else if (format == CLOCK_DATE_YMD) {
-        left = right;
+        left = year;
         right = day;
     }
     digits[0] = (uint8_t)(right % 10);
@@ -59,10 +59,6 @@ void clock_date_digits(const struct tm *t, clock_date_format_t format, bool dots
     digits[3] = (uint8_t)(middle / 10);
     digits[4] = (uint8_t)(left % 10);
     digits[5] = (uint8_t)(left / 10);
-    if (dots) {
-        digits[4] |= CLOCK_WITH_DOT;
-        digits[2] |= CLOCK_WITH_DOT;
-    }
 }
 
 bool clock_date_shown(const struct tm *t, clock_date_mode_t mode, int every, int secs)

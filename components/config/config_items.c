@@ -29,7 +29,6 @@ const cfg_item_t cfg_items[] = {
     {"clock.face",   CFG_TYPE_STR,  0,         0,   0,         "nixie-glow",    31, "Active clock face", 0},
     {"date.mode",    CFG_TYPE_INT,  0,         0,   2,         NULL,            0,  "Show the date: 0 off, 1 alternating with the time, 2 only the date", 0},
     {"date.format",  CFG_TYPE_INT,  0,         0,   2,         NULL,            0,  "Order of the date: 0 day month year, 1 month day year, 2 year month day", 0},
-    {"date.dots",    CFG_TYPE_BOOL, 1,         0,   1,         NULL,            0,  "Date with dots between day, month and year", 0},
     {"date.every",   CFG_TYPE_INT,  60,        10,  3600,      NULL,            0,  "Alternating: the date comes once in this many seconds", 0},
     {"date.secs",    CFG_TYPE_INT,  5,         1,   60,        NULL,            0,  "Alternating: show the date for this many seconds (at most half of date.every)", 0},
     {"disp.bright",  CFG_TYPE_INT,  255,       0,   255,       NULL,            0,  "Display brightness", 0},

@@ -77,7 +77,6 @@ export const META: Record<string, Meta> = {
     label: 'Format',
     widget: { kind: 'choice', options: [[0, 'Day month year'], [1, 'Month day year'], [2, 'Year month day']] },
   },
-  'date.dots': { label: 'Dots between day, month and year' },
   'date.every': { label: 'Alternating: once in', unit: 's' },
   'date.secs': { label: 'Alternating: show it for', unit: 's', hint: 'At most half of the time above.' },
   'disp.bright': { label: 'Brightness', widget: percent },
