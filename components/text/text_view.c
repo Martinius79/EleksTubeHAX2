@@ -54,13 +54,15 @@ esp_err_t text_scene_show(int col, const text_scene_t *sc)
 {
     ESP_RETURN_ON_FALSE(sc && col >= 0 && col < TEXT_PANELS, ESP_ERR_INVALID_ARG, TAG, "args");
     uint16_t h = display_height();
+    text_scene_t scaled = *sc; // laid out for the large panels
+    text_scene_scale(&scaled, TEXT_LAYOUT_W, TEXT_LAYOUT_H, display_width(), h);
     uint16_t y0 = 0, y1 = h;
-    if (s.valid[col] && !text_scene_diff(&s.shown[col], sc, h, &y0, &y1)) {
+    if (s.valid[col] && !text_scene_diff(&s.shown[col], &scaled, h, &y0, &y1)) {
         return ESP_OK;
     }
     s.valid[col] = false;
-    ESP_RETURN_ON_ERROR(draw_rows(col, sc, y0, y1), TAG, "panel %d", col);
-    s.shown[col] = *sc;
+    ESP_RETURN_ON_ERROR(draw_rows(col, &scaled, y0, y1), TAG, "panel %d", col);
+    s.shown[col] = scaled;
     s.valid[col] = true;
     return ESP_OK;
 }

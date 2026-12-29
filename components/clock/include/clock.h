@@ -78,6 +78,20 @@ bool clock_night_update(clock_night_t *st, const clock_night_cfg_t *cfg, int min
 void clock_night_set_display(clock_night_t *st, uint8_t level);
 void clock_night_set_backlight(clock_night_t *st, uint8_t level);
 
+/** What the power button switches (settings disp.on, led.mode, led2.mode, led.last, led2.last). */
+typedef struct {
+    bool display;
+    int led, led2;           // effects of tubes and stripe; led2 < 0: as the tubes
+    int led_last, led2_last; // effects the button switched off, 0: none
+} clock_power_t;
+
+/**
+ * One press of the power button: LEDs off -> displays off as well -> everything on again. Without
+ * visible LEDs (`leds_visible` false: brightness 0) the first step is left out. Only effects the
+ * button itself switched off come back: LEDs the user disabled stay off.
+ */
+void clock_power_next(clock_power_t *p, bool leds_visible);
+
 #ifdef __cplusplus
 }
 #endif

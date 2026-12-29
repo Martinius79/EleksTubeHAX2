@@ -42,6 +42,13 @@ class Report(unittest.TestCase):
         self.assertIn("panic", text)
         self.assertIn("Reachable: 80.0 %", text)
 
+    def test_reset_with_a_higher_uptime(self):
+        # restarted right after the first sample: the uptime still grew, but by too little
+        r = longrun.analyse([ok(0, 100, 150000), ok(300, 290, 150000, reason=6)])
+        self.assertEqual(r.resets, [(300, "task watchdog")])
+        r = longrun.analyse([ok(0, 100, 150000), ok(300, 395, 150000)])  # only drift
+        self.assertEqual(r.resets, [])
+
     def test_heap_trend_ignores_jumps_at_resets(self):
         # a leak of 1 KB per hour inside each run; the reset restores the heap
         s = [ok(h * 3600, h * 3600 + 10, 150000 - h * 1024) for h in range(10)]

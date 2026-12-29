@@ -81,24 +81,26 @@ static cJSON *schema_entry(const cfg_item_t *it)
     return e;
 }
 
-char *api_config_json(bool schema)
+char *api_config_schema_item(size_t index)
 {
-    cJSON *root = schema ? cJSON_CreateArray() : cJSON_CreateObject();
+    const cfg_item_t *it = cfg_item_at(index);
+    cJSON *e = it ? schema_entry(it) : NULL;
+    char *out = cJSON_PrintUnformatted(e);
+    cJSON_Delete(e);
+    return out;
+}
+
+char *api_config_json(void)
+{
+    cJSON *root = cJSON_CreateObject();
     if (!root) {
         return NULL;
     }
     for (size_t i = 0; i < cfg_item_count(); i++) {
         const cfg_item_t *it = cfg_item_at(i);
-        if (schema) {
-            cJSON *e = schema_entry(it);
-            if (e) {
-                cJSON_AddItemToArray(root, e);
-            }
-        } else if (!it->secret) {
-            cJSON *v = value_json(it);
-            if (v) {
-                cJSON_AddItemToObject(root, it->key, v);
-            }
+        cJSON *v = it->secret ? NULL : value_json(it);
+        if (v) {
+            cJSON_AddItemToObject(root, it->key, v);
         }
     }
     char *out = cJSON_PrintUnformatted(root);

@@ -5,6 +5,7 @@ import { useState } from 'preact/hooks';
 import { api, errorText } from '../api';
 import { duration, kib, Message, signal, useLoad } from '../util';
 import { BoardCard } from './board';
+import { LogCard } from './log';
 
 const SOURCES: Record<string, string> = {
   ntp: 'internet (NTP)',
@@ -83,6 +84,7 @@ export function StatusPage() {
             <dt>Free memory</dt>
             <dd>
               {kib(y.heap.free)} <small>(lowest {kib(y.heap.minimum)}, largest block {kib(y.heap.largest)})</small>
+              {y.psram && <small> + {kib(y.psram.free)} PSRAM</small>}
             </dd>
           </dl>
           {y.coredump && (
@@ -118,6 +120,7 @@ export function StatusPage() {
         </section>
       )}
       <BoardCard />
+      <LogCard />
     </>
   );
 }

@@ -30,7 +30,7 @@ static void test_values_leave_secrets_out(void)
 {
     setup();
     TEST_ASSERT_EQUAL(ESP_OK, cfg_set_str("wifi.pass", "hunter22"));
-    char *text = api_config_json(false);
+    char *text = api_config_json();
     TEST_ASSERT_NOT_NULL(text);
     TEST_ASSERT_NULL(strstr(text, "hunter22"));
     cJSON *o = cJSON_Parse(text);
@@ -48,11 +48,16 @@ static void test_schema_describes_items(void)
 {
     setup();
     TEST_ASSERT_EQUAL(ESP_OK, cfg_set_str("wifi.pass", "hunter22"));
-    char *text = api_config_json(true);
-    TEST_ASSERT_NULL(strstr(text, "hunter22"));
-    cJSON *a = cJSON_Parse(text);
-    free(text);
+    cJSON *a = cJSON_CreateArray();
+    for (size_t i = 0; i < cfg_item_count(); i++) {
+        char *text = api_config_schema_item(i);
+        TEST_ASSERT_NOT_NULL(text);
+        TEST_ASSERT_NULL(strstr(text, "hunter22"));
+        cJSON_AddItemToArray(a, cJSON_Parse(text));
+        free(text);
+    }
     TEST_ASSERT_EQUAL(cfg_item_count(), cJSON_GetArraySize(a));
+    TEST_ASSERT_NULL(api_config_schema_item(cfg_item_count()));
     bool seen_pass = false, seen_bright = false;
     const cJSON *e;
     cJSON_ArrayForEach(e, a)

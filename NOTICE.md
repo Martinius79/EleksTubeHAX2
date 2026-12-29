@@ -53,6 +53,7 @@ source.
 | Vite, @preact/preset-vite, vite-plugin-singlefile, TypeScript (web UI build tools only) | MIT / MIT / MIT / Apache-2.0 | https://vite.dev, https://github.com/preactjs/preset-vite, https://github.com/richardtallent/vite-plugin-singlefile, https://www.typescriptlang.org |
 | littlefs (bundled in joltwallet/littlefs) | BSD-3-Clause | https://github.com/littlefs-project/littlefs |
 | littlefs-python (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/jrast/littlefs-python |
+| esp-idf-nvs-partition-gen (build tool only, makes the board NVS images of the web installer) | Apache-2.0 | https://github.com/espressif/esp-idf-nvs-partition-gen |
 | pyserial (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/pyserial/pyserial |
 | IANA tz database (generated `components/timekeeping/tz_table.c`, via the `tzdata` Python package) | public domain | https://www.iana.org/time-zones |
 | miniz 1.14 `tinfl` (host tests only, `components/etf/third_party`) | Unlicense (public domain) | https://github.com/richgel999/miniz |

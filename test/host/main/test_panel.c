@@ -106,12 +106,40 @@ static void test_st7789_rgb_no_inversion(void)
     TEST_ASSERT_NULL(find_cmd(&m, PANEL_CMD_INVON));
 }
 
+static void test_st7735_mini_and_design(void)
+{
+    mock_t m;
+    panel_io_t io = mock_io(&m);
+    const board_profile_t *mini = board_find("marveltubes_mini");
+    TEST_ASSERT_NOT_NULL(mini);
+    TEST_ASSERT_EQUAL(ESP_OK, panel_init_sequence(&io, &mini->panel));
+    TEST_ASSERT_EQUAL(PANEL_CMD_SWRESET, m.log[0].cmd);
+    TEST_ASSERT_EQUAL_HEX8(0xCC, find_cmd(&m, PANEL_CMD_MADCTL)->data[0]); // MY MX BGR MH
+    TEST_ASSERT_EQUAL_HEX8(0x05, find_cmd(&m, PANEL_CMD_COLMOD)->data[0]);
+    TEST_ASSERT_NOT_NULL(find_cmd(&m, PANEL_CMD_INVON)); // green tab 160x80
+    TEST_ASSERT_EQUAL(PANEL_CMD_DISPON, m.log[m.count - 1].cmd);
+
+    io = mock_io(&m);
+    const board_profile_t *design = board_find("design");
+    TEST_ASSERT_NOT_NULL(design);
+    TEST_ASSERT_EQUAL(ESP_OK, panel_init_sequence(&io, &design->panel));
+    TEST_ASSERT_NOT_NULL(find_cmd(&m, PANEL_CMD_INVOFF)); // red tab: no inversion
+    TEST_ASSERT_NULL(find_cmd(&m, PANEL_CMD_INVON));
+
+    // window of the full visible area: red tab starts at column 24 of the controller RAM
+    io = mock_io(&m);
+    TEST_ASSERT_EQUAL(ESP_OK, panel_set_window(&io, &design->panel, 0, 0, 80, 160));
+    TEST_ASSERT_EQUAL_HEX8(24, m.log[0].data[1]);
+    TEST_ASSERT_EQUAL_HEX8(24 + 79, m.log[0].data[3]);
+    TEST_ASSERT_EQUAL_HEX8(159, m.log[1].data[3]);
+}
+
 static void test_unsupported_panel_and_io_errors(void)
 {
     mock_t m;
     panel_io_t io = mock_io(&m);
     board_panel_t p = gen1_panel();
-    p.type = BOARD_PANEL_ST7735;
+    p.type = (board_panel_type_t)99;
     TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED, panel_init_sequence(&io, &p));
     TEST_ASSERT_EQUAL(0, m.count);
 
@@ -168,6 +196,7 @@ void run_panel_tests(void)
 {
     RUN_TEST(test_st7789_init_sequence_gen1);
     RUN_TEST(test_st7789_rgb_no_inversion);
+    RUN_TEST(test_st7735_mini_and_design);
     RUN_TEST(test_unsupported_panel_and_io_errors);
     RUN_TEST(test_window_full_panel_without_offset);
     RUN_TEST(test_window_with_cgram_offset);

@@ -6,7 +6,7 @@
 typedef struct {
     uint8_t cmd;
     uint8_t len;
-    uint8_t data[14];
+    uint8_t data[16];
     uint8_t delay_ms;
 } panel_cmd_t;
 
@@ -38,6 +38,37 @@ static const panel_cmd_t ST7789_INIT[] = {
      0}, // negative gamma
 };
 
+// ST7735R init from EleksTubeHAX v1 (modified TFT_eSPI, ST7735_Init.h: Rcmd1 + Rcmd3; the
+// address window of Rcmd2 is set for every draw anyway). Used by the 80x160 panels of the DEsign
+// (red tab) and the MarvelTubes Mini (green tab, inverted). MADCTL and INVON/INVOFF are inserted
+// from the board profile.
+static const panel_cmd_t ST7735_INIT[] = {
+    {PANEL_CMD_SWRESET, 0, {0}, 150},
+    {PANEL_CMD_SLPOUT, 0, {0}, 250},
+    {0xB1, 3, {0x01, 0x2C, 0x2D}, 0},                   // FRMCTR1: frame rate, normal mode
+    {0xB2, 3, {0x01, 0x2C, 0x2D}, 0},                   // FRMCTR2: idle mode
+    {0xB3, 6, {0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D}, 0}, // FRMCTR3: partial mode
+    {0xB4, 1, {0x07}, 0},                               // INVCTR: no inversion
+    {0xC0, 3, {0xA2, 0x02, 0x84}, 0},                   // PWCTR1: -4.6 V, auto mode
+    {0xC1, 1, {0xC5}, 0},                               // PWCTR2: VGH25 2.4 V, VGSEL -10 V
+    {0xC2, 2, {0x0A, 0x00}, 0},                         // PWCTR3: opamp current small
+    {0xC3, 2, {0x8A, 0x2A}, 0},                         // PWCTR4: BCLK/2
+    {0xC4, 2, {0x8A, 0xEE}, 0},                         // PWCTR5
+    {0xC5, 1, {0x0E}, 0},                               // VMCTR1
+    {PANEL_CMD_COLMOD, 1, {0x05}, 0},                   // 16 bit/pixel
+    {0xE0,
+     16,
+     {0x02, 0x1C, 0x07, 0x12, 0x37, 0x32, 0x29, 0x2D, 0x29, 0x25, 0x2B, 0x39, 0x00, 0x01, 0x03,
+      0x10},
+     0}, // positive gamma
+    {0xE1,
+     16,
+     {0x03, 0x1D, 0x07, 0x06, 0x2E, 0x2C, 0x29, 0x2D, 0x2E, 0x2E, 0x37, 0x3F, 0x00, 0x00, 0x02,
+      0x10},
+     0}, // negative gamma
+    {PANEL_CMD_NORON, 0, {0}, 10},
+};
+
 static esp_err_t send(const panel_io_t *io, uint8_t cmd, const uint8_t *data, size_t len,
                       uint32_t delay)
 {
@@ -53,15 +84,29 @@ esp_err_t panel_init_sequence(const panel_io_t *io, const board_panel_t *panel)
     if (!io || !panel) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (panel->type != BOARD_PANEL_ST7789) {
-        return ESP_ERR_NOT_SUPPORTED; // ST7735 follows with P7.5 / P7.9
+    const panel_cmd_t *seq;
+    size_t count;
+    uint8_t madctl = panel->bgr ? PANEL_MADCTL_BGR : 0x00;
+    switch (panel->type) {
+        case BOARD_PANEL_ST7789:
+            seq = ST7789_INIT;
+            count = sizeof(ST7789_INIT) / sizeof(ST7789_INIT[0]);
+            break; // portrait, no mirroring
+        case BOARD_PANEL_ST7735:
+            seq = ST7735_INIT;
+            count = sizeof(ST7735_INIT) / sizeof(ST7735_INIT[0]);
+            // portrait as TFT_eSPI's rotation 0 of the 160x80 tabs: mirrored X and Y, and the
+            // horizontal refresh order with it
+            madctl |= PANEL_MADCTL_MX | PANEL_MADCTL_MY | PANEL_MADCTL_MH;
+            break;
+        default:
+            return ESP_ERR_NOT_SUPPORTED;
     }
     esp_err_t err = ESP_OK;
-    for (size_t i = 0; err == ESP_OK && i < sizeof(ST7789_INIT) / sizeof(ST7789_INIT[0]); i++) {
-        const panel_cmd_t *c = &ST7789_INIT[i];
+    for (size_t i = 0; err == ESP_OK && i < count; i++) {
+        const panel_cmd_t *c = &seq[i];
         err = send(io, c->cmd, c->data, c->len, c->delay_ms);
         if (err == ESP_OK && c->cmd == PANEL_CMD_NORON) {
-            uint8_t madctl = panel->bgr ? PANEL_MADCTL_BGR : 0x00; // portrait, no mirroring
             err = send(io, PANEL_CMD_MADCTL, &madctl, 1, 0);
         }
     }

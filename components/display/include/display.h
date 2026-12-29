@@ -59,13 +59,13 @@ esp_err_t display_area_write_async(uint8_t *data, size_t len);
 esp_err_t display_area_end(void);
 
 /**
- * Brightness 0 (off) .. 255. Uses the PWM of the enable pin if the board has one and `allow_hw`
- * is set, otherwise scales the pixels. `*redraw` (may be NULL) tells whether the pixel scaling
+ * Brightness 0 (off) .. 255. Uses the hardware dimming if the board has one and `allow_hw` is
+ * set, otherwise scales the pixels. `*redraw` (may be NULL) tells whether the pixel scaling
  * changed, i.e. the panels must be drawn again.
  */
 esp_err_t display_set_brightness(uint8_t level, bool allow_hw, bool *redraw);
 
-/** Panels on/off, keeps the brightness. Draw again after switching on. */
+/** Panels on/off, keeps the brightness. Draw again after switching on (the panels are black). */
 esp_err_t display_power(bool on);
 
 #ifdef __cplusplus

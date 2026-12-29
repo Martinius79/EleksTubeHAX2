@@ -28,7 +28,7 @@ static const char *TAG = "net";
 #define SCAN_MAX       20
 #define AP_CHECK_MS    2000
 #define AP_MAX_CLIENTS 4
-#define AP_RETRY_MS    15000 // connection attempts while someone uses the setup network
+#define AP_RETRY_MS    15000 // next attempt while someone uses the setup network, or after a refusal
 #define DNS_PORT       53
 
 static struct {
@@ -125,7 +125,11 @@ static void on_retry(void *arg)
     if (s.want) {
         esp_err_t err = esp_wifi_connect();
         if (err != ESP_OK) {
+            // no event follows a refused attempt, so without this the clock would stay offline
             ESP_LOGW(TAG, "connect: %s", esp_err_to_name(err));
+            if (s.st.state != NET_CONNECTED) {
+                schedule(AP_RETRY_MS);
+            }
         }
     }
 }
@@ -364,7 +368,9 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         s.st.retries = 0;
         s.st.reason = 0;
         portEXIT_CRITICAL(&s.lock);
-        ESP_LOGI(TAG, "connected, %s", s.st.host);
+        wifi_ap_record_t ap = {0};
+        esp_wifi_sta_get_ap_info(&ap);
+        ESP_LOGI(TAG, "connected, %s, channel %u, %d dBm", s.st.host, ap.primary, ap.rssi);
         tk_sntp_network_up();
         on_ap_check(NULL); // close the setup network at once
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
@@ -377,6 +383,11 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 esp_err_t net_start(void)
 {
+    // the driver reports every step, about 40 lines per start: too much for the remote log (P5.10)
+    static const char *const CHATTY[] = {"wifi", "wifi_init", "pp", "net80211", "phy_init"};
+    for (size_t i = 0; i < sizeof(CHATTY) / sizeof(CHATTY[0]); i++) {
+        esp_log_level_set(CHATTY[i], ESP_LOG_WARN);
+    }
     ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif");
     esp_err_t err = esp_event_loop_create_default();
     ESP_RETURN_ON_FALSE(err == ESP_OK || err == ESP_ERR_INVALID_STATE, err, TAG, "event loop");

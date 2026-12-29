@@ -8,8 +8,11 @@
 // Night levels for displays and backlight are applied in every mode.
 //
 // Buttons in the clock:
-//   one button:   click = next face, double click = backlight on / off, hold = menu
-//   four buttons: LEFT / RIGHT = previous / next face, MODE = menu, POWER = backlight on / off
+//   one button:    click = next face, double click = power, hold = menu
+//   four buttons:  LEFT / RIGHT = previous / next face, MODE = menu, POWER = power
+//   three buttons: as four, hold LEFT = power
+// "Power" steps through: LEDs off - displays off as well - everything on. While the displays are
+// off, every button switches everything on.
 // Menu buttons: see menu.h.
 
 #include "ui.h"
@@ -20,6 +23,7 @@
 #include <time.h>
 
 #include "backlight.h"
+#include "bl_colors.h"
 #include "board.h"
 #include "clock.h"
 #include "config.h"
@@ -74,6 +78,7 @@ typedef enum {
 static struct {
     QueueHandle_t events;
     bool one_button;
+    menu_keys_t keys;
     uint16_t long_ms;
     ui_mode_t mode;
     ui_view_t view;
@@ -82,7 +87,11 @@ static struct {
     char face[CFG_STR_MAX];
     menu_t menu;
     int64_t last_input_us;
-    int last_led_mode;
+    bool on;                                // displays on (disp.on)
+    bool was_on;                            // as last passed to display_power()
+    uint8_t led_level;                      // backlight level of the current period
+    int flash_tube;                         // digit flash preview in the menu
+    uint8_t shown_digits[BOARD_NUM_DIGITS]; // digits of the clock view (digit flash effect)
     char faces[MAX_FACES][CFG_STR_MAX];
     size_t face_count;
     struct {
@@ -181,9 +190,30 @@ static void update_levels(const struct tm *t)
                  lv.backlight);
         mqtt_ha_publish_soon(); // Home Assistant shows the levels of the new period
     }
-    backlight_set_level(lv.backlight);
+    s.led_level = lv.backlight;
+    s.on = cfg_bool("disp.on", true) || s.mode == MODE_RESET;
+    // everything off: no hour chime either
+    bool dark = !s.on && cfg_int("led.mode", 1) == 0 && cfg_int("led2.mode", -1) <= 0;
+    int night_effect = s.night.night ? cfg_int("night.mode", -1) : -1;
+    if (dark || night_effect == 0) {
+        s.led_level = 0;
+    }
+    backlight_set_effect(night_effect);
+    backlight_set_level(s.led_level);
     bool redraw;
-    esp_err_t err = display_set_brightness(lv.display, cfg_bool("disp.hwdim", true), &redraw);
+    const board_profile_t *board = board_get_active();
+    bool hw = true;
+    if (board && board->dim.optional) {
+        hw = cfg_bool("disp.hwdim", true);
+    }
+    esp_err_t err = display_set_brightness(lv.display, hw, &redraw);
+    if (err == ESP_OK && s.on != s.was_on) {
+        err = display_power(s.on);
+        redraw = true;
+        s.was_on = s.on;
+        ESP_LOGI(TAG, "displays %s", s.on ? "on" : "off");
+        mqtt_ha_publish_soon();
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "brightness: %s", esp_err_to_name(err));
     } else if (redraw) {
@@ -276,6 +306,25 @@ static esp_err_t set_led(void *ctx, int32_t v)
     return cfg_set_int(period_key(false), v);
 }
 
+/** Effect setting of the current period: at night night.mode, unless it says "as by day". */
+static const char *effect_key(void)
+{
+    return s.night.night && cfg_int("night.mode", -1) >= 0 ? "night.mode" : "led.mode";
+}
+
+static int32_t get_effect(void *ctx)
+{
+    return cfg_int(effect_key(), 1);
+}
+
+static esp_err_t set_effect(void *ctx, int32_t v)
+{
+    if (v > 0 && cfg_int("led.mode", 1) == 0) {
+        cfg_set_int("led.mode", v); // the night effect only shows on LEDs that are on
+    }
+    return cfg_set_int(effect_key(), v);
+}
+
 static int32_t get_clock(void *ctx)
 {
     struct tm t;
@@ -311,7 +360,8 @@ static void info_faces(void *ctx, char *out, size_t size)
 
 static void info_memory(void *ctx, char *out, size_t size)
 {
-    snprintf(out, size, "%u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_8BIT) / 1024));
+    snprintf(out, size, "%u KB",
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024));
 }
 
 static void info_wifi(void *ctx, char *out, size_t size)
@@ -325,26 +375,75 @@ static void info_wifi(void *ctx, char *out, size_t size)
     }
 }
 
-static const char *const LED_MODES[] = {"Off", "Constant", "Rainbow", "Pulse", "Breath"};
-static const char *const COLOR_NAMES[] = {"Orange", "Red",  "Yellow", "Green",
-                                          "Cyan",   "Blue", "Purple", "White"};
-static const int32_t COLOR_VALUES[] = {0xFF6000, 0xFF0000, 0xFFC000, 0x00FF00,
-                                       0x00FFFF, 0x0000FF, 0x8000FF, 0xFFFFFF};
+// led.mode 0..13 (backlight.h); the stripe (led2.mode) also knows -1, the first name
+// and so does the night (night.mode)
+#define EFFECT_NAMES                                                                               \
+    "Off", "Constant", "Rainbow", "Pulse", "Breath", "Gradient", "Nixie glow", "Colour wave",      \
+        "Seconds", "Digit flash", "Candle", "Sparkle", "Scanner", "Duo scanner"
+static const char *const STRIPE_MODES[] = {"As the tubes", EFFECT_NAMES};
+static const char *const NIGHT_MODES[] = {"As by day", EFFECT_NAMES};
+static const int32_t STRIPE_MODE_VALUES[] = {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+#define LED_MODES (STRIPE_MODES + 1)
+static const char *const SPEED_NAMES[] = {"25 %",  "50 %",  "75 %",  "100 %",
+                                          "150 %", "200 %", "300 %", "400 %"};
+static const int32_t SPEED_VALUES[] = {25, 50, 75, 100, 150, 200, 300, 400};
 
 #define COUNT(a) ((uint8_t)(sizeof(a) / sizeof((a)[0])))
+
+static const menu_item_t ITEMS_STRIPE[] = {
+    {.label = "Effect",
+     .kind = MENU_CHOICE,
+     .key = "led2.mode",
+     .names = STRIPE_MODES,
+     .values = STRIPE_MODE_VALUES,
+     .count = COUNT(STRIPE_MODES)},
+    {.label = "Colour",
+     .kind = MENU_CHOICE,
+     .key = "led2.color",
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
+    {.label = "Colour 2",
+     .kind = MENU_CHOICE,
+     .key = "led2.color2",
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
+    {.label = "Brightness",
+     .kind = MENU_INT,
+     .percent = true,
+     .key = "led2.bright",
+     .min = 0,
+     .max = 100,
+     .step = 10},
+    {.label = "Effect speed",
+     .kind = MENU_CHOICE,
+     .key = "led2.speed",
+     .names = SPEED_NAMES,
+     .values = SPEED_VALUES,
+     .count = COUNT(SPEED_NAMES)},
+    {.label = "Against the tubes", .kind = MENU_BOOL, .key = "led2.rev"},
+};
 
 static const menu_item_t ITEMS_LIGHT[] = {
     {.label = "Effect",
      .kind = MENU_CHOICE,
-     .key = "led.mode",
      .names = LED_MODES,
-     .count = COUNT(LED_MODES)},
+     .count = COUNT(STRIPE_MODES) - 1,
+     .get = get_effect,
+     .set = set_effect},
     {.label = "Colour",
      .kind = MENU_CHOICE,
      .key = "led.color",
-     .names = COLOR_NAMES,
-     .values = COLOR_VALUES,
-     .count = COUNT(COLOR_NAMES)},
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
+    {.label = "Colour 2",
+     .kind = MENU_CHOICE,
+     .key = "led.color2",
+     .names = BL_COLOR_NAMES,
+     .values = BL_COLOR_VALUES,
+     .count = BL_COLOR_COUNT},
     {.label = "Brightness",
      .kind = MENU_INT,
      .percent = true,
@@ -353,12 +452,22 @@ static const menu_item_t ITEMS_LIGHT[] = {
      .step = 10,
      .get = get_led,
      .set = set_led},
+    {.label = "Effect speed",
+     .kind = MENU_CHOICE,
+     .key = "led.speed",
+     .names = SPEED_NAMES,
+     .values = SPEED_VALUES,
+     .count = COUNT(SPEED_NAMES)},
+    {.label = "Reverse direction", .kind = MENU_BOOL, .key = "led.rev"},
+    {.label = "Hour chime", .kind = MENU_BOOL, .key = "led.chime"},
+    // must stay last: hidden on clocks without a stripe (ui_start)
+    {.label = "LED stripe", .kind = MENU_SUB, .sub = ITEMS_STRIPE, .count = COUNT(ITEMS_STRIPE)},
 };
 
 static const menu_item_t ITEMS_NIGHT[] = {
     {.label = "Night mode", .kind = MENU_BOOL, .key = "night.on"},
-    {.label = "Starts", .kind = MENU_TIME, .key = "night.start"},
-    {.label = "Ends", .kind = MENU_TIME, .key = "night.end"},
+    {.label = "From", .kind = MENU_TIME, .key = "night.start"},
+    {.label = "Until", .kind = MENU_TIME, .key = "night.end"},
     {.label = "Display brightness",
      .kind = MENU_INT,
      .percent = true,
@@ -366,13 +475,19 @@ static const menu_item_t ITEMS_NIGHT[] = {
      .min = 10,
      .max = 100,
      .step = 10},
-    {.label = "Light brightness",
+    {.label = "Backlight brightness",
      .kind = MENU_INT,
      .percent = true,
      .key = "night.led",
      .min = 0,
      .max = 100,
      .step = 10},
+    {.label = "Backlight effect",
+     .kind = MENU_CHOICE,
+     .key = "night.mode",
+     .names = NIGHT_MODES,
+     .values = STRIPE_MODE_VALUES,
+     .count = COUNT(NIGHT_MODES)},
 };
 
 static const menu_item_t ITEMS_DISPLAY[] = {
@@ -385,7 +500,8 @@ static const menu_item_t ITEMS_DISPLAY[] = {
      .get = get_bright,
      .set = set_bright},
     {.label = "Night mode", .kind = MENU_SUB, .sub = ITEMS_NIGHT, .count = COUNT(ITEMS_NIGHT)},
-    // off for clocks whose PWM dimming shows no effect (IPSTube without the Q1 transistor)
+    // off for old IPSTubes without the Q1 transistor (PWM shows no effect);
+    // must stay last: hidden on all other boards (ui_start)
     {.label = "Hardware dimming", .kind = MENU_BOOL, .key = "disp.hwdim"},
 };
 
@@ -402,9 +518,14 @@ static const menu_item_t ITEMS_SYSTEM[] = {
     {.label = "Free memory", .kind = MENU_INFO, .info = info_memory},
 };
 
-static const menu_item_t ITEMS_ROOT[] = {
+// index in ITEMS_ROOT
+#define ROOT_LIGHT   1
+#define ROOT_DISPLAY 2
+
+static menu_item_t ITEMS_ROOT[] = {
+    // not const: ui_start() hides what a board cannot do
     {.label = "Clock face", .kind = MENU_FACE},
-    {.label = "Light", .kind = MENU_SUB, .sub = ITEMS_LIGHT, .count = COUNT(ITEMS_LIGHT)},
+    {.label = "Backlight", .kind = MENU_SUB, .sub = ITEMS_LIGHT, .count = COUNT(ITEMS_LIGHT)},
     {.label = "Display", .kind = MENU_SUB, .sub = ITEMS_DISPLAY, .count = COUNT(ITEMS_DISPLAY)},
     {.label = "Time", .kind = MENU_SUB, .sub = ITEMS_TIME, .count = COUNT(ITEMS_TIME)},
     {.label = "System", .kind = MENU_SUB, .sub = ITEMS_SYSTEM, .count = COUNT(ITEMS_SYSTEM)},
@@ -547,7 +668,7 @@ static void shown_value(size_t i, char value[MENU_VALUE])
 
 static void tile_entry(text_scene_t *sc, size_t i, bool selected, int progress)
 {
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     const menu_t *m = &s.menu;
     bool editing = selected && m->editing;
     text_scene_clear(sc, 0x0000);
@@ -575,17 +696,23 @@ static void tile_entry(text_scene_t *sc, size_t i, bool selected, int progress)
                       lines, n);
     }
     if (selected) {
-        char h1[MENU_HINT], h2[MENU_HINT];
-        menu_hint(m, s.one_button, h1, h2);
-        text_scene_text_centred(sc, w, TILE_HINT_Y, 14, s.col.dim, h1);
-        text_scene_text_centred(sc, w, TILE_HINT_Y + 20, 14, s.col.dim, h2);
+        char h1[MENU_HINT], h2[MENU_HINT], h3[MENU_HINT];
+        menu_hint(m, s.keys, h1, h2, h3);
+        if (h3[0]) { // three lines, a bit closer (three-button boards)
+            text_scene_text_centred(sc, w, TILE_HINT_Y - 4, 14, s.col.dim, h1);
+            text_scene_text_centred(sc, w, TILE_HINT_Y + 14, 14, s.col.dim, h2);
+            text_scene_text_centred(sc, w, TILE_HINT_Y + 32, 14, s.col.dim, h3);
+        } else {
+            text_scene_text_centred(sc, w, TILE_HINT_Y, 14, s.col.dim, h1);
+            text_scene_text_centred(sc, w, TILE_HINT_Y + 20, 14, s.col.dim, h2);
+        }
         progress_bar(sc, w, h, progress);
     }
 }
 
 static void tile_title(text_scene_t *sc)
 {
-    uint16_t w = display_width();
+    uint16_t w = TEXT_LAYOUT_W;
     text_scene_clear(sc, 0x0000);
     char lines[3][TEXT_LINE_MAX + 1];
     int n;
@@ -627,7 +754,7 @@ static void draw_tiles(void)
 static void draw_strip(void)
 {
     const menu_t *m = &s.menu;
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     size_t sel = menu_selected(m);
     char value[MENU_VALUE];
     shown_value(sel, value);
@@ -672,7 +799,7 @@ static void draw_strip(void)
 static void draw_time_editor(int field)
 {
     const menu_t *m = &s.menu;
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     char value[MENU_VALUE];
     menu_value(m, menu_selected(m), value); // "HH:MM"
     const char digits[4] = {value[0], value[1], value[3], value[4]};
@@ -707,10 +834,11 @@ static void draw_time_editor(int field)
     show(4, &sc);
 
     text_scene_clear(&sc, 0x0000);
-    char h1[MENU_HINT], h2[MENU_HINT];
-    menu_hint(m, s.one_button, h1, h2);
+    char h1[MENU_HINT], h2[MENU_HINT], h3[MENU_HINT];
+    menu_hint(m, s.keys, h1, h2, h3);
     text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
     text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
+    text_scene_text_centred(&sc, w, 148, 14, s.col.dim, h3);
     progress_bar(&sc, w, h, hold_progress());
     show(5, &sc);
 }
@@ -738,7 +866,7 @@ static void draw_preview(bool in_menu)
     }
     s.preview_valid = true;
 
-    uint16_t w = display_width(), h = display_height();
+    uint16_t w = TEXT_LAYOUT_W, h = TEXT_LAYOUT_H; // scaled by text_scene_show()
     text_scene_t sc;
     text_scene_clear(&sc, 0x0000);
     char line[TEXT_LINE_MAX + 1];
@@ -751,15 +879,17 @@ static void draw_preview(bool in_menu)
     show(4, &sc);
 
     text_scene_clear(&sc, 0x0000);
-    char h1[MENU_HINT], h2[MENU_HINT];
+    char h1[MENU_HINT], h2[MENU_HINT], h3[MENU_HINT];
     if (in_menu) {
-        menu_hint(&s.menu, s.one_button, h1, h2);
+        menu_hint(&s.menu, s.keys, h1, h2, h3);
     } else {
         strlcpy(h1, s.one_button ? "CLICK: NEXT" : "< > FACE", sizeof(h1));
         strlcpy(h2, s.one_button ? "HOLD: MENU" : "MODE: MENU", sizeof(h2));
+        h3[0] = '\0';
     }
     text_scene_text_centred(&sc, w, 100, 14, s.col.dim, h1);
     text_scene_text_centred(&sc, w, 124, 14, s.col.dim, h2);
+    text_scene_text_centred(&sc, w, 148, 14, s.col.dim, h3);
     progress_bar(&sc, w, h, in_menu ? hold_progress() : -1);
     show(5, &sc);
 }
@@ -776,7 +906,7 @@ static bool setup_due(void)
 /** One panel of the setup hint: a small caption and a large, fitted text. */
 static void setup_panel(int col, const char *caption, const char *text, uint16_t color)
 {
-    uint16_t w = display_width();
+    uint16_t w = TEXT_LAYOUT_W;
     text_scene_t sc;
     text_scene_clear(&sc, 0x0000);
     if (caption[0]) {
@@ -845,18 +975,35 @@ static void next_face(int dir)
     }
 }
 
-static void toggle_backlight(void)
+/** The power button, see clock_power_next(). */
+static void power_button(void)
 {
-    int mode = cfg_int("led.mode", 1);
-    if (mode != 0) {
-        s.last_led_mode = mode;
+    clock_power_t p = {
+        .display = cfg_bool("disp.on", true),
+        .led = cfg_int("led.mode", 1),
+        .led2 = backlight_has_stripe() ? cfg_int("led2.mode", -1) : -1,
+        .led_last = cfg_int("led.last", 0),
+        .led2_last = cfg_int("led2.last", 0),
+    };
+    clock_power_next(&p, s.led_level > 0);
+    cfg_set_bool("disp.on", p.display);
+    cfg_set_int("led.mode", p.led);
+    if (backlight_has_stripe()) {
+        cfg_set_int("led2.mode", p.led2);
     }
-    cfg_set_int("led.mode", mode ? 0 : (s.last_led_mode ? s.last_led_mode : 1));
+    cfg_set_int("led.last", p.led_last);
+    cfg_set_int("led2.last", p.led2_last);
 }
 
 static void clock_input(const input_event_t *ev)
 {
     bool click = ev->type == INPUT_EV_CLICK, hold = ev->type == INPUT_EV_HOLD;
+    if (!s.on) {
+        if (click || hold) {
+            power_button(); // everything on
+        }
+        return;
+    }
     if (s.one_button) {
         if (ev->button != INPUT_BTN_MODE) {
             return;
@@ -866,7 +1013,7 @@ static void clock_input(const input_event_t *ev)
         } else if (click && ev->clicks == 1) {
             next_face(+1);
         } else if (click && ev->clicks == 2) {
-            toggle_backlight();
+            power_button();
         }
         return;
     }
@@ -874,8 +1021,9 @@ static void clock_input(const input_event_t *ev)
         enter_menu();
     } else if ((ev->button == INPUT_BTN_LEFT || ev->button == INPUT_BTN_RIGHT) && click) {
         next_face(ev->button == INPUT_BTN_RIGHT ? +1 : -1);
-    } else if (ev->button == INPUT_BTN_POWER && click) {
-        toggle_backlight();
+    } else if ((ev->button == INPUT_BTN_POWER && click) ||
+               (s.keys == MENU_KEYS_THREE && ev->button == INPUT_BTN_LEFT && hold)) {
+        power_button();
     }
 }
 
@@ -926,7 +1074,7 @@ static void handle(const input_event_t *ev)
         return; // the held button belongs to the countdown
     }
     if (s.mode == MODE_MENU) {
-        if (menu_event(&s.menu, menu_action(ev, s.one_button)) == MENU_LEAVE) {
+        if (menu_event(&s.menu, menu_action(ev, s.keys)) == MENU_LEAVE) {
             enter_clock();
         }
     } else {
@@ -935,9 +1083,28 @@ static void handle(const input_event_t *ev)
     update_levels_now(); // brightness changes in the menu act at once
 }
 
+/** In the menu no digits change: light up one tube after the other, so the effect can be seen. */
+static void preview_digit_flash(void)
+{
+    if (cfg_int(effect_key(), 1) == BL_MODE_DIGIT_FLASH ||
+        cfg_int("led2.mode", -1) == BL_MODE_DIGIT_FLASH) {
+        backlight_digits_changed(1u << s.flash_tube);
+        s.flash_tube = (s.flash_tube + 1) % BOARD_NUM_DIGITS;
+    }
+}
+
 static void draw(bool new_second)
 {
+    if (!s.on) { // switched off, maybe from Home Assistant while the menu was open
+        if (s.mode != MODE_CLOCK) {
+            enter_clock();
+        }
+        return;
+    }
     load_colors();
+    if (new_second && s.mode == MODE_MENU) {
+        preview_digit_flash();
+    }
     if (s.mode == MODE_RESET) {
         reset_tick();
     } else if (s.mode == MODE_MENU && menu_choosing_face(&s.menu)) {
@@ -973,6 +1140,14 @@ static void draw(bool new_second)
             local_now(&t);
             uint8_t digits[BOARD_NUM_DIGITS];
             clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false), digits);
+            uint32_t changed = 0;
+            for (int d = 0; d < BOARD_NUM_DIGITS; d++) {
+                changed |= (uint32_t)(digits[d] != s.shown_digits[d]) << d;
+                s.shown_digits[d] = digits[d];
+            }
+            if (changed && !fresh) {
+                backlight_digits_changed(changed); // digit flash effect
+            }
             esp_err_t err = faceview_show(digits);
             if (err != ESP_OK) {
                 ESP_LOGW(TAG, "draw: %s", esp_err_to_name(err));
@@ -1022,14 +1197,28 @@ esp_err_t ui_start(void)
 {
     const board_profile_t *board = board_get_active();
     s.one_button = !board || board->input.type == BOARD_INPUT_ONE_BUTTON;
+    s.keys = s.one_button ? MENU_KEYS_ONE
+             : board->input.type == BOARD_INPUT_BUTTONS && board->input.power == BOARD_PIN_NONE
+                 ? MENU_KEYS_THREE
+                 : MENU_KEYS_FOUR;
     const input_timing_t timing = INPUT_TIMING_DEFAULT;
     s.long_ms = timing.long_ms;
+    if (!board || !board->dim.optional) { // "Hardware dimming" (the last display entry)
+        ITEMS_ROOT[ROOT_DISPLAY].count = COUNT(ITEMS_DISPLAY) - 1;
+    }
+    if (!backlight_has_stripe()) { // "LED stripe" (the last light entry) would change nothing
+        ITEMS_ROOT[ROOT_LIGHT].count = COUNT(ITEMS_LIGHT) - 1;
+    }
     s.style = -1;
     s.events = xQueueCreate(8, sizeof(input_event_t));
     if (!s.events) {
         return ESP_ERR_NO_MEM;
     }
     enter_clock();
+    s.on = s.was_on = true;
+    if (esp_reset_reason() == ESP_RST_POWERON && !cfg_bool("disp.on", true)) {
+        power_button(); // plugged in: a dark clock would look broken
+    }
     if (input_held_ms(INPUT_BTN_MODE) > 0) { // held since power-on
         ESP_LOGW(TAG, "mode button held at start: factory reset in %d s unless released",
                  FACTORY_HOLD_MS / 1000);

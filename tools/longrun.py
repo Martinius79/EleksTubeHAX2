@@ -5,15 +5,18 @@
     python tools/longrun.py report runs/ipstube
 
 `record` polls /api/status and /api/system every N seconds and appends one JSON line per sample
-to samples.jsonl (also "unreachable" samples). A drop of the uptime is a reset: it is logged with
-the reset reason, and a stored core dump is downloaded to coredump-<time>.bin (and erased on the
-clock with --clear-coredumps). With --serial the console output is saved with host timestamps to
-serial.log (the port is opened without touching DTR/RTS, so the clock is not reset).
-A password (D-023) is read from the environment variable ELEKSTUBE_PASS, never from the command
-line. Stop with Ctrl+C; recording into an existing directory continues it.
+to samples.jsonl (also "unreachable" samples). An uptime that did not grow with the time since the
+last sample is a reset: it is logged with the reset reason, and a stored core dump is downloaded
+to coredump-<time>.bin (and erased on the clock with --clear-coredumps). With --serial the console
+output is saved with host timestamps to serial.log (the port is opened without touching DTR/RTS,
+so the clock is not reset). A password (D-023) is read from the environment variable
+ELEKSTUBE_PASS, never from the command line. Stop with Ctrl+C; recording into an existing
+directory continues it.
 
 `report` summarises a recording: duration, availability, resets with reasons, core dumps, heap
 trend (KB per day), lowest heap, WiFi disconnects and signal.
+
+tools/longrun_addon records many clocks at once on a Home Assistant host, with this module.
 """
 
 from __future__ import annotations
@@ -33,6 +36,16 @@ from pathlib import Path
 RESET_REASONS = {0: "unknown", 1: "power-on", 2: "reset pin", 3: "restart", 4: "panic",
                  5: "interrupt watchdog", 6: "task watchdog", 7: "watchdog", 8: "deep sleep",
                  9: "brownout", 10: "SDIO"}
+
+RESET_SLACK_S = 60  # clock drift, time corrections of the host, duration of the requests
+
+
+def is_reset(last: dict | None, cur: dict) -> bool:
+    """True if the clock started between two reachable samples, also if its uptime is higher."""
+    if last is None:
+        return False
+    expected = last["uptime"] + cur["t"] - last["t"]
+    return cur["uptime"] < last["uptime"] or cur["uptime"] < expected - RESET_SLACK_S
 
 
 # --- recording -------------------------------------------------------------------------------
@@ -111,7 +124,7 @@ def record(host: str, out: Path, every: float, serial_port: str | None,
     if serial_port:
         threading.Thread(target=_serial_thread, args=(serial_port, out / "serial.log", stop),
                          daemon=True).start()
-    last_uptime: float | None = None
+    last: dict | None = None
     saved_dump: tuple | None = None
     print(f"recording {base} every {every:.0f} s into {out} (Ctrl+C to stop)")
     try:
@@ -119,10 +132,10 @@ def record(host: str, out: Path, every: float, serial_port: str | None,
             while True:
                 s = sample(base)
                 if s["ok"]:
-                    if last_uptime is not None and s["uptime"] < last_uptime:
+                    if is_reset(last, s):
                         reason = RESET_REASONS.get(s["reset_reason"], str(s["reset_reason"]))
                         print(f"{time.strftime('%H:%M:%S')} reset detected: {reason}")
-                    last_uptime = s["uptime"]
+                    last = s
                     dump = s.get("coredump")
                     key = (dump.get("size"), dump.get("pc"), dump.get("elf_sha256")) if dump else None
                     if dump and key != saved_dump:
@@ -188,7 +201,7 @@ def analyse(samples: list[dict]) -> Report:
     if not samples:
         return r
     r.start, r.end, r.samples = samples[0]["t"], samples[-1]["t"], len(samples)
-    last_uptime = None
+    last = None
     last_disc = None
     rssi: list[int] = []
     heap_points: list[tuple[float, float]] = []
@@ -205,13 +218,13 @@ def analyse(samples: list[dict]) -> Report:
         if not s.get("ok"):
             r.unreachable += 1
             continue
-        if last_uptime is not None and s["uptime"] < last_uptime:
+        if is_reset(last, s):
             r.resets.append((s["t"], RESET_REASONS.get(s.get("reset_reason"),
                                                        str(s.get("reset_reason")))))
             close_segment()
             segment = []
             last_disc = None
-        last_uptime = s["uptime"]
+        last = s
         if s.get("coredump_file"):
             r.coredumps.append(s["coredump_file"])
         if s.get("version") and s["version"] not in r.versions:

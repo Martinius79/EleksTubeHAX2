@@ -127,6 +127,43 @@ static void test_changed_mask(void)
     TEST_ASSERT_EQUAL_HEX8(0x01, clock_changed(a, b, false));
 }
 
+static void expect_power(const clock_power_t *p, bool display, int led, int led2)
+{
+    TEST_ASSERT_EQUAL(display, p->display);
+    TEST_ASSERT_EQUAL(led, p->led);
+    TEST_ASSERT_EQUAL(led2, p->led2);
+}
+
+static void test_power_button(void)
+{
+    clock_power_t p = {.display = true, .led = 6, .led2 = -1};
+    for (int round = 0; round < 2; round++) {
+        clock_power_next(&p, true);
+        expect_power(&p, true, 0, -1); // LEDs off
+        clock_power_next(&p, true);
+        expect_power(&p, false, 0, -1); // everything off
+        clock_power_next(&p, true);
+        expect_power(&p, true, 6, -1); // everything on
+    }
+    p = (clock_power_t){.display = true, .led = 0, .led2 = 8}; // only the stripe
+    clock_power_next(&p, true);
+    expect_power(&p, true, 0, 0);
+    clock_power_next(&p, true);
+    clock_power_next(&p, true);
+    expect_power(&p, true, 0, 8);
+    p = (clock_power_t){.display = true, .led = 0, .led2 = -1}; // LEDs disabled by the user
+    clock_power_next(&p, true);
+    expect_power(&p, false, 0, -1);
+    clock_power_next(&p, true);
+    expect_power(&p, true, 0, -1);
+    p = (clock_power_t){.display = true, .led = 2, .led2 = 0}; // LEDs dark at night: one press
+    clock_power_next(&p, false);
+    expect_power(&p, false, 0, 0);
+    p.led = 3; // switched on from elsewhere: kept
+    clock_power_next(&p, false);
+    expect_power(&p, true, 3, 0);
+}
+
 void run_clock_tests(void)
 {
     RUN_TEST(test_digits_24h);
@@ -135,4 +172,5 @@ void run_clock_tests(void)
     RUN_TEST(test_night_levels_follow_the_window);
     RUN_TEST(test_manual_change_lasts_until_the_period_changes);
     RUN_TEST(test_changed_mask);
+    RUN_TEST(test_power_button);
 }

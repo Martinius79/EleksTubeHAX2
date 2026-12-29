@@ -28,7 +28,8 @@ void faceview_list(void (*cb)(const char *name, void *ctx), void *ctx);
 
 /**
  * Check the uploaded file `tmp_path` (same file system as the faces) and make it the face `name`,
- * replacing an existing one. A rejected file is deleted.
+ * replacing an existing one. A rejected file is deleted. The new face is shown if it is the active
+ * one or the one last asked for with faceview_load() that was missing until now.
  */
 esp_err_t faceview_install(const char *tmp_path, const char *name);
 
