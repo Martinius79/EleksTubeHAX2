@@ -32,6 +32,7 @@ extern "C" {
 #define ETF_DEFLATE_DICT  4096 // max DEFLATE match distance (spec 5.4)
 
 #define ETF_CODE_BLANK 0x0020u
+#define ETF_CODE_DOT   0x002Eu
 #define ETF_CODE_COLON 0x003Au
 #define ETF_CODE_AM    0xE000u
 #define ETF_CODE_PM    0xE001u

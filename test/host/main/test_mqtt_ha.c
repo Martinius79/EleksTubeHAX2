@@ -76,10 +76,10 @@ static void test_discovery(void)
 {
     char topic[MQTT_HA_TOPIC_MAX];
     size_t n = mqtt_ha_entity_count();
-    TEST_ASSERT_EQUAL(39, n);
+    TEST_ASSERT_EQUAL(40, n);
     // every entity: unique id, device, availability and the shared state topic (not a button)
     for (size_t i = 0; i < n; i++) {
-        if (i >= 34) { // entities of earlier versions: their topics are emptied
+        if (i >= 35) { // entities of earlier versions: their topics are emptied
             char *none;
             TEST_ASSERT_EQUAL(ESP_ERR_NOT_SUPPORTED,
                               mqtt_ha_discovery(&DEV, i, topic, sizeof(topic), &none));
@@ -554,6 +554,8 @@ static void test_date(void)
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("date", "Sometimes", &mem));
     TEST_ASSERT_EQUAL(ESP_OK, run("date_every", "300", &mem));
     TEST_ASSERT_EQUAL(300, value("date.every"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("date_year", "OFF", &mem));
+    TEST_ASSERT_EQUAL(0, value("date.year"));
     mqtt_ha_live_t live = {0};
     char *text = mqtt_ha_state_json(&live);
     o = cJSON_Parse(text);

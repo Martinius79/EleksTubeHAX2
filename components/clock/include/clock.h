@@ -17,6 +17,7 @@ extern "C" {
 #define CLOCK_COLON 0xFE // digit value for a colon
 #define CLOCK_AM    0xFD // digit values for the AM / PM indicator
 #define CLOCK_PM    0xFC
+#define CLOCK_DOT   0xFB // digit value for the dot of the short date
 
 /**
  * Digits for a local time. Index convention as board.h: [0] = seconds ones ... [5] = hours
@@ -61,8 +62,11 @@ typedef enum {
     CLOCK_DATE_YMD = 2,
 } clock_date_format_t;
 
-/** Digits for the date, two each for day, month and year. Index convention as clock_digits(). */
-void clock_date_digits(const struct tm *t, clock_date_format_t format,
+/**
+ * Digits for the date, two each for day, month and year; without `year` day and month with a dot:
+ * "29.12.", "12.29_" for the other two orders. Index convention as clock_digits().
+ */
+void clock_date_digits(const struct tm *t, clock_date_format_t format, bool year,
                        uint8_t digits[BOARD_NUM_DIGITS]);
 
 /**

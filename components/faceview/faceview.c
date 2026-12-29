@@ -17,6 +17,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "etf.h"
+#include "face_dot.h"
 #include "face_ink.h"
 #include "faces.h"
 #include "freertos/FreeRTOS.h"
@@ -48,6 +49,8 @@ static struct {
     bool force;
     bool ink_known; // `ink`: colour of the digits of the open face
     uint16_t ink;
+    bool dot_known; // `dot`: made from the colon of the open face
+    face_dot_t dot;
 } s;
 
 static void lock(void)
@@ -65,6 +68,7 @@ static void unlock(void)
 static void close_face(void)
 {
     s.ink_known = false;
+    s.dot_known = false;
     if (s.open) {
         etf_close(&s.face);
         s.open = false;
@@ -406,14 +410,81 @@ static esp_err_t find_ink(void)
     return err;
 }
 
-/** Draw `text` (a sign) in the colour of the digits over the blank glyph of the face. */
+typedef enum { DOT_FIND, DOT_COLON, DOT_BLANK } dot_step_t;
+
+/** Pass every row of a glyph (full canvas) to one step of measuring the dot. */
+static esp_err_t measure_dot(const etf_glyph_t *g, dot_step_t step, face_dot_work_t *dw)
+{
+    uint16_t cw = s.face.canvas_w, ch = s.face.canvas_h;
+    size_t work_size = etf_dec_work_size(g);
+    void *work = malloc(work_size);
+    uint8_t *row = malloc((size_t)cw * 2);
+    etf_dec_t dec;
+    esp_err_t err = work && row ? etf_dec_begin(&dec, &s.face, g, work, work_size) : ESP_ERR_NO_MEM;
+    for (uint16_t y = 0; err == ESP_OK && y < ch; y++) {
+        for (uint16_t x = 0; x < cw; x++) {
+            row[2 * x] = (uint8_t)(g->bg_color >> 8);
+            row[2 * x + 1] = (uint8_t)g->bg_color;
+        }
+        if (y >= g->y && y < g->y + g->h) {
+            err = etf_dec_row(&dec, row + (size_t)g->x * 2);
+        }
+        if (err != ESP_OK) {
+            break;
+        }
+        if (step == DOT_FIND) {
+            face_dot_find_row(dw, cw, ch, y, row);
+        } else {
+            face_dot_measure_row(dw, &s.dot, y, row, step == DOT_BLANK);
+        }
+    }
+    free(row);
+    free(work);
+    return err;
+}
+
+/** The dot of the short date, from the colon of the open face; a flat one if it has none. */
+static esp_err_t find_dot(void)
+{
+    const etf_glyph_t *colon = etf_find(&s.face, ETF_CODE_COLON);
+    const etf_glyph_t *blank = etf_find(&s.face, ETF_CODE_BLANK);
+    bool found = false;
+    esp_err_t err = ESP_OK;
+    if (colon) {
+        face_dot_work_t *dw = calloc(1, sizeof(*dw));
+        ESP_RETURN_ON_FALSE(dw, ESP_ERR_NO_MEM, TAG, "dot");
+        err = measure_dot(colon, DOT_FIND, dw);
+        found = err == ESP_OK && face_dot_found(dw, s.face.canvas_w, s.face.canvas_h, &s.dot);
+        if (found) {
+            err = measure_dot(colon, DOT_COLON, dw);
+            if (err == ESP_OK && blank) {
+                err = measure_dot(blank, DOT_BLANK, dw);
+            }
+            face_dot_finish(dw, &s.dot);
+        }
+        free(dw);
+    }
+    if (err == ESP_OK && !found) {
+        face_dot_plain(&s.dot, s.face.canvas_w, s.face.canvas_h, s.ink);
+    }
+    s.dot_known = err == ESP_OK;
+    return err;
+}
+
+/**
+ * Draw a sign over the blank glyph of the face: `text` in the colour of the digits, or the dot of
+ * the short date (NULL).
+ */
 static esp_err_t render_sign(const char *text, uint8_t digits)
 {
     if (!s.ink_known) {
         ESP_RETURN_ON_ERROR(find_ink(), TAG, "colour of the digits");
     }
+    if (!text && !s.dot_known) {
+        ESP_RETURN_ON_ERROR(find_dot(), TAG, "dot");
+    }
     uint16_t cw = s.face.canvas_w, ch = s.face.canvas_h;
-    size_t len = strlen(text);
+    size_t len = text ? strlen(text) : 0;
     // the colon as high as a digit, AM / PM so that it leaves a margin
     uint16_t h = ch / 2;
     while (len > 1 && h > 8 && text_width(h, len) > cw * 2 / 3) {
@@ -421,7 +492,7 @@ static esp_err_t render_sign(const char *text, uint8_t digits)
     }
     const text_style_t style = {
         .w = text_cell_w(h), .h = h, .stroke = len > 1 ? h / 8.0f : cw / 7.0f, .fg = s.ink};
-    int tx = (cw - text_width(h, len)) / 2, ty = (ch - h) / 2;
+    int tx = len ? (cw - text_width(h, len)) / 2 : 0, ty = (ch - h) / 2;
 
     const etf_glyph_t *g = etf_find(&s.face, ETF_CODE_BLANK); // NULL: black
     uint16_t bg = g ? g->bg_color : 0x0000;
@@ -455,6 +526,9 @@ static esp_err_t render_sign(const char *text, uint8_t digits)
                 text_blend_row(text[i], &style, (uint16_t)(at - ty), row,
                                tx + (int)i * text_advance(h), cw);
             }
+            if (!text && err == ESP_OK) {
+                face_dot_draw_row(&s.dot, (uint16_t)at, row);
+            }
         }
         if (err == ESP_OK) {
             err = display_area_write(rows, n * line);
@@ -475,7 +549,7 @@ esp_err_t faceview_draw(uint8_t digits, uint32_t code)
     ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
     lock();
     esp_err_t err = ESP_ERR_INVALID_STATE;
-    if (s.open && sign_text(code) && !etf_find(&s.face, code)) {
+    if (s.open && (sign_text(code) || code == ETF_CODE_DOT) && !etf_find(&s.face, code)) {
         err = render_sign(sign_text(code), digits);
     } else if (s.open) {
         const etf_glyph_t *g = find_glyph(code);
@@ -500,6 +574,8 @@ static uint32_t value_code(uint8_t value)
             return ETF_CODE_BLANK;
         case CLOCK_COLON:
             return ETF_CODE_COLON;
+        case CLOCK_DOT:
+            return ETF_CODE_DOT;
         case CLOCK_AM:
             return CODE_AM;
         case CLOCK_PM:

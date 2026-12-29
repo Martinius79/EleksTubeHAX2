@@ -521,6 +521,7 @@ static const menu_item_t ITEMS_DATE[] = {
      .key = "date.format",
      .names = DATE_FORMATS,
      .count = COUNT(DATE_FORMATS)},
+    {.label = "With year", .kind = MENU_BOOL, .key = "date.year"},
     {.label = "Every",
      .kind = MENU_CHOICE,
      .key = "date.every",
@@ -1177,7 +1178,7 @@ static void draw(bool new_second)
             if (clock_date_shown(&t, (clock_date_mode_t)cfg_int("date.mode", CLOCK_DATE_OFF),
                                  cfg_int("date.every", 60), cfg_int("date.secs", 5))) {
                 clock_date_digits(&t, (clock_date_format_t)cfg_int("date.format", CLOCK_DATE_DMY),
-                                  digits);
+                                  cfg_bool("date.year", true), digits);
             } else {
                 const clock_style_t style = {
                     .layout = (clock_layout_t)cfg_int("clock.digits", CLOCK_LAYOUT_SECONDS),

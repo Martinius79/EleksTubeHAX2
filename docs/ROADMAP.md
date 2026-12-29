@@ -225,10 +225,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
   menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
 - [ ] **P8.3** 🔌 – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
-  Built; colon checked on a clock. Open: AM / PM and `_00:00` on a clock; upload an own image set
+  Built. Checked on a clock: colon, AM / PM, `_00:00`. Open: upload an own image set
   without signs (with and without `blank.png`) in the web UI and look at the signs made from it.
 - [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
-  Switchable and alternating are built (`date.*`); open: check on a clock, small digits.
+  Switchable and alternating are built (`date.*`) and checked on a clock; open: short date with a
+  dot (`date.year` off) on a clock, small digits (weekday, full year).
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
   same signal actions as the alarm (P8.6).
 - [ ] **P8.6** 🔌 – Alarm and signal actions, shared by alarm, countdown end and timers:
@@ -293,6 +294,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-29 – P8.4 short date – The owner checked AM / PM, `_00:00` and the alternating date on
+  the MarvelTubes Mini (the other two orders were shown, not confirmed yet). "29 12 26" reads like a time, so `date.year` = off shows
+  day and month with a dot: `29.12.`, `12.29` for the other orders (also in the menu, the web UI
+  and Home Assistant; on by default, so nothing changes). The dot takes no space in the faces: the
+  firmware measures the lower dot of the colon (`face_dot.c`: size, round or square, course of the
+  glow) and draws it at the foot of the blank tube. It works for the 21 presets in both sizes
+  (looked at on the PC) and for uploaded faces with a colon; without one the dot is flat. Not yet
+  seen on a clock.
 - 2026-12-29 – P8.3 AM / PM in the look of the face – The owner likes the new colons on the
   MarvelTubes Mini (9672969, all eight stored faces replaced). AM and PM are made the same way now:
   a glyph in every generated face, and from the digits in the web UI. If an uploaded face does not

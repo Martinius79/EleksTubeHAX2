@@ -89,23 +89,27 @@ static void test_four_digits(void)
     expect_time("12:45_", 12, 31, st);
 }
 
-static void expect_date(const char *want, clock_date_format_t format)
+static void expect_date(const char *want, clock_date_format_t format, bool year)
 {
     struct tm t = {.tm_mday = 4, .tm_mon = 11, .tm_year = 126}; // 4 December 2026
     uint8_t d[BOARD_NUM_DIGITS];
-    clock_date_digits(&t, format, d);
+    clock_date_digits(&t, format, year, d);
     char out[BOARD_NUM_DIGITS + 1] = "";
     for (int i = 0; i < BOARD_NUM_DIGITS; i++) {
-        out[i] = (char)('0' + d[BOARD_NUM_DIGITS - 1 - i]);
+        uint8_t v = d[BOARD_NUM_DIGITS - 1 - i];
+        out[i] = v == CLOCK_DOT ? '.' : v == CLOCK_BLANK ? '_' : (char)('0' + v);
     }
     TEST_ASSERT_EQUAL_STRING(want, out);
 }
 
 static void test_date_digits(void)
 {
-    expect_date("041226", CLOCK_DATE_DMY);
-    expect_date("120426", CLOCK_DATE_MDY);
-    expect_date("261204", CLOCK_DATE_YMD);
+    expect_date("041226", CLOCK_DATE_DMY, true);
+    expect_date("120426", CLOCK_DATE_MDY, true);
+    expect_date("261204", CLOCK_DATE_YMD, true);
+    expect_date("04.12.", CLOCK_DATE_DMY, false);
+    expect_date("12.04_", CLOCK_DATE_MDY, false);
+    expect_date("12.04_", CLOCK_DATE_YMD, false);
 }
 
 /** Seconds of the hour from 10:00 in which the date is shown. */
