@@ -48,7 +48,7 @@
 
 static const char *TAG = "ui";
 
-#define TICK_MS         50
+#define TICK_MS         50 // at most; shorter before the next second (ticks_to_wait)
 #define MARQUEE_STEP_MS 300
 #define HOLD_SHOW_MS    150 // a press shows the hold progress after this time
 #define MAX_FACES       48
@@ -1207,12 +1207,27 @@ static void draw(bool new_second)
     }
 }
 
+/**
+ * Time to wait for input: until the next second begins, at most TICK_MS. A fixed tick would show
+ * the new second up to TICK_MS late, by a different amount each time (seen on the blinking colon).
+ */
+static TickType_t ticks_to_wait(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    int ms = 1000 - (int)(tv.tv_usec / 1000);
+    if (ms > TICK_MS) {
+        ms = TICK_MS;
+    }
+    return (TickType_t)((ms + portTICK_PERIOD_MS - 1) / portTICK_PERIOD_MS); // never 0
+}
+
 static void ui_task(void *unused)
 {
     time_t last = 0;
     for (;;) {
         input_event_t ev;
-        if (xQueueReceive(s.events, &ev, pdMS_TO_TICKS(TICK_MS)) == pdTRUE) {
+        if (xQueueReceive(s.events, &ev, ticks_to_wait()) == pdTRUE) {
             handle(&ev);
             while (xQueueReceive(s.events, &ev, 0) == pdTRUE) {
                 handle(&ev);

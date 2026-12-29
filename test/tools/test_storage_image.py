@@ -69,7 +69,7 @@ class StorageImage(unittest.TestCase):
                         self.assertEqual(f.read(), extra[name])
                     used = sum(len(d) for d in extra.values())
                     # room for own uploads on every layout
-                    self.assertGreater(size - used, 192 * 1024, what)
+                    self.assertGreater(size - used, 184 * 1024, what)
                     chosen[(table.stem, panel)] = {n.rsplit("_", 1)[0] for n in extra}
         finally:
             storage_image.render_presets = real_render

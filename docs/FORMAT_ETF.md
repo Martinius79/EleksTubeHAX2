@@ -88,7 +88,7 @@ The glyph rectangle allows encoders to crop uniform borders: the area outside it
 |------|-------|----------|
 | U+0030…U+0039 | digits `0`…`9` | **yes** – a valid face MUST contain all ten |
 | U+0020 | blank (digit off) | no – firmware falls back to `bg_color` of `0` |
-| U+003A | `:` colon | no – firmware draws it over the blank glyph in the colour of the digits |
+| U+003A | `:` colon | no – `tools/facegen` and the web UI add it; without it the firmware draws two flat dots over the blank glyph in the colour of the digits |
 | U+002D | `-` | no |
 | U+002E | `.` | no |
 | U+E000 | `AM` indicator | no – as the colon |

@@ -16,7 +16,7 @@ import colorsys
 import numpy as np
 from PIL import Image
 
-from common import (anchored_digit_strokes, blur, blur_float, col, dot_mask, parse_color, polygon_mask,
+from common import (COLON, anchored_digit_strokes, blur, blur_float, col, colon_strokes, dot_mask, parse_color, polygon_mask,
                     rounded_path,
                     stroke_mask, to_image, transform, wobble)
 
@@ -77,6 +77,7 @@ _TILT = (-3.0, 2.5, -1.5, 3.0, -2.5, 1.5, -3.5, 2.0, -1.0, 2.5)  # degrees per d
 
 def _color(d, p):
     if p["rainbow"]:
+        d = 0 if d == COLON else d
         r, g, b = colorsys.hsv_to_rgb((d / 10 + 0.95) % 1.0, 1.0, 1.0)
         return int(r * 255), int(g * 255), int(b * 255)
     return parse_color(p["color"])
@@ -126,9 +127,13 @@ def _render_retro(d, size, s, p, img, color):
     w, h = size
     box = (22 * s, 34 * s, w - 22 * s, h - 34 * s)
     x0, y0, x1, y1 = box
-    skel = [rounded_path(st, 0.08) for st in _RETRO[d]]
-    skel = transform(skel, 1.0 - 0.03 * (d % 3), angle_deg=_TILT[d])
-    skel = wobble(skel, p["wobble"] * 0.6, seed=300 + d)
+    if d == COLON:  # two closed rings
+        skel, breaks = colon_strokes(), []
+    else:
+        skel = [rounded_path(st, 0.08) for st in _RETRO[d]]
+        skel = transform(skel, 1.0 - 0.03 * (d % 3), angle_deg=_TILT[d])
+        skel = wobble(skel, p["wobble"] * 0.6, seed=300 + d)
+        breaks = _BREAKS[d]
     letter = p["letter"] * (x1 - x0)
     t = p["stroke"] * 0.55 * s  # tube diameter (thinner than classic)
 
@@ -145,7 +150,7 @@ def _render_retro(d, size, s, p, img, color):
     cut = np.zeros((h, w), np.float32)
     rings = np.zeros((h, w), np.float32)
     ring_core = np.zeros((h, w), np.float32)
-    for idx, pos, (tu, tv) in (_BREAKS[d] if p["breaks"] else []):
+    for idx, pos, (tu, tv) in (breaks if p["breaks"] else []):
         inner = (tu, tv) not in _OUT.values()
         ring_r = inner_ring_r if inner else outer_ring_r
         half_gap = inner_gap if inner else outer_gap
@@ -175,7 +180,7 @@ def _render_retro(d, size, s, p, img, color):
     return to_image(np.clip(img, 0, 1))
 
 
-def render(d: int | None, size=(135, 240), **params) -> Image.Image:
+def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
     p = {**PARAMS, **params}
     w, h = size
     s = w / 135.0
@@ -187,16 +192,18 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         return _render_retro(d, size, s, p, img, color)
 
     box = (22 * s, 36 * s, w - 22 * s, h - 36 * s)
-    strokes = wobble(anchored_digit_strokes(d), p["wobble"], seed=300 + d)
-    stroke = p["stroke"] * s
+    strokes, stroke, seed = colon_strokes(), 2.4 * p["stroke"] * s, 410
+    if d != COLON:
+        strokes = wobble(anchored_digit_strokes(d), p["wobble"], seed=300 + d)
+        stroke, seed = p["stroke"] * s, 400 + d
     tube = stroke_mask(size, strokes, box, stroke)
     shadow = blur(np.roll(tube, (round(5 * s), round(3 * s)), axis=(0, 1)), 2.5 * s)
     img *= (1 - 0.6 * shadow)[..., None]
 
     # gas brightness is never perfectly even along a hand-made tube
-    rnd = np.random.default_rng(400 + d).random((h, w), dtype=np.float32)
+    rnd = np.random.default_rng(seed).random((h, w), dtype=np.float32)
     lit = tube * np.clip(0.85 + 0.30 * blur(rnd, 9 * s), 0.75, 1.05)
-    core = stroke_mask(size, strokes, box, stroke * 0.32)
+    core = stroke_mask(size, strokes, box, stroke * (0.6 if d == COLON else 0.32))
     img = _neon_light(img, lit, core, s, color, p)
 
     # glossy highlight: a thin bright line along the upper-left side of the tube

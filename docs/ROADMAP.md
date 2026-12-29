@@ -291,6 +291,19 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-29 – P8.3 colon in the look of the face – First look on a clock (MarvelTubes Mini, OTA
+  2d1d75c -> 0b5ffaf): order and empty tube are right, but the drawn colon looks foreign (flat, one
+  colour, no glow) and blinks unevenly. Now every generated face has its own colon glyph with the
+  light model of its style (one glyph more, about 10 % per file at most), and the web UI makes a
+  missing colon from the uploaded digits (`web/src/signs.ts`): it measures the colour from the
+  middle of a stroke over its edge into the glow and gives two dots the same course; a missing
+  blank tube is estimated from the darkest pixels of all digits. The drawn colon stays for older
+  files, so faces already on a clock need a new upload. Blinking: the UI task polled every 50 ms,
+  so a second showed up to 50 ms late by a changing amount; it now wakes at the start of the
+  second, and the colon is drawn before new digits. `face bench` also prints the times of colon
+  and blank. AM / PM are still drawn by the firmware. The default faces of the 4 MB layout at
+  135x240 now leave just under 192 KB for own uploads (228 KB before); the storage test asks for
+  184 KB instead of 192 KB. Open: check on the clock.
 - 2026-12-19 – P5.8 first four days, WiFi buffers of the ESP32 – 12 clocks recorded from 2026-12-14
   on: no crash, flat heap apart from two findings. (1) All lost 4.2 KB when the router was gone for
   3 minutes. Not a growing leak: the setup network keeps its netif and DNS task for the next time;

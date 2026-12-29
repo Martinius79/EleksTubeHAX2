@@ -7,7 +7,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import SS, col, downsample, glow, parse_color, polygon_mask, to_image, tonemap
+from common import (COLON, SS, col, colon_squares, downsample, glow, parse_color, polygon_mask,
+                    to_image, tonemap)
 from segments import SEVEN_DIGITS, seven_segments
 
 NAME = "vfd"
@@ -48,7 +49,7 @@ def _filaments(size, s):
     return downsample(im, size)
 
 
-def render(d: int | None, size=(135, 240), **params) -> Image.Image:
+def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
     p = {**PARAMS, **params}
     w, h = size
     s = w / 135.0
@@ -56,8 +57,9 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     segs = seven_segments(box, p["thickness"] * s, p["gap"] * s, p["skew"])
     color = parse_color(p["color"])
     every = polygon_mask(size, segs.values())
-    names = SEVEN_DIGITS[d] if d is not None else ""
-    lit = polygon_mask(size, [segs[n] for n in names]) if names else np.zeros((h, w), np.float32)
+    polys = (colon_squares(box, 1.3 * p["thickness"] * s, p["skew"]) if d == COLON
+             else [segs[n] for n in SEVEN_DIGITS[d]] if d is not None else [])
+    lit = polygon_mask(size, polys) if polys else np.zeros((h, w), np.float32)
 
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
     img += every[..., None] * col(parse_color(p["unlit"]))

@@ -10,7 +10,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
-from common import col, digit_strokes, parse_color, stroke_mask, to_image
+from common import (COLON, col, colon_strokes, digit_strokes, parse_color, stroke_mask,
+                    to_image)
 
 NAME = "minimal"
 PARAMS = {
@@ -20,8 +21,8 @@ PARAMS = {
 }
 
 
-def render(d: int | None, size=(135, 240), **params) -> Image.Image:
-    """Digit d, or d=None for a blank glyph."""
+def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
+    """Digit d, COLON, or d=None for a blank glyph."""
     p = {**PARAMS, **params}
     w, h = size
     s = w / 135.0
@@ -29,6 +30,8 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     bg = col(parse_color(p["background"]))
     img = np.zeros((h, w, 3), np.float32) + bg
     if d is not None:
-        mask = stroke_mask(size, digit_strokes(d), box, p["stroke"] * s)[..., None]
+        strokes, width = ((colon_strokes(), 2.4 * p["stroke"]) if d == COLON
+                          else (digit_strokes(d), p["stroke"]))
+        mask = stroke_mask(size, strokes, box, width * s)[..., None]
         img = img * (1 - mask) + mask * col(parse_color(p["color"]))
     return to_image(img)

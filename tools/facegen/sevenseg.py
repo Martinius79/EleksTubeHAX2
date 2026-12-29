@@ -7,7 +7,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
-from common import blur, col, glow, parse_color, polygon_mask, to_image, tonemap
+from common import (COLON, blur, col, colon_squares, glow, parse_color, polygon_mask, to_image,
+                    tonemap)
 from segments import SEVEN_DIGITS, seven_segments
 
 NAME = "sevenseg"
@@ -38,7 +39,7 @@ def _lit_mask(size, segs, d, center_one=False):
     return polygon_mask(size, polys)
 
 
-def render(d: int | None, size=(135, 240), **params) -> Image.Image:
+def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
     p = {**PARAMS, **params}
     w, h = size
     s = w / 135.0
@@ -47,7 +48,8 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
     segs = seven_segments(box, p["thickness"] * s, p["gap"] * s, p["skew"])
     color = parse_color(p["color"])
     every = polygon_mask(size, segs.values())
-    lit = _lit_mask(size, segs, d, p["center_one"])
+    lit = (polygon_mask(size, colon_squares(box, 1.15 * p["thickness"] * s, p["skew"]))
+           if d == COLON else _lit_mask(size, segs, d, p["center_one"]))
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
     if p["lcd"]:
         shadow = blur(np.roll(lit, (round(3 * s), round(3 * s)), axis=(0, 1)), 1.5 * s)

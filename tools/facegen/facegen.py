@@ -30,7 +30,7 @@ import nixie
 import sevenseg
 import varisymbol
 import vfd
-from common import dither565, parse_color
+from common import COLON, dither565, parse_color
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "etf"))
@@ -119,7 +119,7 @@ def resolve(name: str, overrides: dict[str, str] | None = None) -> tuple[str, di
 
 def render_style(name: str, out: Path, size: tuple[int, int], montage: bool = False,
                  overrides: dict[str, str] | None = None) -> None:
-    """Write 0.png ... 9.png and blank.png for a preset or style."""
+    """Write 0.png ... 9.png, colon.png and blank.png for a preset or style."""
     style, params = resolve(name, overrides)
     out.mkdir(parents=True, exist_ok=True)
     dither = {**STYLES[style].PARAMS, **params}.get("dither", False)
@@ -131,10 +131,13 @@ def render_style(name: str, out: Path, size: tuple[int, int], montage: bool = Fa
     frames = [render(d) for d in range(10)]
     for d, im in enumerate(frames):
         im.save(out / f"{d}.png")
+    colon = render(COLON)
+    colon.save(out / "colon.png")
     render(None).save(out / "blank.png")
     if montage:
         w, h = size
-        m = Image.new("RGB", (w * 5, h * 2))
+        m = Image.new("RGB", (w * 6, h * 2))
+        m.paste(colon, (w * 5, 0))
         for d, im in enumerate(frames):
             m.paste(im, ((d % 5) * w, (d // 5) * h))
         m.save(out / "montage.png")

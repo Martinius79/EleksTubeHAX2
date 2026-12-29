@@ -516,7 +516,14 @@ esp_err_t faceview_show(const uint8_t values[BOARD_NUM_DIGITS])
     uint8_t mask = clock_changed(s.shown, values, s.force);
     s.force = false; // before drawing: an invalidate during the drawing must not get lost
     esp_err_t err = ESP_OK;
-    for (int d = 0; d < BOARD_NUM_DIGITS && err == ESP_OK; d++) {
+    int first = 0; // the colon first: new digits must not delay its blinking
+    for (int d = 0; d < BOARD_NUM_DIGITS; d++) {
+        if (values[d] == CLOCK_COLON || s.shown[d] == CLOCK_COLON) {
+            first = d;
+        }
+    }
+    for (int i = 0; i < BOARD_NUM_DIGITS && err == ESP_OK; i++) {
+        int d = i == 0 ? first : i <= first ? i - 1 : i;
         if (!(mask & (1u << d))) {
             continue;
         }
@@ -575,10 +582,19 @@ esp_err_t faceview_benchmark(void)
         for (int d = 0; d < BOARD_NUM_DIGITS && err == ESP_OK; d++) {
             err = faceview_draw(DISPLAY_DIGIT(d), '0' + d);
         }
+        int64_t six = esp_timer_get_time() - t0;
+        // a blinking colon: both should take about the same time
+        t0 = esp_timer_get_time();
+        err = err == ESP_OK ? faceview_draw(DISPLAY_DIGIT(0), ETF_CODE_COLON) : err;
+        int64_t colon = esp_timer_get_time() - t0;
+        t0 = esp_timer_get_time();
+        err = err == ESP_OK ? faceview_draw(DISPLAY_DIGIT(0), ETF_CODE_BLANK) : err;
+        int64_t blank = esp_timer_get_time() - t0;
+        printf("  colon (%s) %lld us, blank %lld us\n",
+               etf_find(&s.face, ETF_CODE_COLON) ? "in the face" : "drawn", colon, blank);
         printf("  mean decode %lld us, mean draw %lld us, max draw %lld us\n", sum_dec / n,
                sum_draw / n, max_draw);
-        printf("  same glyph on all digits %lld us, six different digits %lld us\n", all,
-               esp_timer_get_time() - t0);
+        printf("  same glyph on all digits %lld us, six different digits %lld us\n", all, six);
     }
     printf("  heap free %u, largest block %u bytes\n",
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),

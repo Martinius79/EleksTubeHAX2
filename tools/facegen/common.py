@@ -140,6 +140,27 @@ def soviet_digit_strokes(d: int) -> list[list[tuple[float, float]]]:
     raise ValueError(d)
 
 
+COLON = ":"  # the sign between hours and minutes, in place of a digit
+COLON_V = (0.32, 0.68)  # height of its dots in the digit box
+
+
+def colon_strokes() -> list[list[tuple[float, float]]]:
+    """The colon as two strokes without length: stroke_mask() draws them as round dots."""
+    return [[(0.5, v), (0.5, v)] for v in COLON_V]
+
+
+def colon_squares(box, side: float, skew: float = 0.0):
+    """The colon of segment displays: two squares (pixel coordinates), slanted like the digits."""
+    x0, y0, x1, y1 = box
+    cx, cy, h = (x0 + x1) / 2, (y0 + y1) / 2, side / 2
+    out = []
+    for v in COLON_V:
+        y = y0 + v * (y1 - y0)
+        out.append([(cx + dx + skew * (cy - y - dy), y + dy)
+                    for dx, dy in ((-h, -h), (h, -h), (h, h), (-h, h))])
+    return out
+
+
 # --- rendering ------------------------------------------------------------------------------
 
 
