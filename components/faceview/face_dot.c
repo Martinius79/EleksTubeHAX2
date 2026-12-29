@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Dot of the short date from the colon of a face (see face_dot.h).
+// Dots of the date from the colon of a face (see face_dot.h).
 
 #include "face_dot.h"
 
@@ -10,7 +10,8 @@
 
 // The dots of a colon sit at 32 % and 68 % of the digits (tools/facegen, web/src/signs.ts): from
 // the middle to the foot of the digits it is this many times the way to the lower dot.
-#define FOOT (0.5f / 0.18f)
+#define FOOT  (0.5f / 0.18f)
+#define SCALE 0.75f // the digits leave little room at the edge of the panel
 
 static void unpack(const uint8_t *px, int c[3])
 {
@@ -84,6 +85,15 @@ static bool find_spot(const face_dot_work_t *work, int from, int max_size, spot_
            spot->n * 7 >= spot->box; // a ring (neon outlines) covers a fifth of it and more
 }
 
+/** At the right edge of the panel, standing on the line `foot`. */
+static void place(face_dot_t *dot, float foot)
+{
+    float r = dot->r * SCALE;
+    dot->scale = SCALE;
+    dot->x = dot->w - 1 - r - 1;
+    dot->y = fminf(foot, dot->h - 2) - r;
+}
+
 bool face_dot_found(const face_dot_work_t *work, uint16_t w, uint16_t h, face_dot_t *dot)
 {
     // the strongest contrast, ignoring a few stray pixels
@@ -113,8 +123,8 @@ bool face_dot_found(const face_dot_work_t *work, uint16_t w, uint16_t h, face_do
     dot->square = spot.n * 100 > spot.box * 88; // a circle covers 79 %
     float reach = fminf(w / 2.0f, FACE_DOT_BINS - 1);
     dot->reach = (uint16_t)fminf(reach, h - dot->cy);
-    float middle = (h - 1) / 2.0f, lowest = h - 1 - 1.5f * dot->r;
-    dot->y = fminf(middle + (dot->cy - middle) * FOOT - dot->r, lowest);
+    float middle = (h - 1) / 2.0f;
+    place(dot, middle + (dot->cy - middle) * FOOT);
     return true;
 }
 
@@ -162,9 +172,8 @@ void face_dot_plain(face_dot_t *dot, uint16_t w, uint16_t h, uint16_t color)
     memset(dot, 0, sizeof(*dot));
     dot->w = w;
     dot->h = h;
-    dot->cx = (w - 1) / 2.0f;
     dot->r = w / 14.0f;
-    dot->y = h * 0.8f;
+    place(dot, h * 0.85f);
     dot->reach = (uint16_t)(dot->r + 1);
     const uint8_t px[2] = {(uint8_t)(color >> 8), (uint8_t)color};
     int c[3];
@@ -190,12 +199,12 @@ static int bayer(unsigned x, unsigned y)
 void face_dot_draw_row(const face_dot_t *dot, uint16_t y, uint8_t *row)
 {
     static const int LEVELS[3] = {31, 63, 31};
-    float dy = y - dot->y;
+    float dy = (y - dot->y) / dot->scale; // in pixels of the measured dot
     if (fabsf(dy) >= dot->reach) {
         return;
     }
     for (uint16_t x = 0; x < dot->w; x++) {
-        float dist = distance(dot, x - dot->cx, dy);
+        float dist = distance(dot, (x - dot->x) / dot->scale, dy);
         if (dist >= dot->reach) {
             continue;
         }

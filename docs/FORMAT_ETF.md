@@ -90,7 +90,7 @@ The glyph rectangle allows encoders to crop uniform borders: the area outside it
 | U+0020 | blank (digit off) | no – firmware falls back to `bg_color` of `0` |
 | U+003A | `:` colon | no – `tools/facegen` and the web UI add it; without it the firmware draws flat dots over the blank glyph in the colour of the digits |
 | U+002D | `-` | no |
-| U+002E | `.` | no – firmware makes it from the lower dot of the colon |
+| U+002E | `.` | no – not used; the dots of the date are made from the lower dot of the colon |
 | U+E000 | `AM` indicator | no – as the colon |
 | U+E001 | `PM` indicator | no – as the colon |
 | U+E100…U+E1FF | status icons (WiFi, alarm, …), assigned in `docs/FORMAT_ETF.md` when used | no |

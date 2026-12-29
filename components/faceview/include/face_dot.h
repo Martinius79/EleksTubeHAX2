@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The dot of the short date ("29.12."), made from the colon of a face: colour, size and glow of
-// its lower dot are measured and drawn over the blank glyph at the foot of the digits. Costs no
-// space in the face files. Pure, host-tested.
+// The dots of the date ("29.12.26"), made from the colon of a face: colour, size and glow of its
+// lower dot are measured and drawn smaller at the lower right of a digit, like the decimal point
+// of a nixie tube. Costs no space in the face files. Pure, host-tested.
 
 #pragma once
 
@@ -20,7 +20,8 @@ typedef struct {
     uint16_t w, h;
     float cx, cy;                    // centre of the lower dot of the colon
     float r;                         // half its size
-    float y;                         // centre of the dot to draw
+    float x, y;                      // centre of the dot to draw
+    float scale;                     // its size compared with the dot of the colon
     bool square;                     // segment faces; else round
     uint16_t reach;                  // where the glow ends
     int16_t delta[FACE_DOT_BINS][3]; // change of colour (0..255) by the distance from the centre
@@ -52,10 +53,10 @@ void face_dot_measure_row(face_dot_work_t *work, const face_dot_t *dot, uint16_t
 /** Step 4. */
 void face_dot_finish(const face_dot_work_t *work, face_dot_t *dot);
 
-/** A flat dot in one colour (RGB565) on a black background, for faces without a colon. */
+/** A flat dot in one colour (RGB565), for faces without a colon. */
 void face_dot_plain(face_dot_t *dot, uint16_t w, uint16_t h, uint16_t color);
 
-/** Draw the dot into row `y` of the blank glyph (full canvas). */
+/** Draw the dot into row `y` of a digit (full canvas). */
 void face_dot_draw_row(const face_dot_t *dot, uint16_t y, uint8_t *row);
 
 #ifdef __cplusplus

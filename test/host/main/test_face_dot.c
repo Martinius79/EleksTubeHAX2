@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Host tests for components/faceview: the dot of the short date made from a colon.
+// Host tests for components/faceview: the dots of the date made from a colon.
 
 #include <stdlib.h>
 #include <string.h>
@@ -71,16 +71,17 @@ static void test_dot_from_colon(void)
         TEST_ASSERT_FLOAT_WITHIN(0.6f, 105, dot.cy);
         TEST_ASSERT_FLOAT_WITHIN(0.6f, 5.5f, dot.r);
         TEST_ASSERT_EQUAL(square, dot.square);
+        TEST_ASSERT_TRUE(dot.x + dot.scale * dot.r < W && dot.x > W - 12); // at the right edge
         TEST_ASSERT_TRUE(dot.y > 120 && dot.y < H - dot.r);
-        int y = (int)(dot.y + 0.5f);
+        int x = (int)(dot.x + 0.5f), y = (int)(dot.y + 0.5f);
         blank_row();
         face_dot_draw_row(&dot, (uint16_t)y, s_row);
-        TEST_ASSERT_TRUE((get(40) >> 11) > 28 && (get(40) >> 5 & 63) > 56); // white core
-        TEST_ASSERT_TRUE((get(49) >> 11) > 8 && (get(49) >> 5 & 63) < 6);   // red glow
-        TEST_ASSERT_EQUAL_HEX16(0x0004, get(1));                            // the tube
+        TEST_ASSERT_TRUE((get(x) >> 11) > 28 && (get(x) >> 5 & 63) > 56);       // white core
+        TEST_ASSERT_TRUE((get(x - 7) >> 11) > 6 && (get(x - 7) >> 5 & 63) < 6); // red glow
+        TEST_ASSERT_EQUAL_HEX16(0x0004, get(20));                               // the tube
         blank_row();
-        face_dot_draw_row(&dot, 55, s_row); // nothing at the place of the upper dot
-        TEST_ASSERT_EQUAL_HEX16(0x0004, get(40));
+        face_dot_draw_row(&dot, 55, s_row); // nothing at the height of the upper dot
+        TEST_ASSERT_EQUAL_HEX16(0x0004, get(x));
     }
 }
 
@@ -107,7 +108,7 @@ static void test_plain_dot(void)
     face_dot_plain(&dot, W, H, 0x07E0);
     memset(s_row, 0, sizeof(s_row));
     face_dot_draw_row(&dot, (uint16_t)dot.y, s_row);
-    TEST_ASSERT_EQUAL_HEX16(0x07E0, get(40));
+    TEST_ASSERT_EQUAL_HEX16(0x07E0, get((int)(dot.x + 0.5f)));
     TEST_ASSERT_EQUAL_HEX16(0, get(20));
 }
 

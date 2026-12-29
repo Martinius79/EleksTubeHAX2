@@ -228,8 +228,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   Built. Checked on a clock: colon, AM / PM, `_00:00`. Open: upload an own image set
   without signs (with and without `blank.png`) in the web UI and look at the signs made from it.
 - [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
-  Switchable and alternating are built (`date.*`) and checked on a clock; open: short date with a
-  dot (`date.year` off) on a clock, small digits (weekday, full year).
+  Switchable and alternating are built (`date.*`) and checked on a clock; open: dots
+  (`date.dots`) on a clock, small digits (weekday, full year).
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
   same signal actions as the alarm (P8.6).
 - [ ] **P8.6** 🔌 – Alarm and signal actions, shared by alarm, countdown end and timers:
@@ -294,14 +294,16 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
-- 2026-12-29 – P8.4 short date – The owner checked AM / PM, `_00:00` and the alternating date on
-  the MarvelTubes Mini (the other two orders were shown, not confirmed yet). "29 12 26" reads like a time, so `date.year` = off shows
-  day and month with a dot: `29.12.`, `12.29` for the other orders (also in the menu, the web UI
-  and Home Assistant; on by default, so nothing changes). The dot takes no space in the faces: the
-  firmware measures the lower dot of the colon (`face_dot.c`: size, round or square, course of the
-  glow) and draws it at the foot of the blank tube. It works for the 21 presets in both sizes
-  (looked at on the PC) and for uploaded faces with a colon; without one the dot is flat. Not yet
-  seen on a clock.
+- 2026-12-30 – P8.4 dots in the date – The owner checked AM / PM, `_00:00` and the alternating
+  date on the MarvelTubes Mini (the other two orders were shown, not confirmed yet). "29 12 26"
+  reads like a time. A first try with day, month and the dot in a tube of its own (`29.12.`,
+  c7ee954) looked bad on the clock and is gone. Now a small dot sits at the lower right of the
+  second and the fourth digit, like the decimal point of a nixie tube: `29.12.26`. New setting
+  `date.dots` (on by default), also in the menu, the web UI and Home Assistant. The dot takes no
+  space in the faces: the firmware measures the lower dot of the colon (`face_dot.c`: size, round
+  or square, course of the glow) and draws it at three quarters of the size over the digit; faces
+  without a colon get a flat one. Looked at on the PC for ten presets at 80x160; not yet seen on a
+  clock.
 - 2026-12-29 – P8.3 AM / PM in the look of the face – The owner likes the new colons on the
   MarvelTubes Mini (9672969, all eight stored faces replaced). AM and PM are made the same way now:
   a glyph in every generated face, and from the digits in the web UI. If an uploaded face does not

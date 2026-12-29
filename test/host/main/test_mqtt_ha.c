@@ -554,8 +554,8 @@ static void test_date(void)
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, run("date", "Sometimes", &mem));
     TEST_ASSERT_EQUAL(ESP_OK, run("date_every", "300", &mem));
     TEST_ASSERT_EQUAL(300, value("date.every"));
-    TEST_ASSERT_EQUAL(ESP_OK, run("date_year", "OFF", &mem));
-    TEST_ASSERT_EQUAL(0, value("date.year"));
+    TEST_ASSERT_EQUAL(ESP_OK, run("date_dots", "OFF", &mem));
+    TEST_ASSERT_EQUAL(0, value("date.dots"));
     mqtt_ha_live_t live = {0};
     char *text = mqtt_ha_state_json(&live);
     o = cJSON_Parse(text);

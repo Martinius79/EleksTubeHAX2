@@ -82,8 +82,8 @@ static const entity_t ENTITIES[] = {
      NUM("date.secs", 1, 60, 1, 1, "s")},
     {E("date_format", "select", KIND_CHOICE, "Clock date format", "mdi:calendar-text"),
      CHOICE("date.format", DATE_FORMATS)},
-    {E("date_year", "switch", KIND_SWITCH, "Clock date with year", "mdi:calendar-blank"),
-     .cfg = "date.year", .factor = 1},
+    {E("date_dots", "switch", KIND_SWITCH, "Clock date dots", "mdi:circle-small"),
+     .cfg = "date.dots", .factor = 1},
     {E("wifi_signal", "sensor", KIND_SENSOR, "WiFi signal", "mdi:wifi")},
     {E("uptime", "sensor", KIND_SENSOR, "Uptime", "mdi:timer-outline")},
     // night mode

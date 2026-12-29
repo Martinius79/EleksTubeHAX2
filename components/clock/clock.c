@@ -41,21 +41,11 @@ void clock_time_digits(const struct tm *t, const clock_style_t *style,
     digits[spare] = style->h24 || !style->ampm ? CLOCK_BLANK : clock_is_pm(t) ? CLOCK_PM : CLOCK_AM;
 }
 
-void clock_date_digits(const struct tm *t, clock_date_format_t format, bool year,
+void clock_date_digits(const struct tm *t, clock_date_format_t format, bool dots,
                        uint8_t digits[BOARD_NUM_DIGITS])
 {
     int day = t->tm_mday, month = t->tm_mon + 1;
     int left = day, middle = month, right = t->tm_year % 100;
-    if (!year) {
-        int first = format == CLOCK_DATE_DMY ? day : month, second = day + month - first;
-        digits[5] = (uint8_t)(first / 10);
-        digits[4] = (uint8_t)(first % 10);
-        digits[3] = CLOCK_DOT;
-        digits[2] = (uint8_t)(second / 10);
-        digits[1] = (uint8_t)(second % 10);
-        digits[0] = format == CLOCK_DATE_DMY ? CLOCK_DOT : CLOCK_BLANK;
-        return;
-    }
     if (format == CLOCK_DATE_MDY) {
         left = month;
         middle = day;
@@ -69,6 +59,10 @@ void clock_date_digits(const struct tm *t, clock_date_format_t format, bool year
     digits[3] = (uint8_t)(middle / 10);
     digits[4] = (uint8_t)(left % 10);
     digits[5] = (uint8_t)(left / 10);
+    if (dots) {
+        digits[4] |= CLOCK_WITH_DOT;
+        digits[2] |= CLOCK_WITH_DOT;
+    }
 }
 
 bool clock_date_shown(const struct tm *t, clock_date_mode_t mode, int every, int secs)

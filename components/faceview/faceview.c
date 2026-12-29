@@ -443,7 +443,7 @@ static esp_err_t measure_dot(const etf_glyph_t *g, dot_step_t step, face_dot_wor
     return err;
 }
 
-/** The dot of the short date, from the colon of the open face; a flat one if it has none. */
+/** The dot of the date, from the colon of the open face; a flat one if it has none. */
 static esp_err_t find_dot(void)
 {
     const etf_glyph_t *colon = etf_find(&s.face, ETF_CODE_COLON);
@@ -472,10 +472,10 @@ static esp_err_t find_dot(void)
 }
 
 /**
- * Draw a sign over the blank glyph of the face: `text` in the colour of the digits, or the dot of
- * the short date (NULL).
+ * Draw over the glyph `base` of the face (missing: black): `text` in the colour of the digits, or
+ * the dot of the date (NULL).
  */
-static esp_err_t render_sign(const char *text, uint8_t digits)
+static esp_err_t render_over(uint32_t base, const char *text, uint8_t digits)
 {
     if (!s.ink_known) {
         ESP_RETURN_ON_ERROR(find_ink(), TAG, "colour of the digits");
@@ -494,7 +494,7 @@ static esp_err_t render_sign(const char *text, uint8_t digits)
         .w = text_cell_w(h), .h = h, .stroke = len > 1 ? h / 8.0f : cw / 7.0f, .fg = s.ink};
     int tx = len ? (cw - text_width(h, len)) / 2 : 0, ty = (ch - h) / 2;
 
-    const etf_glyph_t *g = etf_find(&s.face, ETF_CODE_BLANK); // NULL: black
+    const etf_glyph_t *g = etf_find(&s.face, base);
     uint16_t bg = g ? g->bg_color : 0x0000;
     size_t work_size = g ? etf_dec_work_size(g) : 1;
     size_t line = (size_t)cw * 2;
@@ -549,8 +549,8 @@ esp_err_t faceview_draw(uint8_t digits, uint32_t code)
     ESP_RETURN_ON_FALSE(s.lock, ESP_ERR_INVALID_STATE, TAG, "not initialised");
     lock();
     esp_err_t err = ESP_ERR_INVALID_STATE;
-    if (s.open && (sign_text(code) || code == ETF_CODE_DOT) && !etf_find(&s.face, code)) {
-        err = render_sign(sign_text(code), digits);
+    if (s.open && sign_text(code) && !etf_find(&s.face, code)) {
+        err = render_over(ETF_CODE_BLANK, sign_text(code), digits);
     } else if (s.open) {
         const etf_glyph_t *g = find_glyph(code);
         if (g) {
@@ -566,6 +566,15 @@ esp_err_t faceview_draw(uint8_t digits, uint32_t code)
     return err;
 }
 
+/** Draw a digit with the dot of the date. */
+static esp_err_t draw_with_dot(uint8_t digits, uint32_t code)
+{
+    lock();
+    esp_err_t err = s.open ? render_over(code, NULL, digits) : ESP_ERR_INVALID_STATE;
+    unlock();
+    return err;
+}
+
 /** Glyph code for a digit value of the clock logic. */
 static uint32_t value_code(uint8_t value)
 {
@@ -574,8 +583,6 @@ static uint32_t value_code(uint8_t value)
             return ETF_CODE_BLANK;
         case CLOCK_COLON:
             return ETF_CODE_COLON;
-        case CLOCK_DOT:
-            return ETF_CODE_DOT;
         case CLOCK_AM:
             return CODE_AM;
         case CLOCK_PM:
@@ -603,7 +610,12 @@ esp_err_t faceview_show(const uint8_t values[BOARD_NUM_DIGITS])
         if (!(mask & (1u << d))) {
             continue;
         }
-        err = faceview_draw((uint8_t)(1u << d), value_code(values[d]));
+        uint8_t v = values[d];
+        if ((v & ~CLOCK_WITH_DOT) <= 9 && v & CLOCK_WITH_DOT) {
+            err = draw_with_dot((uint8_t)(1u << d), '0' + (uint32_t)(v & ~CLOCK_WITH_DOT));
+        } else {
+            err = faceview_draw((uint8_t)(1u << d), value_code(v));
+        }
         s.shown[d] = values[d];
     }
     if (err != ESP_OK) {
