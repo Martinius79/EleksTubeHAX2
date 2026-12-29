@@ -62,6 +62,21 @@ static bool measure(face_dot_t *dot, bool square)
     return found;
 }
 
+/** Place the dot below a "digit": a white bar down to row `foot`. */
+static void place(face_dot_t *dot, int foot)
+{
+    face_dot_work_t *work = calloc(1, sizeof(*work));
+    TEST_ASSERT_NOT_NULL(work);
+    for (int y = 0; y < H; y++) {
+        for (int x = 0; x < W; x++) {
+            put(x, y >= 20 && y <= foot && x >= 30 && x < 50 ? 0xFFFF : 0);
+        }
+        face_dot_find_row(work, W, H, (uint16_t)y, s_row);
+    }
+    face_dot_place(dot, work);
+    free(work);
+}
+
 static void test_dot_from_colon(void)
 {
     for (int square = 0; square < 2; square++) {
@@ -71,14 +86,16 @@ static void test_dot_from_colon(void)
         TEST_ASSERT_FLOAT_WITHIN(0.6f, 105, dot.cy);
         TEST_ASSERT_FLOAT_WITHIN(0.6f, 5.5f, dot.r);
         TEST_ASSERT_EQUAL(square, dot.square);
-        TEST_ASSERT_TRUE(dot.x + dot.scale * dot.r < W && dot.x > W - 12); // at the right edge
-        TEST_ASSERT_TRUE(dot.y > 120 && dot.y < H - dot.r);
+        place(&dot, 130);
+        TEST_ASSERT_TRUE(dot.x + dot.scale * dot.r < W && dot.x > W - 14); // at the right edge
+        TEST_ASSERT_TRUE(dot.y - dot.scale * dot.r > 130);                 // below the digit
+        TEST_ASSERT_TRUE(dot.y + dot.scale * dot.r < H - 1);               // on the panel
         int x = (int)(dot.x + 0.5f), y = (int)(dot.y + 0.5f);
         blank_row();
         face_dot_draw_row(&dot, (uint16_t)y, s_row);
-        TEST_ASSERT_TRUE((get(x) >> 11) > 28 && (get(x) >> 5 & 63) > 56);       // white core
-        TEST_ASSERT_TRUE((get(x - 7) >> 11) > 6 && (get(x - 7) >> 5 & 63) < 6); // red glow
-        TEST_ASSERT_EQUAL_HEX16(0x0004, get(20));                               // the tube
+        TEST_ASSERT_TRUE((get(x) >> 11) > 28 && (get(x) >> 5 & 63) > 56);         // white core
+        TEST_ASSERT_TRUE((get(x - 11) >> 11) > 6 && (get(x - 11) >> 5 & 63) < 6); // red glow
+        TEST_ASSERT_EQUAL_HEX16(0x0004, get(20));                                 // the tube
         blank_row();
         face_dot_draw_row(&dot, 55, s_row); // nothing at the height of the upper dot
         TEST_ASSERT_EQUAL_HEX16(0x0004, get(x));
@@ -106,6 +123,8 @@ static void test_plain_dot(void)
 {
     face_dot_t dot;
     face_dot_plain(&dot, W, H, 0x07E0);
+    place(&dot, 155); // no room below: moves up, stays on the panel
+    TEST_ASSERT_TRUE(dot.y + dot.scale * dot.r < H - 1);
     memset(s_row, 0, sizeof(s_row));
     face_dot_draw_row(&dot, (uint16_t)dot.y, s_row);
     TEST_ASSERT_EQUAL_HEX16(0x07E0, get((int)(dot.x + 0.5f)));

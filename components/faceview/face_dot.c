@@ -8,10 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-// The dots of a colon sit at 32 % and 68 % of the digits (tools/facegen, web/src/signs.ts): from
-// the middle to the foot of the digits it is this many times the way to the lower dot.
-#define FOOT  (0.5f / 0.18f)
-#define SCALE 0.75f // the digits leave little room at the edge of the panel
+#define SCALE 1.25f // larger than the dots of the colon: it stands next to a whole digit
+#define GAP   0.03f // between the foot of the digits and the dot, in panel widths
 
 static void unpack(const uint8_t *px, int c[3])
 {
@@ -85,18 +83,9 @@ static bool find_spot(const face_dot_work_t *work, int from, int max_size, spot_
            spot->n * 7 >= spot->box; // a ring (neon outlines) covers a fifth of it and more
 }
 
-/** At the right edge of the panel, standing on the line `foot`. */
-static void place(face_dot_t *dot, float foot)
+/** The strongest contrast, ignoring a few stray pixels. */
+static int top_step(const face_dot_work_t *work)
 {
-    float r = dot->r * SCALE;
-    dot->scale = SCALE;
-    dot->x = dot->w - 1 - r - 1;
-    dot->y = fminf(foot, dot->h - 2) - r;
-}
-
-bool face_dot_found(const face_dot_work_t *work, uint16_t w, uint16_t h, face_dot_t *dot)
-{
-    // the strongest contrast, ignoring a few stray pixels
     int top = FACE_DOT_STEPS - 1;
     for (uint32_t seen = 0; top > 0; top--) {
         seen += work->step[top].n;
@@ -104,6 +93,29 @@ bool face_dot_found(const face_dot_work_t *work, uint16_t w, uint16_t h, face_do
             break;
         }
     }
+    return top;
+}
+
+void face_dot_place(face_dot_t *dot, const face_dot_work_t *digit)
+{
+    int top = top_step(digit), foot = dot->h * 17 / 20;
+    if (top > 0) {
+        foot = 0;
+        for (int i = (top * 3 + 4) / 5; i < FACE_DOT_STEPS; i++) {
+            if (digit->step[i].n && digit->step[i].y1 > foot) {
+                foot = digit->step[i].y1;
+            }
+        }
+    }
+    float r = dot->r * SCALE;
+    dot->scale = SCALE;
+    dot->x = dot->w - 3 - r;
+    dot->y = fminf(foot + GAP * dot->w + r, dot->h - 2 - r); // below the digit, on the panel
+}
+
+bool face_dot_found(const face_dot_work_t *work, uint16_t w, uint16_t h, face_dot_t *dot)
+{
+    int top = top_step(work);
     if (top == 0) {
         return false;
     }
@@ -123,8 +135,6 @@ bool face_dot_found(const face_dot_work_t *work, uint16_t w, uint16_t h, face_do
     dot->square = spot.n * 100 > spot.box * 88; // a circle covers 79 %
     float reach = fminf(w / 2.0f, FACE_DOT_BINS - 1);
     dot->reach = (uint16_t)fminf(reach, h - dot->cy);
-    float middle = (h - 1) / 2.0f;
-    place(dot, middle + (dot->cy - middle) * FOOT);
     return true;
 }
 
@@ -173,7 +183,6 @@ void face_dot_plain(face_dot_t *dot, uint16_t w, uint16_t h, uint16_t color)
     dot->w = w;
     dot->h = h;
     dot->r = w / 14.0f;
-    place(dot, h * 0.85f);
     dot->reach = (uint16_t)(dot->r + 1);
     const uint8_t px[2] = {(uint8_t)(color >> 8), (uint8_t)color};
     int c[3];

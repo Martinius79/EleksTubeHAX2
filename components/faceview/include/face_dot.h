@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The dots of the date ("29.12.26"), made from the colon of a face: colour, size and glow of its
-// lower dot are measured and drawn smaller at the lower right of a digit, like the decimal point
+// lower dot are measured and drawn below the right end of a digit, like the decimal point
 // of a nixie tube. Costs no space in the face files. Pure, host-tested.
 
 #pragma once
@@ -39,7 +39,7 @@ typedef struct {
     uint32_t n[FACE_DOT_BINS];
 } face_dot_work_t;
 
-/** Step 1: every row of the colon glyph (full canvas, RGB565 big-endian), from the top. */
+/** Step 1: every row of the colon or a digit (full canvas, RGB565 big-endian), from the top. */
 void face_dot_find_row(face_dot_work_t *work, uint16_t w, uint16_t h, uint16_t y,
                        const uint8_t *row);
 
@@ -55,6 +55,9 @@ void face_dot_finish(const face_dot_work_t *work, face_dot_t *dot);
 
 /** A flat dot in one colour (RGB565), for faces without a colon. */
 void face_dot_plain(face_dot_t *dot, uint16_t w, uint16_t h, uint16_t color);
+
+/** Place the dot (measured or plain) below a digit that went through step 1 with its own `work`. */
+void face_dot_place(face_dot_t *dot, const face_dot_work_t *digit);
 
 /** Draw the dot into row `y` of a digit (full canvas). */
 void face_dot_draw_row(const face_dot_t *dot, uint16_t y, uint8_t *row);

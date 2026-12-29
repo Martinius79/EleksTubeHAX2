@@ -467,6 +467,16 @@ static esp_err_t find_dot(void)
     if (err == ESP_OK && !found) {
         face_dot_plain(&s.dot, s.face.canvas_w, s.face.canvas_h, s.ink);
     }
+    const etf_glyph_t *digit = etf_find(&s.face, '8'); // tells where the digits stand
+    if (err == ESP_OK && digit) {
+        face_dot_work_t *dw = calloc(1, sizeof(*dw));
+        ESP_RETURN_ON_FALSE(dw, ESP_ERR_NO_MEM, TAG, "dot");
+        err = measure_dot(digit, DOT_FIND, dw);
+        if (err == ESP_OK) {
+            face_dot_place(&s.dot, dw);
+        }
+        free(dw);
+    }
     s.dot_known = err == ESP_OK;
     return err;
 }
