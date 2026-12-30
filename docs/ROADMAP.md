@@ -294,6 +294,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-30 – P4.7 "Clear" for the picked images – Wish of the owner while testing image sets: a
+  button beside the file picker forgets the picked images, the made signs and the name. Faces on
+  the clock are not touched. Tried in Edge at 390 px width; the file picker now shrinks, so a long
+  file name does not push the button out of the card.
 - 2026-12-30 – P8.3 no glow around the signs of digits without one – The owner confirmed the empty
   blank tube with the brick digits. The signs still had a dark red edge: dark bricks counted as a
   glow. `web/src/signs.ts` now looks at the contrast right behind the edge of the digits (generated

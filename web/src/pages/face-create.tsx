@@ -99,6 +99,16 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
     }
   }
 
+  /** Forget everything picked and typed here; faces on the clock are not touched. */
+  function clear() {
+    setImages(undefined);
+    setMade([]);
+    setIgnored([]);
+    setName('');
+    setBuilt(undefined);
+    setMsg(undefined);
+  }
+
   function encode(skip: number[] = []): Built | undefined {
     if (!images) return undefined;
     const report: GlyphReport[] = [];
@@ -161,7 +171,12 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
         centred on the colour of their top-left pixel. Missing signs of the four-digit clock (colon, AM, PM) are made from the digits; to
         use your own, pick <code>colon.png</code> etc. afterwards. It gets better with a picture of the unlit tube, <code>blank.png</code>.
       </p>
-      <input type="file" accept="image/*" multiple disabled={busy} onChange={onFiles} />
+      <div class="row">
+        <input type="file" accept="image/*" multiple disabled={busy} onChange={onFiles} />
+        <button disabled={busy || !(images || msg)} onClick={clear}>
+          Clear
+        </button>
+      </div>
       {ignored.length > 0 && <small>Ignored (no digit in the name): {ignored.join(', ')}</small>}
       {images && images.size > 0 && (
         <div class="glyphs">
