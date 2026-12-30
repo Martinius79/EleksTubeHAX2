@@ -224,9 +224,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   file on the storage partition (or compiled-in tables). Needs the font to cover the characters
   (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
   menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
-- [ ] **P8.3** 🔌 – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
-  Built. Checked on a clock: colon, AM / PM, `_00:00`, blank tube made from an own image set.
-  Open: upload an own image set with a `blank.png` but without signs in the web UI.
+- [x] **P8.3** 🔌 – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
+  Checked on a clock: colon, AM / PM, `_00:00`, own image set with and without `blank.png`.
+  The signs made from own images are not right for every set yet, see P8.16.
+- [ ] **P8.16** – Test the signs made from uploaded digits (`web/src/signs.ts`: blank tube, colon,
+  AM / PM) with many image sets. With some colour values the detection is still wrong (reported by
+  the owner; collect the sets and values). To cover: dark, pale and multicoloured digits; light,
+  coloured, textured and photo backgrounds; digits with a glow, a shadow or an outline; thin and
+  very thick strokes; JPEG noise; all panel sizes; with and without `blank.png`. Known: a
+  `blank.png` in another colour than the background of the digits gives the signs a halo in that
+  background colour, and the wrong colour. The thresholds (`CORE`, `SHARP`, `DIM`, `SAME`, `FLAT`)
+  were set with the generated faces and one real set only. Turn the failing cases into tests.
 - [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
   Switchable and alternating are built (`date.*`) and checked on a clock; dots were
   tried and dropped; open: small digits (weekday, full year).
@@ -294,6 +302,9 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-30 – P8.3 done, P8.16 added – The owner uploaded the brick digits with an own `blank.png`
+  (dark blue) to the MarvelTubes Mini; the picture is used as it is. With some colour values the
+  detection still goes wrong, so testing with many image sets is a task of its own (P8.16).
 - 2026-12-30 – P4.7 "Clear" for the picked images – Wish of the owner while testing image sets: a
   button beside the file picker forgets the picked images, the made signs and the name. Faces on
   the clock are not touched. Tried in Edge at 390 px width; the file picker now shrinks, so a long
