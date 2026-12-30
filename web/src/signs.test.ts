@@ -77,6 +77,36 @@ test('digits in different colours: the colon has one of them, not the mean', () 
   assert.ok(Math.max(r, b) > 240 && Math.min(r, b) < 10 && g < 10, `${[r, g, b]}`);
 });
 
+test('a spot all digits cover does not stay in the blank tube, a logo does', () => {
+  const colors: Rgb[] = [[210, 20, 20], [0, 70, 120], [250, 180, 40], [100, 200, 210], [130, 50, 140]];
+  const logo = (x: number, y: number) => x >= 36 && x < 44 && y >= 148 && y < 152;
+  const m = new Map<number, Image565>();
+  for (let d = 0; d < 10; d++) {
+    // blocks of 16 px: the top row in every digit, below it one column; every block in its own colour
+    m.set(0x30 + d, image((x, y) => {
+      if (logo(x, y)) return [200, 200, 200];
+      const [u, v] = [Math.floor(x / 16), Math.floor(y / 16)];
+      const on = (v === 2 && u >= 1 && u <= 3) || (v > 2 && v < 8 && u === 1 + (d % 3));
+      return on ? colors[(u + 2 * v + d) % 5] : [0, 0, 0];
+    }));
+  }
+  addMissingSigns(m);
+  const blank = m.get(CODE_BLANK)!;
+  for (let i = 0; i < W * H; i++) {
+    const [x, y] = [i % W, Math.floor(i / W)];
+    assert.ok(near(at(blank, x, y), logo(x, y) ? [200, 200, 200] : [0, 0, 0], 8), `${x} ${y}: ${at(blank, x, y)}`);
+  }
+});
+
+test('unlit segments stay in the blank tube', () => {
+  const m = new Map<number, Image565>();
+  for (let d = 0; d < 10; d++) {
+    m.set(0x30 + d, image((x, y) => (y < 20 || y >= 140 || x % 20 < 8 ? [0, 0, 0] : Math.floor(x / 20) === d % 4 ? [255, 0, 0] : [50, 0, 0])));
+  }
+  addMissingSigns(m);
+  assert.ok(near(at(m.get(CODE_BLANK)!, 12, 80), [50, 0, 0], 8));
+});
+
 test('pictures of the set are kept', () => {
   const m = bars([255, 0, 0], [0, 0, 0], [0, 0, 0]);
   const blank = image(() => [0, 0, 80]);

@@ -12,6 +12,8 @@ export const CODE_PM = 0xe001;
 
 const DOTS_V = [0.32, 0.68]; // height of the dots in the digit box, as in tools/facegen
 const CORE = 0.6; // pixels with this share of the strongest contrast belong to a stroke
+const SAME = 24; // colours closer than this (sum over R, G, B) are the same
+const FLAT = 0.9; // share of the blank tube in one colour that makes it a plain background
 
 type Rgb = [number, number, number];
 type Line = [number, number, number, number]; // x0, y0, x1, y1
@@ -85,8 +87,8 @@ const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
 
 /**
  * The unlit tube, estimated from the digits: per pixel the darkest digit (the lightest one on faces
- * with dark digits). Some glow stays where every digit gives light; a picture of the blank tube in
- * the set is better.
+ * with dark digits). Where every digit gives light some of it stays; on a plain background it is
+ * removed. A picture of the blank tube in the set is better.
  */
 export function makeBlank(digits: Image565[]): Image565 {
   const { w, h } = digits[0];
@@ -106,7 +108,57 @@ export function makeBlank(digits: Image565[]): Image565 {
     for (let d = 1; d < digits.length; d++) if (sign * lum[d][i] < sign * lum[k][i]) k = d;
     px[i] = digits[k].px[i];
   }
+  clearRests(px, digits);
   return { w, h, px };
+}
+
+/**
+ * Clear what is left of the digits on a background in one colour, such as the spots all of them
+ * cover. Segments, a mesh or a glow take far more than 1 - FLAT of the panel, so those tubes stay as
+ * they are, and so does a part that touches no digit, such as a logo.
+ */
+function clearRests(px: Uint16Array, digits: Image565[]): void {
+  const { w, h } = digits[0];
+  const n = w * h;
+  const count = new Uint32Array(65536);
+  for (const v of px) count[v]++;
+  const ground = count.indexOf(count.reduce((a, b) => Math.max(a, b)));
+  const back = rgb565ToRgba(px);
+  const [r, g, b] = rgb565ToRgba(Uint16Array.of(ground));
+  const other = Uint8Array.from(px, (_, i) =>
+    Math.abs(back[4 * i] - r) + Math.abs(back[4 * i + 1] - g) + Math.abs(back[4 * i + 2] - b) > SAME ? 1 : 0);
+  if (other.reduce((sum, v) => sum + v, 0) > (1 - FLAT) * n) return;
+
+  const drawn = new Uint8Array(n); // a digit changes this pixel
+  for (const digit of digits) {
+    const a = rgb565ToRgba(digit.px);
+    for (let i = 0; i < n; i++) {
+      let diff = 0;
+      for (let k = 0; k < 3; k++) diff += Math.abs(a[4 * i + k] - back[4 * i + k]);
+      if (diff > SAME) drawn[i] = 1;
+    }
+  }
+  for (let i = 0; i < n; i++) if (!other[i] && drawn[i]) px[i] = ground;
+  for (let start = 0; start < n; start++) {
+    if (!other[start]) continue;
+    const part = [start]; // connected pixels
+    other[start] = 0;
+    let touched = false;
+    for (let p = 0; p < part.length; p++) {
+      const x = part[p] % w;
+      const y = (part[p] - x) / w;
+      for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++) {
+        for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {
+          const j = v * w + u;
+          if (drawn[j]) touched = true;
+          if (!other[j]) continue;
+          other[j] = 0;
+          part.push(j);
+        }
+      }
+    }
+    if (touched) for (const i of part) px[i] = ground;
+  }
 }
 
 /** Ordered dithering threshold (8x8 Bayer matrix), as dither565() in tools/facegen/common.py. */

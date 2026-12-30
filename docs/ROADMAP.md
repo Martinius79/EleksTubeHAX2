@@ -294,6 +294,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-30 – P8.3 no rests of the digits in the made blank tube – The owner uploaded an own
+  image set without signs (digits of coloured bricks on black). The signs are fine, but the blank
+  tube, and with it every sign, kept a few bricks: at spots all ten digits cover, the darkest
+  pixel is still a brick. `web/src/signs.ts` now clears such rests if the blank tube is a plain
+  background (90 % in one colour; the rests of the bricks were 3.4 %). Generated faces with unlit
+  segments, a mesh or a wide glow have 20 % or more and stay as they are; a part that touches no
+  digit, such as a logo, stays as well. Faces made before need a new upload.
 - 2026-12-30 – P8.4 no dots in the date – The owner checked AM / PM, `_00:00` and the alternating
   date on the MarvelTubes Mini (the other two orders were shown, not confirmed yet). As "29 12 26"
   reads like a time, dots were tried on the clock: in a tube of their own (`29.12.`, c7ee954) and
