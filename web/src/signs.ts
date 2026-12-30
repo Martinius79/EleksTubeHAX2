@@ -12,6 +12,8 @@ export const CODE_PM = 0xe001;
 
 const DOTS_V = [0.32, 0.68]; // height of the dots in the digit box, as in tools/facegen
 const CORE = 0.6; // pixels with this share of the strongest contrast belong to a stroke
+const SHARP = 0.35; // digits without a glow have more contrast than this right behind their edge
+const DIM = 0.2; // as CORE, for digits without a glow: dark parts belong to a stroke as well
 const SAME = 24; // colours closer than this (sum over R, G, B) are the same
 const FLAT = 0.9; // share of the blank tube in one colour that makes it a plain background
 
@@ -161,6 +163,20 @@ function clearRests(px: Uint16Array, digits: Image565[]): void {
   }
 }
 
+/**
+ * Digits without a glow: two pixels inside the lit shape the contrast is high already, while a glow
+ * starts far below (generated faces: 0.99 and up to 0.10 of the strongest contrast; coloured bricks
+ * 0.56). The soft shadow of the LCD face counts as a glow (0.21, at 80 x 160 it is sharp).
+ */
+function isSharp(contrast: Uint16Array[], top: number, w: number, h: number): boolean {
+  const ring: number[] = [];
+  for (const c of contrast) {
+    const depth = distance2(Uint8Array.from(c, (v) => (v > SAME ? 0 : 1)), w, h);
+    depth.forEach((d, i) => d > 1 && d <= 4 && ring.push(c[i]));
+  }
+  return ring.length > 0 && median(ring) > SHARP * top;
+}
+
 /** Ordered dithering threshold (8x8 Bayer matrix), as dither565() in tools/facegen/common.py. */
 function bayer(x: number, y: number): number {
   let v = 0;
@@ -197,7 +213,9 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
   if (top < 24) return undefined;
 
   // size and place of the digits, width of their strokes
-  const strokes = contrast.map((c) => Uint8Array.from(c, (v) => (v >= top * CORE ? 1 : 0)));
+  const sharp = isSharp(contrast, top, w, h);
+  const limit = top * (sharp ? DIM : CORE);
+  const strokes = contrast.map((c) => Uint8Array.from(c, (v) => (v >= limit ? 1 : 0)));
   const insides = strokes.map((on) => distance2(on.map((v) => 1 - v), w, h));
   const depths: number[] = [];
   let [x0, x1, y0, y1] = [w, -1, h, -1];
@@ -233,6 +251,19 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
     if (b < mid) list = list.sort((i, j) => contrast[model][j] - contrast[model][i]).slice(0, (list.length + 3) >> 2);
     return [0, 1, 2].map((k) => list.reduce((s, i) => s + rgba[model][4 * i + k] - (b < mid ? 0 : back[4 * i + k]), 0) / (list.length || 1)) as Rgb;
   });
+  if (sharp) {
+    // no course to follow: the most frequent bright colour, not a mix of differently coloured parts
+    const groups = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      if (contrast[model][i] < top * CORE) continue;
+      const key = [0, 1, 2].reduce((v, k) => v * 8 + (rgba[model][4 * i + k] >> 5), 0);
+      const group = groups.get(key);
+      if (group) group.push(i);
+      else groups.set(key, [i]);
+    }
+    const list = [...groups.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
+    if (list.length) course.fill([0, 1, 2].map((k) => list.reduce((v, i) => v + rgba[model][4 * i + k], 0) / list.length) as Rgb, 0, mid);
+  }
   const half = median(depths); // half the width of a stroke
   let inner = 1; // the deepest bin with enough pixels; what is thicker than a stroke is filled with it
   while (inner < half && bins[mid - inner - 1].length >= 20) inner++;
@@ -264,7 +295,7 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
       const cover = Math.min(1, Math.max(0, 0.5 - dist)); // share of the pixel inside the sign
       const t = bayer(x, y);
       const [r, g, b] = [31, 63, 31].map((levels, k) => {
-        const outer = back[4 * i + k] + at(dist, k, mid, 2 * w - 2) * share;
+        const outer = back[4 * i + k] + (sharp ? 0 : at(dist, k, mid, 2 * w - 2) * share);
         const core = at(Math.min(dist, 0) * deeper, k, mid - inner, mid - 1);
         const v = Math.min(255, Math.max(0, outer * (1 - cover) + core * cover));
         return Math.min(levels, Math.floor((v / 255) * levels + t));

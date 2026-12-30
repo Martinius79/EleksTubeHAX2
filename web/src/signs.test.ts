@@ -96,6 +96,14 @@ test('a spot all digits cover does not stay in the blank tube, a logo does', () 
     const [x, y] = [i % W, Math.floor(i / W)];
     assert.ok(near(at(blank, x, y), logo(x, y) ? [200, 200, 200] : [0, 0, 0], 8), `${x} ${y}: ${at(blank, x, y)}`);
   }
+  // the dark blocks are no glow: right beside the sign is the background
+  const colon = m.get(CODE_COLON)!;
+  const lit = [...Array(W * H).keys()].filter((i) => !logo(i % W, Math.floor(i / W)) && !near(at(colon, i % W, Math.floor(i / W)), [0, 0, 0], 24));
+  assert.ok(lit.length > 0);
+  const dim = lit.filter((i) => Math.max(...at(colon, i % W, Math.floor(i / W))) < 100);
+  assert.ok(dim.length < lit.length / 4, `${dim.length} of ${lit.length}`);
+  const core = lit.map((i) => at(colon, i % W, Math.floor(i / W))).filter((c) => colors.some((k) => near(c, k, 12)));
+  assert.ok(core.length > lit.length / 2, `${core.length} of ${lit.length} in a colour of the blocks`);
 });
 
 test('unlit segments stay in the blank tube', () => {

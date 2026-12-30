@@ -225,8 +225,8 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
   menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
 - [ ] **P8.3** 🔌 – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
-  Built. Checked on a clock: colon, AM / PM, `_00:00`. Open: upload an own image set
-  without signs (with and without `blank.png`) in the web UI and look at the signs made from it.
+  Built. Checked on a clock: colon, AM / PM, `_00:00`, blank tube made from an own image set.
+  Open: upload an own image set with a `blank.png` but without signs in the web UI.
 - [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
   Switchable and alternating are built (`date.*`) and checked on a clock; dots were
   tried and dropped; open: small digits (weekday, full year).
@@ -294,6 +294,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-30 – P8.3 no glow around the signs of digits without one – The owner confirmed the empty
+  blank tube with the brick digits. The signs still had a dark red edge: dark bricks counted as a
+  glow. `web/src/signs.ts` now looks at the contrast right behind the edge of the digits (generated
+  faces without a glow 0.99, bricks 0.56, faces with a glow up to 0.10). Digits without a glow
+  get signs without one, in their most frequent bright colour. Faces with a glow are unchanged.
 - 2026-12-30 – P8.3 no rests of the digits in the made blank tube – The owner uploaded an own
   image set without signs (digits of coloured bricks on black). The signs are fine, but the blank
   tube, and with it every sign, kept a few bricks: at spots all ten digits cover, the darkest
