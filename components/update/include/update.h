@@ -71,10 +71,17 @@ esp_err_t update_app_url(const char *repo, const update_manifest_t *m, char *out
 /**
  * Append a throw-away query ("?t=<nonce>") to a github.com URL without one; other URLs stay as
  * they are. github.com answers release downloads with a redirect to a link that is valid for
- * 5 minutes, and serves that redirect from a cache, sometimes longer than that: the download host
- * then answers "618 jwt:expired". A URL that was never asked for gets a new link.
+ * 5 minutes, and serves that redirect from a cache; other projects report expired links ("618
+ * jwt:expired"). A URL that was never asked for gets a new link.
  */
 esp_err_t update_fresh_url(char *url, size_t size, uint32_t nonce);
+
+/**
+ * Append the query of the Location header `location` to the redirect target `url`, which
+ * esp_http_client_get_url() returns without it. The query of GitHub's download links is their
+ * signature. ESP_ERR_INVALID_SIZE: does not fit, `url` is unchanged.
+ */
+esp_err_t update_add_query(char *url, size_t size, const char *location);
 
 typedef enum {
     UPDATE_MODE_MANUAL = 0, // upd.mode: only when asked

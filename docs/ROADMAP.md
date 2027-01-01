@@ -305,6 +305,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-01 – P5.2 online update: signature lost in the redirect – `v0.0.3` did not cure the
+  `HTTP 618` of the entry below: a clock with that code got it three times in a row, while a PC could
+  load the same file. Real cause, in the firmware since P5.2: `esp_http_client_get_url()` returns the
+  redirect target without its query, and the query of GitHub's download link is the signature. The
+  download host answers `618 jwt:jwt-not-provided`, unless its cache node already holds the file;
+  then it serves it without a signature (checked with 14 files: 618 before, 200 after one signed
+  request). So updates only worked after somebody nearby had loaded the file. Now the query is taken
+  from the Location header. Workaround for `v0.0.1` to `v0.0.3`: load `manifest.json` and the app image
+  of the release in a browser, then start the update. To be checked on a clock.
+- 2027-01-01 – P5.5 release `v0.0.3` – Progress and failure reason of an update in Home Assistant,
+  retries. 59 files, all jobs green.
 - 2027-01-01 – P5.2, P6.2 online update: expired GitHub links, no feedback in Home Assistant – "Update"
   in Home Assistant seemed to do nothing on a clock with `v0.0.1`. The command arrived, but the
   download ended with `HTTP 618` ("jwt:expired"), twice within a minute; another clock got it on

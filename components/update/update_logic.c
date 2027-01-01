@@ -320,6 +320,21 @@ esp_err_t update_fresh_url(char *url, size_t size, uint32_t nonce)
     return err;
 }
 
+esp_err_t update_add_query(char *url, size_t size, const char *location)
+{
+    const char *query = strchr(location, '?');
+    if (!query || strchr(url, '?')) {
+        return ESP_OK;
+    }
+    size_t len = strlen(url), add = strcspn(query, "#");
+    if (len + add >= size) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    memcpy(url + len, query, add);
+    url[len + add] = '\0';
+    return ESP_OK;
+}
+
 update_action_t update_plan(update_mode_t mode, int64_t uptime_s, int64_t last_check_s,
                             int local_hour, bool available, bool auto_ok)
 {
