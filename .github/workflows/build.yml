@@ -59,6 +59,9 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           path: web/dist
+      - name: Web installer tests (backup and restore against a simulated clock)
+        working-directory: flasher
+        run: npm ci && npm test
 
   firmware:
     name: Firmware ${{ matrix.variant }}

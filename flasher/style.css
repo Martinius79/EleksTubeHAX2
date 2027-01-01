@@ -96,6 +96,29 @@ button.primary {
   border-color: var(--accent);
   cursor: pointer;
 }
+button:disabled {
+  opacity: 0.5;
+}
+.step {
+  margin: 1rem 0;
+  padding: 1rem 0;
+  border-block: 1px solid var(--line);
+}
+progress {
+  display: block;
+  width: 100%;
+  margin-top: 0.75rem;
+  accent-color: var(--accent);
+}
+progress[hidden] {
+  display: none;
+}
+[inert] {
+  opacity: 0.6;
+}
+.msg {
+  overflow-wrap: anywhere;
+}
 .msg.error {
   color: var(--error);
 }

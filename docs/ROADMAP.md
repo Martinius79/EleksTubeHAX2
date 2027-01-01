@@ -186,6 +186,9 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   Result updates D-016 and the `esp32-8MB-dio` variant. *Needs* P5.8.
 - [x] **P5.10** 🔌 – Remote log: last lines across crash restarts (`GET /api/log`, web UI), optional
   syslog server (D-033). *Done when* the lines before a crash were read from a clock over WiFi.
+- [ ] **P5.11** 🔌 – Backup and restore on the web installer page: save the whole flash as a file
+  before the install, write it back later. *Done when* a clock was backed up, flashed and restored
+  from the browser, among them one without an auto-reset circuit (IPSTube).
 
 ## Phase 6 – Home Assistant 🔌
 
@@ -302,6 +305,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-01 – P5.11 backup and restore in the web installer – Wish of the owner. ESP Web Tools has
+  no backup, so the page uses esptool-js 0.8.1 beside it (`flasher/flash-io.js`, `backup.js`):
+  blocks of 64 KB, erased ones only recognised by checksum, 460800 baud (921600 lost bytes on a
+  CH340), a broken block is read again, and the checksum of the whole flash at the end. Restoring
+  checks chip and flash size first and writes only blocks that differ. Nothing is uploaded. After a
+  backup the stub goes back to 115200 baud and keeps running, so the installer can go on
+  without holding the button again on clocks without auto-reset. Tested with the real
+  libraries against a simulated ESP32 (`flasher/fake-clock.js`, in CI); the test on a clock is open.
 - 2027-01-01 – P5.5, P5.2, P5.4 first release `v0.0.1` – Published with 59 files for all 7 variants
   after the fix below; the tag was set again on the fixed `main`, as the workflow runs from the
   tagged commit and nothing had been published yet. The web installer is online at

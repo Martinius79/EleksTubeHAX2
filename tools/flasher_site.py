@@ -6,8 +6,9 @@
 Takes the release files of tools/release_assets.py (webflasher-<variant>.json and the files they
 name) and the page in flasher/, and writes a static site:
 
-  index.html, flasher.js, style.css, clocks.json   the page (flasher/)
+  index.html, *.js, style.css, clocks.json         the page (flasher/)
   vendor/esp-web-tools/                            ESP Web Tools (npm package, flasher/node_modules)
+  vendor/esptool-js/                               esptool-js, for backup and restore (P5.11)
   firmware/index.json                              version and the variants with a manifest
   firmware/webflasher-<variant>.json + images      copied, because the browser loads the images
   firmware/webflasher-board-<board>.json + images  per clock: also stores its board profile (P5.4c)
@@ -25,16 +26,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "flasher"
-PAGE_FILES = ["index.html", "flasher.js", "style.css", "clocks.json"]
+PAGE_FILES = ["index.html", "flasher.js", "backup.js", "flash-io.js", "style.css", "clocks.json"]
 WEB_TOOLS = PAGE / "node_modules" / "esp-web-tools"
+ESPTOOL = PAGE / "node_modules" / "esptool-js"
+ESPTOOL_FILES = ["bundle.js", "lib/md5.js", "LICENSE"]
 
 
-def build_site(release: Path, out: Path, web_tools: Path = WEB_TOOLS, page: Path = PAGE) -> dict:
+def build_site(release: Path, out: Path, web_tools: Path = WEB_TOOLS, page: Path = PAGE,
+               esptool: Path = ESPTOOL) -> dict:
     """Write the site to `out` (emptied first); returns firmware/index.json."""
     manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
     bundle = web_tools / "dist" / "web"
     if not (bundle / "install-button.js").exists():
         raise FileNotFoundError(f"{bundle}: ESP Web Tools missing (npm ci --prefix flasher)")
+    for name in ESPTOOL_FILES:
+        if not (esptool / name).exists():
+            raise FileNotFoundError(f"{esptool / name}: missing (npm ci --prefix flasher)")
     if out.exists():
         shutil.rmtree(out)
     fw = out / "firmware"
@@ -43,6 +50,9 @@ def build_site(release: Path, out: Path, web_tools: Path = WEB_TOOLS, page: Path
         shutil.copyfile(page / name, out / name)
     shutil.copytree(bundle, out / "vendor" / "esp-web-tools")
     shutil.copyfile(web_tools / "LICENSE", out / "vendor" / "esp-web-tools" / "LICENSE")
+    (out / "vendor" / "esptool-js").mkdir()
+    for name in ESPTOOL_FILES:
+        shutil.copyfile(esptool / name, out / "vendor" / "esptool-js" / Path(name).name)
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
     variants, boards = [], []

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="vendor/esp-web-tools/install-button.js"></script>
     <script type="module" src="flasher.js"></script>
+    <script type="module" src="backup.js"></script>
   </head>
   <body>
     <header><b>EleksTubeHAX2</b> <span>web installer</span></header>
@@ -20,12 +21,28 @@
         </p>
         <ol>
           <li>Connect the clock to the computer with a USB <b>data</b> cable.</li>
+          <li>Recommended: save a <a href="#backup">backup</a> of the firmware that is on the clock now.</li>
           <li>Choose your clock below and press <b>Install</b>, then pick its serial port.</li>
           <li>
             On a first install, let the installer <b>erase</b> the clock: the old firmware's settings and faces do not
             fit the new layout. Updating EleksTubeHAX2 keeps settings and faces.
           </li>
         </ol>
+        <div id="backup" class="step">
+          <h2>Backup</h2>
+          <p>
+            Saves the whole flash of the clock as a file on this computer: the old firmware with its settings and
+            faces. It takes a few minutes (about 3 for 8 MB). Nothing is uploaded.
+          </p>
+          <p class="muted">
+            The file can contain your WiFi password, so do not pass it on. IPSTube clocks have to be plugged in while
+            you hold their button; the screens stay dark then.
+          </p>
+          <button id="backup-button" disabled>Save a backup</button>
+          <progress id="backup-progress" hidden></progress>
+          <p id="backup-status" class="msg" role="status" hidden></p>
+        </div>
+        <h2>Install</h2>
         <div class="field">
           <label for="clock">Clock</label>
           <select id="clock" disabled>
@@ -55,10 +72,28 @@
           CP210x).
         </p>
       </section>
+      <section class="card" id="restore">
+        <h2>Restore a backup</h2>
+        <p>
+          Writes a backup made on this page back to the clock. Everything that is on the clock now is replaced,
+          including settings and faces.
+        </p>
+        <p><input id="restore-file" type="file" accept=".bin" aria-label="Backup file" /></p>
+        <p>
+          <label><input id="restore-sure" type="checkbox" /> Replace everything on the clock</label>
+        </p>
+        <p id="restore-other-row" hidden>
+          <label><input id="restore-other" type="checkbox" /> The backup is from another clock of the same model</label>
+        </p>
+        <button id="restore-button" disabled>Restore</button>
+        <progress id="restore-progress" hidden></progress>
+        <p id="restore-status" class="msg" role="status" hidden></p>
+      </section>
     </main>
     <footer>
       <a href="https://github.com/Martinius79/EleksTubeHAX2">Source and releases</a> · GPL-3.0 ·
-      installer by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> (Apache-2.0)
+      installer by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>, backup by
+      <a href="https://github.com/espressif/esptool-js">esptool-js</a> (both Apache-2.0)
     </footer>
   </body>
 </html>
