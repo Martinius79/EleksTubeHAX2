@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { errorText, uploadFace } from '../api';
 import { buildFace, ENC_NAMES, type GlyphReport, glyphCodeForFile, type Image565, rgb565ToRgba, rgbaTo565, writeFace } from '../etf';
+import { addMissingSigns, CODE_AM, CODE_PM } from '../signs';
 import { kib, Message, Progress } from '../util';
 
 const NAME_RE = /^[a-z0-9-]{1,31}$/;
@@ -58,6 +59,7 @@ interface Built {
 export function FaceCreator(props: { width: number; height: number; free?: number; busy: boolean; onUploaded: (name: string) => void }) {
   const { width, height } = props;
   const [images, setImages] = useState<Map<number, Image565>>();
+  const [made, setMade] = useState<number[]>([]); // signs made from the digits, not picked
   const [ignored, setIgnored] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [built, setBuilt] = useState<Built>();
@@ -81,6 +83,11 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
         if (code === undefined) skipped.push(f.name);
         else map.set(code, await fitImage(f, width, height));
       }
+      if (images && map.size && ![...map.keys()].some((c) => c >= 0x30 && c <= 0x39)) {
+        // only signs picked: they join the digits picked before
+        for (const [c, img] of images) if (!map.has(c) && !made.includes(c)) map.set(c, img);
+      }
+      setMade(addMissingSigns(map));
       setImages(map);
       setIgnored(skipped);
       const missing = [...Array(10).keys()].filter((d) => !map.has(0x30 + d));
@@ -92,11 +99,21 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
     }
   }
 
-  function encode(): Built | undefined {
+  /** Forget everything picked and typed here; faces on the clock are not touched. */
+  function clear() {
+    setImages(undefined);
+    setMade([]);
+    setIgnored([]);
+    setName('');
+    setBuilt(undefined);
+    setMsg(undefined);
+  }
+
+  function encode(skip: number[] = []): Built | undefined {
     if (!images) return undefined;
     const report: GlyphReport[] = [];
     try {
-      const face = buildFace(images, { name: name || 'Custom face', generator: 'EleksTubeHAX2 web UI' }, report);
+      const face = buildFace(new Map([...images].filter(([c]) => !skip.includes(c))), { name: name || 'Custom face', generator: 'EleksTubeHAX2 web UI' }, report);
       const b = { data: writeFace(face), report };
       setBuilt(b);
       return b;
@@ -107,7 +124,11 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
   }
 
   async function upload() {
-    const b = built ?? encode();
+    let b = built ?? encode();
+    if (b && props.free !== undefined && b.data.length > props.free) {
+      // little space: without the AM / PM made here, the clock draws plain ones then
+      b = encode([CODE_AM, CODE_PM].filter((c) => made.includes(c)));
+    }
     if (!b) return;
     if (props.free !== undefined && b.data.length > props.free) {
       setMsg({ kind: 'error', text: `The face needs ${kib(b.data.length)}, only ${kib(props.free)} are free. Delete a face first.` });
@@ -147,9 +168,15 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
       <p>
         Pick one image per digit, named <code>0.png</code> … <code>9.png</code> (or ending in the digit, e.g. <code>clock_7.bmp</code>);
         optional <code>blank</code>, <code>colon</code>, <code>am</code>, <code>pm</code>. Images are shrunk to fit {width}x{height} and
-        centred on the colour of their top-left pixel.
+        centred on the colour of their top-left pixel. Missing signs of the four-digit clock (colon, AM, PM) are made from the digits; to
+        use your own, pick <code>colon.png</code> etc. afterwards. It gets better with a picture of the unlit tube, <code>blank.png</code>.
       </p>
-      <input type="file" accept="image/*" multiple disabled={busy} onChange={onFiles} />
+      <div class="row">
+        <input type="file" accept="image/*" multiple disabled={busy} onChange={onFiles} />
+        <button disabled={busy || !(images || msg)} onClick={clear}>
+          Clear
+        </button>
+      </div>
       {ignored.length > 0 && <small>Ignored (no digit in the name): {ignored.join(', ')}</small>}
       {images && images.size > 0 && (
         <div class="glyphs">
@@ -158,7 +185,10 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
             .map((code) => (
               <figure key={code}>
                 <Preview img={images.get(code)!} />
-                <figcaption>{label(code)}</figcaption>
+                <figcaption>
+                  {label(code)}
+                  {made.includes(code) && ' (made)'}
+                </figcaption>
               </figure>
             ))}
         </div>

@@ -16,6 +16,7 @@ void app_main(void)
     run_smoke_tests();
     run_etf_tests();
     run_faces_tests();
+    run_face_ink_tests();
     run_board_tests();
     run_panel_tests();
     run_dim_tests();

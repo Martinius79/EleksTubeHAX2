@@ -8,7 +8,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
-from common import blur, col, glow, parse_color, stroke_mask, to_image, tonemap
+from common import (COLON, LETTERS, blur, col, colon_strokes, glow, letter_box, letter_strokes,
+                    parse_color, stroke_mask, to_image, tonemap)
 from segments import CURSOR, FOURTEEN_DIGITS, FOURTEEN_SEGMENTS, fourteen_strokes
 
 NAME = "varisymbol"
@@ -30,7 +31,7 @@ PARAMS = {
 }
 
 
-def render(d: int | None, size=(135, 240), **params) -> Image.Image:
+def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
     p = {**PARAMS, **params}
     w, h = size
     s = w / 135.0
@@ -45,6 +46,10 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         lines = np.maximum(lines, stroke_mask(size, CURSOR, box, 1.1 * s))
     if d is None:
         lit = np.zeros((h, w), np.float32)
+    elif d == COLON:
+        lit = stroke_mask(size, colon_strokes(), box, 2.2 * p["stroke"] * s)
+    elif d in LETTERS:
+        lit = stroke_mask(size, letter_strokes(d), letter_box(size), 0.8 * p["stroke"] * s)
     else:
         lit = stroke_mask(size, fourteen_strokes(FOURTEEN_DIGITS[d], gap, aspect), box,
                           p["stroke"] * s)

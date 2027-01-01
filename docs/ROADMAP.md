@@ -224,8 +224,20 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   file on the storage partition (or compiled-in tables). Needs the font to cover the characters
   (umlauts, other scripts), a fixed encoding (UTF-8) and fallbacks for missing glyphs; the
   menu labels are already kept in one table in `main/ui.c`. Low priority (user request).
-- [ ] **P8.3** – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
-- [ ] **P8.4** – Date mode (switchable / timed rotation; small date digits variant).
+- [x] **P8.3** 🔌 – Four-digit mode (`00:00_`, `_00:00`, blinking colon, AM/PM variants).
+  Checked on a clock: colon, AM / PM, `_00:00`, own image set with and without `blank.png`.
+  The signs made from own images are not right for every set yet, see P8.16.
+- [ ] **P8.16** – Test the signs made from uploaded digits (`web/src/signs.ts`: blank tube, colon,
+  AM / PM) with many image sets. With some colour values the detection is still wrong (reported by
+  the owner; collect the sets and values). To cover: dark, pale and multicoloured digits; light,
+  coloured, textured and photo backgrounds; digits with a glow, a shadow or an outline; thin and
+  very thick strokes; JPEG noise; all panel sizes; with and without `blank.png`. Known: a
+  `blank.png` in another colour than the background of the digits gives the signs a halo in that
+  background colour, and the wrong colour. The thresholds (`CORE`, `SHARP`, `DIM`, `SAME`, `FLAT`)
+  were set with the generated faces and one real set only. Turn the failing cases into tests.
+- [ ] **P8.4** 🔌 – Date mode (switchable / timed rotation; small date digits variant).
+  Switchable and alternating are built (`date.*`) and checked on a clock; dots were
+  tried and dropped; open: small digits (weekday, full year).
 - [ ] **P8.5** – Countdown mode (target date, rotation with clock); when it expires, trigger the
   same signal actions as the alarm (P8.6).
 - [ ] **P8.6** 🔌 – Alarm and signal actions, shared by alarm, countdown end and timers:
@@ -290,6 +302,84 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2026-12-30 – P8.3 done, P8.16 added – The owner uploaded the brick digits with an own `blank.png`
+  (dark blue) to the MarvelTubes Mini; the picture is used as it is. With some colour values the
+  detection still goes wrong, so testing with many image sets is a task of its own (P8.16).
+- 2026-12-30 – P4.7 "Clear" for the picked images – Wish of the owner while testing image sets: a
+  button beside the file picker forgets the picked images, the made signs and the name. Faces on
+  the clock are not touched. Tried in Edge at 390 px width; the file picker now shrinks, so a long
+  file name does not push the button out of the card.
+- 2026-12-30 – P8.3 no glow around the signs of digits without one – The owner confirmed the empty
+  blank tube with the brick digits. The signs still had a dark red edge: dark bricks counted as a
+  glow. `web/src/signs.ts` now looks at the contrast right behind the edge of the digits (generated
+  faces without a glow 0.99, bricks 0.56, faces with a glow up to 0.10). Digits without a glow
+  get signs without one, in their most frequent bright colour. Faces with a glow are unchanged.
+- 2026-12-30 – P8.3 no rests of the digits in the made blank tube – The owner uploaded an own
+  image set without signs (digits of coloured bricks on black). The signs are fine, but the blank
+  tube, and with it every sign, kept a few bricks: at spots all ten digits cover, the darkest
+  pixel is still a brick. `web/src/signs.ts` now clears such rests if the blank tube is a plain
+  background (90 % in one colour; the rests of the bricks were 3.4 %). Generated faces with unlit
+  segments, a mesh or a wide glow have 20 % or more and stay as they are; a part that touches no
+  digit, such as a logo, stays as well. Faces made before need a new upload.
+- 2026-12-30 – P8.4 no dots in the date – The owner checked AM / PM, `_00:00` and the alternating
+  date on the MarvelTubes Mini (the other two orders were shown, not confirmed yet). As "29 12 26"
+  reads like a time, dots were tried on the clock: in a tube of their own (`29.12.`, c7ee954) and
+  at the lower right of the second and the fourth digit in several sizes and heights (40c7488,
+  f418559, dd0c47b). The owner likes none of them, so all of it is removed again; the date stays
+  as six digits. The dot was made in the firmware from the colon of the face, without space in the
+  face files (`face_dot.c` in dd0c47b), should it be needed for something else.
+- 2026-12-29 – P8.3 AM / PM in the look of the face – The owner likes the new colons on the
+  MarvelTubes Mini (9672969, all eight stored faces replaced). AM and PM are made the same way now:
+  a glyph in every generated face, and from the digits in the web UI. If an uploaded face does not
+  fit, the web UI leaves out the AM / PM it made. The default faces of the 4 MB and 8 MB
+  layouts at 135x240 come without them for the same reason; there the firmware draws plain letters
+  until a face is uploaded again. The full default
+  set at 80x160 takes 665 KB, just below the limit of 672 KB for that layout. Tested on the
+  generated faces only; own images are on the list of P8.3.
+- 2026-12-29 – P8.3 colon in the look of the face – First look on a clock (MarvelTubes Mini, OTA
+  2d1d75c -> 0b5ffaf): order and empty tube are right, but the drawn colon looks foreign (flat, one
+  colour, no glow) and blinks unevenly. Now every generated face has its own colon glyph with the
+  light model of its style (one glyph more, about 10 % per file at most), and the web UI makes a
+  missing colon from the uploaded digits (`web/src/signs.ts`): it measures the colour from the
+  middle of a stroke over its edge into the glow and gives two dots the same course; a missing
+  blank tube is estimated from the darkest pixels of all digits. The drawn colon stays for older
+  files, so faces already on a clock need a new upload. Blinking: the UI task polled every 50 ms,
+  so a second showed up to 50 ms late by a changing amount; it now wakes at the start of the
+  second, and the colon is drawn before new digits. `face bench` also prints the times of colon
+  and blank. AM / PM are still drawn by the firmware. The default faces of the 4 MB layout at
+  135x240 now leave just under 192 KB for own uploads (228 KB before); the storage test asks for
+  184 KB instead of 192 KB. Open: check on the clock.
+- 2026-12-19 – P5.8 first four days, WiFi buffers of the ESP32 – 12 clocks recorded from 2026-12-14
+  on: no crash, flat heap apart from two findings. (1) All lost 4.2 KB when the router was gone for
+  3 minutes. Not a growing leak: the setup network keeps its netif and DNS task for the next time;
+  opening and closing it twice on the PunkCyber cost nothing more. (2) The BeFunS HG6 lost most of
+  its larger packets for hours at -45 dBm (1400 B pings: 0 of 12, other clocks next to it all), its
+  free heap fell to 7.2 KB and the web UI did not load, while the time stayed right. Moving it did
+  not help, a power cycle did at once; cause open. If it comes back, restart it over the API first
+  to see whether that is enough. The ESP32 images now allow 16 + 16 WiFi buffers instead of 32 + 32.
+  On the PunkCyber (good link) a038113 is as fast as 2d1d75c without a failed request, but the lowest
+  heap under load is the same (69.0 KB, 71.1 before): the benefit on a bad link is not shown yet.
+- 2026-12-14 – P8.3 four digits with a colon – New settings `clock.digits` (with seconds, HH:MM on
+  the left, HH:MM on the right), `clock.blink` (on: one second on, one off) and `clock.ampm` (on:
+  AM / PM on the spare tube in 12-hour format), also in the menu (Time), the web UI and Home
+  Assistant. No face has glyphs for these signs, so the firmware draws them over the blank glyph in
+  the colour of the digits, taken from the pixels of the "8" that differ most from the background;
+  this covers uploaded faces too, and a glyph in the face goes first. Checked by numbers on all 21
+  presets. The colon does not trigger the digit flash effect. Not yet seen on a clock. The date
+  (P8.4) still uses all six tubes.
+- 2026-12-14 – P7.10 IPSTube H401 Gen3 – A factory-new H401 with ESP32-S3 (QFN56 rev v0.2, 8 MB)
+  went from the vendor firmware straight to 3824c6e over USB, after a full backup. Same profile as
+  the H402: 6 panels at 40 MHz, 6 LEDs on GPIO42, faces mounted, NTP, MQTT connected, no crash;
+  187 KB heap free, lowest 161 KB. The owner's visual check is fine; no LED stripe.
+- 2026-12-14 – P8.4 date on the tubes – New settings `date.mode` (off, alternating, only the date),
+  `date.format` (day month year, month day year, year month day), `date.every` and `date.secs`, also
+  in the menu (Time > Date), the web UI and Home Assistant. Off by default. Alternating shows the
+  date in the middle of each period, with the defaults from second 30 to 34 of every minute, so the
+  change of the minute stays visible. Not yet seen on a clock. Open: the variant with small digits,
+  which the face renderer cannot draw yet.
+- 2026-12-14 – P7.9, Phase 7 owner's check – MarvelTubes Mini #1 and the third IPSTube H401 (without
+  stripe), both moved from v1 today, look right. The long-run recorder watches only one of the old
+  IPSTubes now: their unshielded ESP32 disturbs radio nearby.
 - 2026-12-14 – P7.6 heap drop of the Xunfeng – Cause of the 508 bytes the recorder found: the WiFi
   driver allocates up to 32 packet buffers of 1.6 KB on demand, 51 KB of 58 KB free. Three bursts of
   50 UDP packets left 628 bytes on 2d1d75c, 200 packets 452; API requests, also seven at once, do

@@ -23,6 +23,7 @@ export interface Meta {
 
 export const GROUPS: [prefix: string, title: string][] = [
   ['clock', 'Clock'],
+  ['date', 'Date'],
   ['disp', 'Display'],
   ['night', 'Night mode'],
   ['led', 'Backlight'],
@@ -61,7 +62,23 @@ export const META: Record<string, Meta> = {
   'clock.face': { label: 'Clock face', widget: { kind: 'face' } },
   'clock.24h': { label: '24-hour format' },
   'clock.lead0': { label: 'Leading zero of the hour' },
+  'clock.digits': {
+    label: 'Time on the tubes',
+    widget: { kind: 'choice', options: [[0, 'With seconds'], [1, 'HH:MM on the left'], [2, 'HH:MM on the right']] },
+  },
+  'clock.blink': { label: 'HH:MM: colon blinks' },
+  'clock.ampm': { label: 'HH:MM: show AM / PM', hint: 'Only in 12-hour format.' },
   'clock.namems': { label: 'Show face name after a change', unit: 'ms', advanced: true },
+  'date.mode': {
+    label: 'Show the date',
+    widget: { kind: 'choice', options: [[0, 'Off'], [1, 'Alternating with the time'], [2, 'Only the date']] },
+  },
+  'date.format': {
+    label: 'Format',
+    widget: { kind: 'choice', options: [[0, 'Day month year'], [1, 'Month day year'], [2, 'Year month day']] },
+  },
+  'date.every': { label: 'Alternating: once in', unit: 's' },
+  'date.secs': { label: 'Alternating: show it for', unit: 's', hint: 'At most half of the time above.' },
   'disp.bright': { label: 'Brightness', widget: percent },
   'disp.on': { label: 'Displays on' },
   'disp.hwdim': {

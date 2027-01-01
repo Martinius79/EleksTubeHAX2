@@ -152,6 +152,9 @@ select {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+input[type='file'] {
+  min-width: 0; /* a long file name must not push a button out of the card */
+}
 input[type='range'] {
   flex: 1;
   accent-color: var(--accent);

@@ -56,8 +56,10 @@ def parse_size(text: str) -> tuple[int, int]:
 
 
 def render_presets(names: list[str],
-                   sizes: list[tuple[int, int]] | None = None) -> dict[str, bytes]:
-    """File name -> .etf content of facegen presets in `sizes` (default: every display size)."""
+                   sizes: list[tuple[int, int]] | None = None,
+                   letters: bool = True) -> dict[str, bytes]:
+    """File name -> .etf content of facegen presets in `sizes` (default: every display size),
+    without AM / PM glyphs if not `letters`."""
     sys.path.insert(0, str(ROOT / "tools" / "facegen"))
     import facegen  # noqa: E402 (needs Pillow, only loaded when presets are asked for)
 
@@ -70,18 +72,20 @@ def render_presets(names: list[str],
         if name not in facegen.PRESETS:
             raise ValueError(f"unknown preset {name!r} (see facegen.py list)")
         for w, h in sizes:
-            out[f"{name}_{w}x{h}.etf"] = facegen.encode_face(name, (w, h))[0]
+            out[f"{name}_{w}x{h}.etf"] = facegen.encode_face(name, (w, h), letters)[0]
     return out
 
 
 def default_faces(partition_size: int,
                   sizes: list[tuple[int, int]] | None = None) -> dict[str, bytes]:
     """The default faces for a storage partition of `partition_size` bytes: DEFAULT_PRESETS if
-    they fill at most DEFAULT_SHARE of it, else DEFAULT_PRESETS_SMALL."""
-    full = render_presets(DEFAULT_PRESETS, sizes)
-    if sum(len(d) for d in full.values()) <= partition_size * DEFAULT_SHARE:
-        return full
-    return {n: d for n, d in full.items() if n.rsplit("_", 1)[0] in DEFAULT_PRESETS_SMALL}
+    they fill at most DEFAULT_SHARE of it, if need be without the AM / PM glyphs (the firmware
+    draws plain ones then), else DEFAULT_PRESETS_SMALL without them."""
+    for letters in (True, False):
+        full = render_presets(DEFAULT_PRESETS, sizes, letters)
+        if sum(len(d) for d in full.values()) <= partition_size * DEFAULT_SHARE:
+            return full
+    return render_presets(DEFAULT_PRESETS_SMALL, sizes, letters=False)
 
 
 def build_image(files: list[Path], size: int, extra: dict[str, bytes] | None = None) -> bytes:

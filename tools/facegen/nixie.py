@@ -15,8 +15,9 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import (SS, anchored_digit_strokes, blur, col, dot_mask, downsample, parse_color, rect_mask,
-                    stack_depth, stroke_mask, to_image, transform, wobble)
+from common import (COLON, LETTERS, SIGNS, SS, anchored_digit_strokes, blur, blur_float, col,
+                    colon_strokes, dot_mask, downsample, letter_box, letter_strokes, parse_color,
+                    rect_mask, stack_depth, stroke_mask, to_image, transform, wobble)
 
 NAME = "nixie"
 PARAMS = {
@@ -71,8 +72,8 @@ def hex_mesh(size, cell, line, region):
     return downsample(im, size) * rect_mask(size, region, 6)
 
 
-def render(d: int | None, size=(135, 240), **params) -> Image.Image:
-    """Digit d lit, or d=None for a blank (unlit) tube."""
+def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
+    """Digit d or a sign (common.SIGNS) lit, or d=None for a blank (unlit) tube."""
     prm = {k: parse_color(v) if isinstance(PARAMS[k], tuple) else v
            for k, v in {**PARAMS, **params}.items()}
     w, h = size
@@ -107,8 +108,16 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         bent = wobble(anchored_digit_strokes(k), prm["wobble"], seed=100 + k)
         return transform(bent, cathode_scale(k))
 
-    lit = (stroke_mask(size, cathode(d), box, prm["wire"] * s) if d is not None
-           else np.zeros((h, w), np.float32))
+    if d is None:
+        lit = np.zeros((h, w), np.float32)
+    elif d == COLON:  # two glowing dots in front of the stack
+        lit = stroke_mask(size, colon_strokes(), box, 3.0 * prm["wire"] * s)
+    elif d in LETTERS:
+        lit = stroke_mask(size, letter_strokes(d), letter_box(size), prm["wire"] * s)
+    else:
+        lit = stroke_mask(size, cathode(d), box, prm["wire"] * s)
+    # the light of small signs is faint before norm(): 8-bit steps would show as edges
+    spread = blur_float if d in SIGNS else blur
     glow_far = blur(lit, 9.0 * s)  # used for the lead wires below
 
     # Light field measured from a reference tube photo: 1 next to the wire, ~0.67 at 5 px,
@@ -117,8 +126,8 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         m = float(a.max())
         return a / m if m > 0 else a
 
-    field = np.clip(0.30 * norm(blur(lit, 2.0 * s)) + 0.45 * norm(blur(lit, 8.0 * s)) +
-                    0.75 * norm(blur(lit, 24.0 * s)), 0, 1)
+    field = np.clip(0.30 * norm(spread(lit, 2.0 * s)) + 0.45 * norm(spread(lit, 8.0 * s)) +
+                    0.75 * norm(spread(lit, 24.0 * s)), 0, 1)
     interior = rect_mask(size, inner, 6 * s)
     yy2, xx2 = np.mgrid[0:h, 0:w].astype(np.float32)
     rr = np.hypot((xx2 - w / 2) / (w / 2), (yy2 - h / 2) / (h / 2))
@@ -154,7 +163,7 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
 
     # every cathode is held at its top and bottom centre: a short lead runs to the mica plate,
     # the violet cathode glow sits where wire and lead are welded
-    if d is not None:
+    if d is not None and d not in SIGNS:
         (top, bottom), = transform([[(0.5, 0.0), (0.5, 1.0)]], cathode_scale(d))
         attach = [(box[0] + u * (box[2] - box[0]), box[1] + v * (box[3] - box[1]))
                   for u, v in (top, bottom)]

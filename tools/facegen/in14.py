@@ -16,7 +16,8 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import (SS, blur, col, digit_strokes, downsample, parse_color, rect_mask,
+from common import (COLON, LETTERS, SIGNS, SS, blur, blur_float, col, colon_strokes, digit_strokes,
+                    downsample, letter_box, letter_strokes, parse_color, rect_mask,
                     soviet_digit_strokes, stack_depth, stroke_mask, to_image, tonemap, transform,
                     wobble)
 
@@ -71,7 +72,7 @@ def _honeycomb(size, s, pitch, width, curvature):
     return downsample(im, size)
 
 
-def render(d: int | None, size=(135, 240), **params) -> Image.Image:
+def render(d: int | str | None, size=(135, 240), **params) -> Image.Image:
     p = {**PARAMS, **params}
     w, h = size
     s = w / 135.0
@@ -86,14 +87,21 @@ def render(d: int | None, size=(135, 240), **params) -> Image.Image:
         return transform(wobble(base, p["wobble"], seed=200 + k), scale)
 
     img = np.zeros((h, w, 3), np.float32) + col(parse_color(p["background"]))
-    lit = (stroke_mask(size, shape(d), box, p["stroke"] * s * z) if d is not None
-           else np.zeros((h, w), np.float32))
-    near, far, haze = blur(lit, 3.5 * s * z), blur(lit, 9 * s * z), blur(lit, 22 * s * z)
-    fill = blur(lit, 50 * s)
+    if d is None:
+        lit = np.zeros((h, w), np.float32)
+    elif d == COLON:  # two glowing dots in front of the stack
+        lit = stroke_mask(size, colon_strokes(), box, 3.6 * p["stroke"] * s * z)
+    elif d in LETTERS:
+        lit = stroke_mask(size, letter_strokes(d), letter_box(size), p["stroke"] * s)
+    else:
+        lit = stroke_mask(size, shape(d), box, p["stroke"] * s * z)
+    spread = blur_float if d in SIGNS else blur  # faint light of small signs: no 8-bit steps
+    near, far, haze = (spread(lit, r * s * z) for r in (3.5, 9, 22))
+    fill = spread(lit, 50 * s)
     light = np.clip(0.06 + 3.5 * haze + 2.0 * far, 0, 1.6)
 
     # cathodes behind the lit one: dimly lit metal, more out of focus the deeper they sit
-    lit_depth = stack_depth(d) if d is not None else -1.0
+    lit_depth = stack_depth(d) if d is not None and d not in SIGNS else -1.0
     front = np.zeros((h, w), np.float32)
     for k in range(10):
         if k == d:

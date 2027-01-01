@@ -37,14 +37,15 @@ class StorageImage(unittest.TestCase):
                 self.assertEqual(f.read(), face.read_bytes())
 
     def test_default_content_fits_every_table(self):
-        rendered: dict[tuple[int, int], dict[str, bytes]] = {}
+        rendered: dict[tuple, dict[str, bytes]] = {}
 
-        def render(names, sizes=None):  # render each panel size once
+        def render(names, sizes=None, letters=True):  # render each panel size once
             out = {}
             for size in sizes:
-                if size not in rendered:
-                    rendered[size] = real_render(storage_image.DEFAULT_PRESETS, [size])
-                out.update({n: d for n, d in rendered[size].items()
+                key = (size, letters)
+                if key not in rendered:
+                    rendered[key] = real_render(storage_image.DEFAULT_PRESETS, [size], letters)
+                out.update({n: d for n, d in rendered[key].items()
                             if n.rsplit("_", 1)[0] in names})
             return out
 
@@ -69,7 +70,7 @@ class StorageImage(unittest.TestCase):
                         self.assertEqual(f.read(), extra[name])
                     used = sum(len(d) for d in extra.values())
                     # room for own uploads on every layout
-                    self.assertGreater(size - used, 192 * 1024, what)
+                    self.assertGreater(size - used, 184 * 1024, what)
                     chosen[(table.stem, panel)] = {n.rsplit("_", 1)[0] for n in extra}
         finally:
             storage_image.render_presets = real_render

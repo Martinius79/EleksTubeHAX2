@@ -23,6 +23,53 @@ void clock_digits(const struct tm *t, bool h24, bool leading_zero, uint8_t digit
     }
 }
 
+void clock_time_digits(const struct tm *t, const clock_style_t *style,
+                       uint8_t digits[BOARD_NUM_DIGITS])
+{
+    clock_digits(t, style->h24, style->leading_zero, digits);
+    if (style->layout != CLOCK_LAYOUT_LEFT && style->layout != CLOCK_LAYOUT_RIGHT) {
+        return;
+    }
+    const uint8_t hhmm[4] = {digits[5], digits[4], digits[3], digits[2]}; // from the left
+    int left = style->layout == CLOCK_LAYOUT_LEFT ? 5 : 4;
+    int spare = style->layout == CLOCK_LAYOUT_LEFT ? 0 : 5;
+    digits[left] = hhmm[0];
+    digits[left - 1] = hhmm[1];
+    digits[left - 2] = style->blink && t->tm_sec % 2 != 0 ? CLOCK_BLANK : CLOCK_COLON;
+    digits[left - 3] = hhmm[2];
+    digits[left - 4] = hhmm[3];
+    digits[spare] = style->h24 || !style->ampm ? CLOCK_BLANK : clock_is_pm(t) ? CLOCK_PM : CLOCK_AM;
+}
+
+void clock_date_digits(const struct tm *t, clock_date_format_t format,
+                       uint8_t digits[BOARD_NUM_DIGITS])
+{
+    int day = t->tm_mday, month = t->tm_mon + 1, year = t->tm_year % 100;
+    int left = day, middle = month, right = year;
+    if (format == CLOCK_DATE_MDY) {
+        left = month;
+        middle = day;
+    } else if (format == CLOCK_DATE_YMD) {
+        left = year;
+        right = day;
+    }
+    digits[0] = (uint8_t)(right % 10);
+    digits[1] = (uint8_t)(right / 10);
+    digits[2] = (uint8_t)(middle % 10);
+    digits[3] = (uint8_t)(middle / 10);
+    digits[4] = (uint8_t)(left % 10);
+    digits[5] = (uint8_t)(left / 10);
+}
+
+bool clock_date_shown(const struct tm *t, clock_date_mode_t mode, int every, int secs)
+{
+    if (mode != CLOCK_DATE_ALTERNATING || every < 2) {
+        return mode == CLOCK_DATE_ONLY;
+    }
+    int at = (t->tm_hour * 3600 + t->tm_min * 60 + t->tm_sec) % every - every / 2;
+    return at >= 0 && at < secs; // the period ends after its second half, so this is the limit
+}
+
 uint8_t clock_changed(const uint8_t prev[BOARD_NUM_DIGITS], const uint8_t now[BOARD_NUM_DIGITS],
                       bool force)
 {

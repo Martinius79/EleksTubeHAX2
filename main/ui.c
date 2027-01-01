@@ -48,7 +48,7 @@
 
 static const char *TAG = "ui";
 
-#define TICK_MS         50
+#define TICK_MS         50 // at most; shorter before the next second (ticks_to_wait)
 #define MARQUEE_STEP_MS 300
 #define HOLD_SHOW_MS    150 // a press shows the hold progress after this time
 #define MAX_FACES       48
@@ -505,9 +505,44 @@ static const menu_item_t ITEMS_DISPLAY[] = {
     {.label = "Hardware dimming", .kind = MENU_BOOL, .key = "disp.hwdim"},
 };
 
+static const char *const DATE_MODES[] = {"Off", "Alternating", "Date only"};
+static const char *const DATE_FORMATS[] = {"Day month year", "Month day year", "Year month day"};
+static const char *const DATE_EVERY_NAMES[] = {"30 s", "1 min", "2 min", "5 min", "10 min", "1 h"};
+static const int32_t DATE_EVERY_VALUES[] = {30, 60, 120, 300, 600, 3600};
+
+static const menu_item_t ITEMS_DATE[] = {
+    {.label = "Show date",
+     .kind = MENU_CHOICE,
+     .key = "date.mode",
+     .names = DATE_MODES,
+     .count = COUNT(DATE_MODES)},
+    {.label = "Format",
+     .kind = MENU_CHOICE,
+     .key = "date.format",
+     .names = DATE_FORMATS,
+     .count = COUNT(DATE_FORMATS)},
+    {.label = "Every",
+     .kind = MENU_CHOICE,
+     .key = "date.every",
+     .names = DATE_EVERY_NAMES,
+     .values = DATE_EVERY_VALUES,
+     .count = COUNT(DATE_EVERY_NAMES)},
+    {.label = "Seconds", .kind = MENU_INT, .key = "date.secs", .min = 1, .max = 60, .step = 1},
+};
+
+static const char *const CLOCK_LAYOUTS[] = {"With seconds", "HH:MM left", "HH:MM right"};
+
 static const menu_item_t ITEMS_TIME[] = {
     {.label = "24 hours", .kind = MENU_BOOL, .key = "clock.24h"},
     {.label = "Leading zero", .kind = MENU_BOOL, .key = "clock.lead0"},
+    {.label = "Digits",
+     .kind = MENU_CHOICE,
+     .key = "clock.digits",
+     .names = CLOCK_LAYOUTS,
+     .count = COUNT(CLOCK_LAYOUTS)},
+    {.label = "Colon blinks", .kind = MENU_BOOL, .key = "clock.blink"},
+    {.label = "AM/PM", .kind = MENU_BOOL, .key = "clock.ampm"},
+    {.label = "Date", .kind = MENU_SUB, .sub = ITEMS_DATE, .count = COUNT(ITEMS_DATE)},
     {.label = "Set time", .kind = MENU_TIME, .get = get_clock, .set = set_clock},
 };
 
@@ -1139,10 +1174,26 @@ static void draw(bool new_second)
             struct tm t;
             local_now(&t);
             uint8_t digits[BOARD_NUM_DIGITS];
-            clock_digits(&t, cfg_bool("clock.24h", true), cfg_bool("clock.lead0", false), digits);
+            if (clock_date_shown(&t, (clock_date_mode_t)cfg_int("date.mode", CLOCK_DATE_OFF),
+                                 cfg_int("date.every", 60), cfg_int("date.secs", 5))) {
+                clock_date_digits(&t, (clock_date_format_t)cfg_int("date.format", CLOCK_DATE_DMY),
+                                  digits);
+            } else {
+                const clock_style_t style = {
+                    .layout = (clock_layout_t)cfg_int("clock.digits", CLOCK_LAYOUT_SECONDS),
+                    .h24 = cfg_bool("clock.24h", true),
+                    .leading_zero = cfg_bool("clock.lead0", false),
+                    .blink = cfg_bool("clock.blink", true),
+                    .ampm = cfg_bool("clock.ampm", true),
+                };
+                clock_time_digits(&t, &style, digits);
+            }
             uint32_t changed = 0;
             for (int d = 0; d < BOARD_NUM_DIGITS; d++) {
-                changed |= (uint32_t)(digits[d] != s.shown_digits[d]) << d;
+                // a blinking colon is no new digit
+                if (digits[d] != CLOCK_COLON && s.shown_digits[d] != CLOCK_COLON) {
+                    changed |= (uint32_t)(digits[d] != s.shown_digits[d]) << d;
+                }
                 s.shown_digits[d] = digits[d];
             }
             if (changed && !fresh) {
@@ -1156,12 +1207,27 @@ static void draw(bool new_second)
     }
 }
 
+/**
+ * Time to wait for input: until the next second begins, at most TICK_MS. A fixed tick would show
+ * the new second up to TICK_MS late, by a different amount each time (seen on the blinking colon).
+ */
+static TickType_t ticks_to_wait(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    int ms = 1000 - (int)(tv.tv_usec / 1000);
+    if (ms > TICK_MS) {
+        ms = TICK_MS;
+    }
+    return (TickType_t)((ms + portTICK_PERIOD_MS - 1) / portTICK_PERIOD_MS); // never 0
+}
+
 static void ui_task(void *unused)
 {
     time_t last = 0;
     for (;;) {
         input_event_t ev;
-        if (xQueueReceive(s.events, &ev, pdMS_TO_TICKS(TICK_MS)) == pdTRUE) {
+        if (xQueueReceive(s.events, &ev, ticks_to_wait()) == pdTRUE) {
             handle(&ev);
             while (xQueueReceive(s.events, &ev, 0) == pdTRUE) {
                 handle(&ev);

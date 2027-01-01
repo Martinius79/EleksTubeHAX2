@@ -43,10 +43,13 @@ esp_err_t faceview_remove(const char *name);
  */
 esp_err_t faceview_with_files_closed(esp_err_t (*op)(void));
 
-/** Draw one glyph (Unicode code, e.g. '7' or ETF_CODE_BLANK) on the selected digits. */
+/**
+ * Draw one glyph (Unicode code, e.g. '7' or ETF_CODE_BLANK) on the selected digits. Colon, AM and
+ * PM are drawn in the colour of the digits if the face has no glyph for them.
+ */
 esp_err_t faceview_draw(uint8_t digits, uint32_t code);
 
-/** Show six digit values (CLOCK_BLANK for an empty digit); redraws only changed digits. */
+/** Show six digit values (also CLOCK_BLANK, _COLON, _AM, _PM); redraws only changed digits. */
 esp_err_t faceview_show(const uint8_t values[BOARD_NUM_DIGITS]);
 
 /** Force a full redraw with the next faceview_show() (face change, panels powered on). */
