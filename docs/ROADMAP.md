@@ -162,7 +162,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P5.1** – OTA via web upload (`esp_ota_ops`) with app rollback (mark valid after
   successful boot + display init). REST `POST /api/ota`; the web UI page follows in P4.6.
 - [x] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
-  version check, opt-in auto update), D-027.
+  version check, opt-in auto update), D-027. Checked with the release `v0.0.1`.
 - [x] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
   AP + web UI, peripherals off, offer profile selection (D-026).
 - [x] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, clock
@@ -302,6 +302,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-01 – P5.5, P5.2, P5.4 first release `v0.0.1` – Published with 59 files for all 7 variants
+  after the fix below; the tag was set again on the fixed `main`, as the workflow runs from the
+  tagged commit and nothing had been published yet. The web installer is online at
+  <https://martinius79.github.io/EleksTubeHAX2/>; an installation with it is still to be tested.
+  Online update from a real release tested on an IPSTube Gen1 (`esp32-8MB-dio`): it ran a
+  development build, found `v0.0.1`, loaded it from GitHub and restarted ~40 s after the check;
+  the image was confirmed, clock face and broker address were kept, no core dump. As designed (D-027)
+  the development build was only replaced on request; with the release running, `upd.mode` 2
+  may install by itself. Open: an automatic install at night, possible with the next release.
 - 2027-01-01 – P5.5 first release run failed – The tag `v0.0.1` built every variant, but the job
   "Release files" stopped: it did not install `tools/requirements.txt`, which
   `tools/release_assets.py` needs (`littlefs`, NVS generator). Fixed in `release.yml`. GitHub Pages
