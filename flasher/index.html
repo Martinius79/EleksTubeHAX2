@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="vendor/esp-web-tools/install-button.js"></script>
     <script type="module" src="flasher.js"></script>
+    <script type="module" src="backup.js"></script>
   </head>
   <body>
     <header><b>EleksTubeHAX2</b> <span>web installer</span></header>
@@ -19,8 +20,10 @@
           computer (Web Serial); phones and Firefox cannot do this.
         </p>
         <ol>
+          <li>Choose your clock below; some need an extra step to connect.</li>
           <li>Connect the clock to the computer with a USB <b>data</b> cable.</li>
-          <li>Choose your clock below and press <b>Install</b>, then pick its serial port.</li>
+          <li>Recommended: save a <a href="#backup">backup</a> of the firmware that is on the clock now.</li>
+          <li>Press <b>Install</b> and pick the serial port of the clock.</li>
           <li>
             On a first install, let the installer <b>erase</b> the clock: the old firmware's settings and faces do not
             fit the new layout. Updating EleksTubeHAX2 keeps settings and faces.
@@ -32,6 +35,21 @@
             <option>loading…</option>
           </select>
         </div>
+        <p id="connect" class="note" hidden></p>
+        <div id="backup" class="step">
+          <h2>Backup</h2>
+          <p>
+            Saves the whole flash of the clock as a file on this computer: the old firmware with its settings and
+            faces. It takes a few minutes (about 3 for 8 MB). Nothing is uploaded.
+          </p>
+          <p class="muted">
+            The file can contain your WiFi password, so do not pass it on.
+          </p>
+          <button id="backup-button" disabled>Save a backup</button>
+          <progress id="backup-progress" hidden></progress>
+          <p id="backup-status" class="msg" role="status" hidden></p>
+        </div>
+        <h2>Install</h2>
         <p id="info" class="muted"></p>
         <div id="install" hidden>
           <esp-web-install-button id="button">
@@ -41,9 +59,23 @@
           </esp-web-install-button>
         </div>
         <p id="error" class="msg error" hidden></p>
+        <dialog id="no-backup" aria-labelledby="no-backup-title">
+          <h2 id="no-backup-title">Install without a backup?</h2>
+          <p>
+            You have not saved a backup of this clock on this page yet. The install replaces the firmware that is on it
+            now; without a backup you cannot go back to it.
+          </p>
+          <p class="muted">Not needed if you have a backup already or only update EleksTubeHAX2.</p>
+          <form method="dialog">
+            <button value="backup" class="primary">Save a backup first</button>
+            <button value="install">Install without a backup</button>
+            <button value="">Cancel</button>
+          </form>
+        </dialog>
       </section>
-      <section class="card">
+      <section class="card" id="after">
         <h2>After the install</h2>
+        <p id="restart" class="note" hidden></p>
         <p>
           The clock opens a WiFi network named <code>elekstube-xxxxxx</code>. Connect to it and open
           <code>http://192.168.4.1/</code> to enter your home network. Afterwards the clock is at
@@ -55,10 +87,28 @@
           CP210x).
         </p>
       </section>
+      <section class="card" id="restore">
+        <h2>Restore a backup</h2>
+        <p>
+          Writes a backup made on this page back to the clock. Everything that is on the clock now is replaced,
+          including settings and faces.
+        </p>
+        <p><input id="restore-file" type="file" accept=".bin" aria-label="Backup file" /></p>
+        <p>
+          <label><input id="restore-sure" type="checkbox" /> Replace everything on the clock</label>
+        </p>
+        <p id="restore-other-row" hidden>
+          <label><input id="restore-other" type="checkbox" /> The backup is from another clock of the same model</label>
+        </p>
+        <button id="restore-button" disabled>Restore</button>
+        <progress id="restore-progress" hidden></progress>
+        <p id="restore-status" class="msg" role="status" hidden></p>
+      </section>
     </main>
     <footer>
       <a href="https://github.com/Martinius79/EleksTubeHAX2">Source and releases</a> · GPL-3.0 ·
-      installer by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a> (Apache-2.0)
+      installer by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>, backup by
+      <a href="https://github.com/espressif/esptool-js">esptool-js</a> (both Apache-2.0)
     </footer>
   </body>
 </html>

@@ -50,6 +50,7 @@ source.
 | Preact 11 (web UI, bundled into the firmware) | MIT | https://github.com/preactjs/preact |
 | pako 2 (deflate part, web UI face encoder, bundled into the firmware) | MIT and Zlib | https://github.com/nodeca/pako |
 | ESP Web Tools 10.5 (web installer page on GitHub Pages, `flasher/`; includes esptool-js) | Apache-2.0 | https://github.com/esphome/esp-web-tools |
+| esptool-js 0.8 (backup and restore on the web installer page) | Apache-2.0 | https://github.com/espressif/esptool-js |
 | Vite, @preact/preset-vite, vite-plugin-singlefile, TypeScript (web UI build tools only) | MIT / MIT / MIT / Apache-2.0 | https://vite.dev, https://github.com/preactjs/preset-vite, https://github.com/richardtallent/vite-plugin-singlefile, https://www.typescriptlang.org |
 | littlefs (bundled in joltwallet/littlefs) | BSD-3-Clause | https://github.com/littlefs-project/littlefs |
 | littlefs-python (build tool only, not part of the firmware) | BSD-3-Clause | https://github.com/jrast/littlefs-python |

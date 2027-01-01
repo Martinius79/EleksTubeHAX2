@@ -1,9 +1,14 @@
 {
   "name": "elekstubehax2-flasher",
   "private": true,
-  "description": "Web flasher page (P5.4); esp-web-tools is copied into the site by tools/flasher_site.py",
+  "description": "Web flasher page (P5.4, P5.11); esp-web-tools and esptool-js are copied into the site by tools/flasher_site.py",
   "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
   "devDependencies": {
-    "esp-web-tools": "10.5.2"
+    "esp-web-tools": "10.5.2",
+    "esptool-js": "0.8.1"
   }
 }
