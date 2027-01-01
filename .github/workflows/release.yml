@@ -60,6 +60,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - run: pip install -r tools/requirements.txt # release_assets.py: littlefs, NVS generator
       - uses: actions/download-artifact@v8
         with:
           pattern: fw-*
