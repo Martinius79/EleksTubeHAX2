@@ -145,7 +145,9 @@ static void test_discovery(void)
     o = discovery(entity_index("firmware"), topic);
     TEST_ASSERT_EQUAL_STRING("homeassistant/update/ipstube-a1b2c3/firmware/config", topic);
     TEST_ASSERT_EQUAL_STRING("install", str(o, "payload_install"));
-    TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "latest_version_topic"));
+    TEST_ASSERT_EQUAL_STRING("elekstubehax2/ipstube-a1b2c3/state", str(o, "state_topic"));
+    TEST_ASSERT_NOT_NULL(strstr(str(o, "value_template"), "'latest_version'"));
+    TEST_ASSERT_NULL(cJSON_GetObjectItem(o, "latest_version_topic"));
     cJSON_Delete(o);
     // no "Hardware dimming" where the board cannot dim: the topic is emptied
     size_t hw = entity_index("hw_dimming");
@@ -304,6 +306,8 @@ static void test_state(void)
     cJSON *fw = cJSON_GetObjectItem(o, "fw");
     TEST_ASSERT_EQUAL_STRING("v0.3.0", str(fw, "installed"));
     TEST_ASSERT_EQUAL_STRING("v0.4.0", str(fw, "latest"));
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(fw, "progress")));
+    TEST_ASSERT_EQUAL_STRING("", str(fw, "error"));
     cJSON_Delete(o);
     // no newer release known: latest = installed, so Home Assistant offers no update
     mqtt_ha_live_t live = {.version = "v0.3.0"};
@@ -312,6 +316,17 @@ static void test_state(void)
     free(text);
     TEST_ASSERT_EQUAL_STRING("v0.3.0", str(cJSON_GetObjectItem(o, "fw"), "latest"));
     TEST_ASSERT_EQUAL_STRING("", str(o, "ip"));
+    cJSON_Delete(o);
+    // an install shows its progress, a failed one the reason
+    live.installing = true;
+    live.progress = 40;
+    live.fw_error = "HTTP 618";
+    text = mqtt_ha_state_json(&live);
+    o = cJSON_Parse(text);
+    free(text);
+    fw = cJSON_GetObjectItem(o, "fw");
+    TEST_ASSERT_EQUAL(40, cJSON_GetObjectItem(fw, "progress")->valueint);
+    TEST_ASSERT_EQUAL_STRING("HTTP 618", str(fw, "error"));
     cJSON_Delete(o);
 }
 

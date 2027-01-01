@@ -131,6 +131,28 @@ static void test_urls(void)
         "https://github.com/o/r/releases/download/v0.3.0/elekstubehax2-esp32-4MB.bin", url);
 }
 
+static void test_fresh_url(void)
+{
+    char url[64] = "https://github.com/o/r/releases/download/v1/a.bin";
+    TEST_ASSERT_EQUAL(ESP_OK, update_fresh_url(url, sizeof(url), 0xab12));
+    TEST_ASSERT_EQUAL_STRING("https://github.com/o/r/releases/download/v1/a.bin?t=0000ab12", url);
+    // has a query already
+    TEST_ASSERT_EQUAL(ESP_OK, update_fresh_url(url, sizeof(url), 1));
+    TEST_ASSERT_EQUAL_STRING("https://github.com/o/r/releases/download/v1/a.bin?t=0000ab12", url);
+    // no room: unchanged
+    strcpy(url, "https://github.com/o/r");
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, update_fresh_url(url, strlen(url) + 5, 1));
+    TEST_ASSERT_EQUAL_STRING("https://github.com/o/r", url);
+    // signed links and self-hosted sources stay as they are
+    const char *const other[] = {"https://release-assets.githubusercontent.com/x",
+                                 "http://host:8000/r/manifest.json", "https://github.com.evil/x"};
+    for (size_t i = 0; i < sizeof(other) / sizeof(other[0]); i++) {
+        strcpy(url, other[i]);
+        TEST_ASSERT_EQUAL(ESP_OK, update_fresh_url(url, sizeof(url), 1));
+        TEST_ASSERT_EQUAL_STRING(other[i], url);
+    }
+}
+
 static void test_base_url_source(void)
 {
     char url[256];
@@ -182,6 +204,7 @@ void run_update_tests(void)
     RUN_TEST(test_manifest);
     RUN_TEST(test_manifest_errors);
     RUN_TEST(test_urls);
+    RUN_TEST(test_fresh_url);
     RUN_TEST(test_base_url_source);
     RUN_TEST(test_plan);
 }

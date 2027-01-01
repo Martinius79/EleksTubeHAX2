@@ -13,6 +13,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -31,11 +32,14 @@ static const char *TAG = "update";
 #define MAX_REDIRECTS  5
 #define JOB_STACK      8192
 #define URL_MAX        2048 // redirect targets carry signed query strings
+#define HTTP_TRIES     3
+#define RETRY_MS       3000
 
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static struct {
     const char *state;
     bool busy;
+    bool installing;
     char latest[33];
     bool available;
     int64_t checked;      // Unix time
@@ -43,6 +47,15 @@ static struct {
     uint32_t done, total;
     char error[96];
 } s = {.state = "idle", .last_check_s = -1};
+
+static void (*s_on_change)(void);
+
+static void changed(void)
+{
+    if (s_on_change) {
+        s_on_change();
+    }
+}
 
 static int64_t uptime_s(void)
 {
@@ -65,6 +78,7 @@ static void set_state(const char *state)
     portENTER_CRITICAL(&s_lock);
     s.state = state;
     portEXIT_CRITICAL(&s_lock);
+    changed();
 }
 
 static void set_error(const char *msg)
@@ -92,21 +106,28 @@ static esp_http_client_handle_t http_client(const char *url)
  * GET `url`, following redirects; on success the body is ready to read. Every redirect gets a
  * new client: esp_http_client keeps the transport of the first scheme across
  * esp_http_client_set_redirection(), so an http -> https redirect would talk plain TCP to 443.
+ * ESP_ERR_TIMEOUT: a failure that may pass (connection, server error).
  */
-static esp_err_t http_open(const char *url, const char *what, esp_http_client_handle_t *out,
-                           int64_t *length, char *msg, size_t msg_size)
+static esp_err_t http_try(const char *url, const char *what, esp_http_client_handle_t *out,
+                          int64_t *length, char *msg, size_t msg_size)
 {
-    esp_http_client_handle_t c = http_client(url);
+    esp_http_client_handle_t c = NULL;
     char *next = malloc(URL_MAX);
-    esp_err_t err = c && next ? ESP_OK : ESP_ERR_NO_MEM;
+    if (next) {
+        strlcpy(next, url, URL_MAX);
+        update_fresh_url(next, URL_MAX, esp_random());
+        c = http_client(next);
+    }
+    esp_err_t err = c ? ESP_OK : ESP_ERR_NO_MEM;
     for (int i = 0; err == ESP_OK; i++) {
         err = esp_http_client_open(c, 0);
         if (err != ESP_OK) {
             snprintf(msg, msg_size, "connection failed: %s", esp_err_to_name(err));
+            err = ESP_ERR_TIMEOUT;
             break;
         }
         if (esp_http_client_fetch_headers(c) < 0) {
-            err = ESP_FAIL;
+            err = ESP_ERR_TIMEOUT;
             snprintf(msg, msg_size, "no answer from the server");
             break;
         }
@@ -118,7 +139,8 @@ static esp_err_t http_open(const char *url, const char *what, esp_http_client_ha
             return ESP_OK;
         }
         if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
-            err = status == 404 ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+            // 618: GitHub's download link has expired (update_fresh_url())
+            err = status == 404 ? ESP_ERR_NOT_FOUND : status >= 500 ? ESP_ERR_TIMEOUT : ESP_FAIL;
             snprintf(msg, msg_size, "%s not found (HTTP 404)", what);
             if (status != 404) {
                 snprintf(msg, msg_size, "HTTP %d", status);
@@ -140,6 +162,7 @@ static esp_err_t http_open(const char *url, const char *what, esp_http_client_ha
             break;
         }
         esp_http_client_cleanup(c);
+        update_fresh_url(next, URL_MAX, esp_random());
         c = http_client(next);
         err = c ? ESP_OK : ESP_ERR_NO_MEM;
     }
@@ -151,6 +174,23 @@ static esp_err_t http_open(const char *url, const char *what, esp_http_client_ha
     }
     free(next);
     return err;
+}
+
+/** http_try(), again after failures that may pass. */
+static esp_err_t http_open(const char *url, const char *what, esp_http_client_handle_t *out,
+                           int64_t *length, char *msg, size_t msg_size)
+{
+    for (int i = 1;; i++) {
+        esp_err_t err = http_try(url, what, out, length, msg, msg_size);
+        if (err == ESP_OK) {
+            msg[0] = '\0';
+        }
+        if (err != ESP_ERR_TIMEOUT || i == HTTP_TRIES) {
+            return err;
+        }
+        ESP_LOGW(TAG, "%s, trying again", msg);
+        vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
+    }
 }
 
 /** Read the release manifest and update the status. */
@@ -254,7 +294,7 @@ static esp_err_t install(const update_manifest_t *m, char *msg, size_t msg_size)
     portEXIT_CRITICAL(&s_lock);
     uint32_t done = 0;
     int64_t t0 = esp_timer_get_time();
-    unsigned logged = 0;
+    unsigned logged = 0, told = 0;
     while (err == ESP_OK && done < m->size) {
         int n = esp_http_client_read(c, (char *)buf, CHUNK);
         if (n <= 0) {
@@ -275,6 +315,10 @@ static esp_err_t install(const update_manifest_t *m, char *msg, size_t msg_size)
         s.done = done;
         portEXIT_CRITICAL(&s_lock);
         unsigned pct = (unsigned)((uint64_t)done * 100 / m->size);
+        if (pct / 10 != told / 10) {
+            told = pct;
+            changed();
+        }
         if (pct / 25 != logged / 25) {
             logged = pct;
             ESP_LOGI(TAG, "%u %%", pct);
@@ -320,8 +364,12 @@ static void job(void *arg)
     char msg[96] = "";
     portENTER_CRITICAL(&s_lock);
     s.state = "checking";
+    s.installing = do_install;
+    s.done = 0;
+    s.total = 0;
     s.error[0] = '\0';
     portEXIT_CRITICAL(&s_lock);
+    changed();
     esp_err_t err = check(&m, msg, sizeof(msg));
     if (err == ESP_OK && do_install) {
         portENTER_CRITICAL(&s_lock);
@@ -346,8 +394,10 @@ static void job(void *arg)
     }
     portENTER_CRITICAL(&s_lock);
     s.state = "idle";
+    s.installing = false;
     s.busy = false;
     portEXIT_CRITICAL(&s_lock);
+    changed();
     vTaskDelete(NULL);
 }
 
@@ -420,6 +470,11 @@ void update_init(bool automatic)
     }
 }
 
+void update_on_change(void (*cb)(void))
+{
+    s_on_change = cb;
+}
+
 void update_get_status(update_status_t *out)
 {
     memset(out, 0, sizeof(*out));
@@ -429,6 +484,7 @@ void update_get_status(update_status_t *out)
     portENTER_CRITICAL(&s_lock);
     out->state = s.state;
     strlcpy(out->latest, s.latest, sizeof(out->latest));
+    out->installing = s.installing;
     out->available = s.available;
     out->checked = s.checked;
     out->done = s.done;

@@ -305,6 +305,20 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-01 – P5.2, P6.2 online update: expired GitHub links, no feedback in Home Assistant – "Update"
+  in Home Assistant seemed to do nothing on a clock with `v0.0.1`. The command arrived, but the
+  download ended with `HTTP 618` ("jwt:expired"), twice within a minute; another clock got it on
+  four checks in a row. GitHub redirects release downloads to a link that is valid for 5 minutes and
+  serves that redirect from a cache (measured: the same link for 2 min and more; others report over
+  4 min). A query that was never used gets a new link, a `no-cache` header does not. Now every
+  github.com request has such a query, and connection failures and server errors are tried three
+  times. Home Assistant now gets the progress and the reason of a failure. Clocks with `v0.0.1` or
+  `v0.0.2` still have the old code: try again after some minutes; the automatic install at night
+  tries every 5 minutes. To be checked on a clock.
+- 2027-01-01 – P5.5, P5.11 release `v0.0.2` – Same firmware code as `v0.0.1`; it brings backup, restore
+  and the notes per clock to the public web installer. 59 files, all jobs green; the page on GitHub
+  Pages is the tagged state, and the IPSTube Gen1 files there match the checksums of the release. A
+  clock with `v0.0.1` found the release by itself and Home Assistant offered it.
 - 2027-01-01 – P5.11 backup and restore in the web installer – Wish of the owner. ESP Web Tools has
   no backup, so the page uses esptool-js 0.8.1 beside it (`flasher/flash-io.js`, `backup.js`):
   blocks of 64 KB, erased ones only recognised by checksum, 460800 baud (921600 lost bytes on a

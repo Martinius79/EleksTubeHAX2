@@ -425,6 +425,9 @@ static void publish_state(void)
         .storage_free_kb = st.mounted ? (int64_t)(st.total - st.used) / 1024 : 0,
         .version = esp_app_get_description()->version,
         .latest = up.available ? up.latest : "", // only an installable release is offered
+        .installing = up.installing,
+        .progress = up.total ? (int)((uint64_t)up.done * 100 / up.total) : 0,
+        .fw_error = up.error,
     };
     char *text = mqtt_ha_state_json(&live);
     if (text) {
@@ -491,6 +494,7 @@ esp_err_t mqtt_ha_start(void (*faces)(void (*cb)(const char *name, void *ctx), v
         err = ESP_ERR_NO_MEM;
     }
     if (err == ESP_OK) {
+        update_on_change(mqtt_ha_publish_soon); // progress and errors of an update
         err = cfg_subscribe(on_setting, NULL);
     }
     return err;

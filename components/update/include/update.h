@@ -68,6 +68,14 @@ esp_err_t update_manifest_url(const char *repo, char *out, size_t size);
 /** URL of the app image of `m` (pinned to its release, not "latest"). */
 esp_err_t update_app_url(const char *repo, const update_manifest_t *m, char *out, size_t size);
 
+/**
+ * Append a throw-away query ("?t=<nonce>") to a github.com URL without one; other URLs stay as
+ * they are. github.com answers release downloads with a redirect to a link that is valid for
+ * 5 minutes, and serves that redirect from a cache, sometimes longer than that: the download host
+ * then answers "618 jwt:expired". A URL that was never asked for gets a new link.
+ */
+esp_err_t update_fresh_url(char *url, size_t size, uint32_t nonce);
+
 typedef enum {
     UPDATE_MODE_MANUAL = 0, // upd.mode: only when asked
     UPDATE_MODE_NOTIFY = 1, // check daily, show it in the web UI
@@ -102,6 +110,7 @@ typedef struct {
     const char *state;    // "idle", "checking", "downloading", "restarting"
     char running[33];     // running version
     char latest[33];      // version of the newest release, "" before the first check
+    bool installing;      // the running job installs (not only a check)
     bool available;       // the newest release can be installed
     bool auto_ok;         // the running firmware may be replaced automatically
     int64_t checked;      // Unix time of the last successful check, 0 if none
@@ -111,6 +120,9 @@ typedef struct {
 } update_status_t;
 
 void update_get_status(update_status_t *out);
+
+/** `cb` is called (from the update task) when state, error or progress (10 % steps) change. */
+void update_on_change(void (*cb)(void));
 
 #ifdef __cplusplus
 }

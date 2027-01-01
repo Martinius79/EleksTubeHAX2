@@ -395,9 +395,14 @@ esp_err_t mqtt_ha_discovery(const mqtt_ha_device_t *dev, size_t index, char *top
             cJSON_AddStringToObject(o, "entity_category", "config");
             break;
         case KIND_UPDATE:
-            cJSON_AddStringToObject(o, "value_template", "{{ value_json.fw.installed }}");
-            add_topic(o, "latest_version_topic", dev, "state");
-            cJSON_AddStringToObject(o, "latest_version_template", "{{ value_json.fw.latest }}");
+            // a percentage (not null) also means "in progress"; Home Assistant refuses other keys
+            cJSON_AddStringToObject(o, "value_template",
+                                    "{{ {'installed_version': value_json.fw.installed, "
+                                    "'latest_version': value_json.fw.latest, "
+                                    "'update_percentage': value_json.fw.progress, "
+                                    "'release_summary': 'Last attempt failed: ' ~ "
+                                    "value_json.fw.error if value_json.fw.error else ''} "
+                                    "| to_json }}");
             cJSON_AddStringToObject(o, "payload_install", "install");
             cJSON_AddStringToObject(o, "title", "EleksTubeHAX2");
             cJSON_AddStringToObject(o, "entity_category", "config");
@@ -664,6 +669,12 @@ char *mqtt_ha_state_json(const mqtt_ha_live_t *live)
     // unknown (not checked yet): the running version, so Home Assistant shows no update
     cJSON_AddStringToObject(fw, "latest",
                             live->latest && live->latest[0] ? live->latest : installed);
+    if (live->installing) {
+        cJSON_AddNumberToObject(fw, "progress", live->progress);
+    } else {
+        cJSON_AddNullToObject(fw, "progress");
+    }
+    cJSON_AddStringToObject(fw, "error", live->fw_error ? live->fw_error : "");
     char *json = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
     return json;

@@ -49,13 +49,14 @@ scene that sets several values gives one update) and every 60 s:
  "night_leds": 10, "night_effect": "As by day", "led_color2": "Red", "led_speed": 100, "led_chime": false,
  "hw_dimming": true, "time_zone": "Europe/Berlin",
  "rssi": -61, "uptime": 3600, "ip": "192.0.2.7", "storage_free": 676,
- "fw": {"installed": "v0.3.0", "latest": "v0.3.0"}}
+ "fw": {"installed": "v0.3.0", "latest": "v0.3.0", "progress": null, "error": ""}}
 ```
 
 Values are in Home Assistant units: percent for the night levels (settings 0-255),
 "HH:MM" for times (settings in minutes after midnight).
 `fw.latest` is the newest release only when one can be installed (P5.2); otherwise it equals
-`fw.installed`, so Home Assistant offers no update.
+`fw.installed`, so Home Assistant offers no update. `fw.progress` is the percentage while an update
+is being installed, otherwise `null`; `fw.error` says why the last check or install failed.
 
 ## Entities
 
@@ -89,7 +90,7 @@ Values are in Home Assistant units: percent for the night levels (settings 0-255
 | `hw_dimming` | switch, only on the IPSTube Gen1, whose dimming transistor may be missing (elsewhere the topic is emptied) | `ON` / `OFF` | `disp.hwdim` |
 | `time_zone` | text | IANA name, e.g. `Europe/Berlin` | `time.tz` |
 | `restart` | button | `PRESS` | restarts the clock |
-| `firmware` | update: installed / latest version | `install` | installs the newest release (P5.2) |
+| `firmware` | update: installed / latest version, progress, reason of a failed attempt | `install` | installs the newest release (P5.2) |
 | `ip` | sensor (diagnostic) | – | – |
 | `storage_free` | sensor (diagnostic, kB): free space for faces | – | – |
 
