@@ -47,6 +47,9 @@ typedef struct {
     int64_t storage_free_kb; // free space for faces
     const char *version;     // running firmware
     const char *latest;      // newest release, "" or NULL if not known (no update offered)
+    bool installing;         // an update is being installed ...
+    int progress;            // ... percent of the download
+    const char *fw_error;    // why the last check or install failed, "" or NULL if it did not
 } mqtt_ha_live_t;
 
 /** What "on" restores after "off" (kept in RAM). */

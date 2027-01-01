@@ -301,6 +301,25 @@ esp_err_t update_app_url(const char *repo, const update_manifest_t *m, char *out
                size);
 }
 
+esp_err_t update_fresh_url(char *url, size_t size, uint32_t nonce)
+{
+    static const char *const hosts[] = {"https://github.com/", "https://github.com:443/"};
+    bool github = false;
+    for (size_t i = 0; i < sizeof(hosts) / sizeof(hosts[0]); i++) {
+        github = github || strncmp(url, hosts[i], strlen(hosts[i])) == 0;
+    }
+    if (!github || strchr(url, '?')) {
+        return ESP_OK;
+    }
+    size_t len = strlen(url);
+    esp_err_t err =
+        fit(snprintf(url + len, size - len, "?t=%08lx", (unsigned long)nonce), size - len);
+    if (err != ESP_OK) {
+        url[len] = '\0';
+    }
+    return err;
+}
+
 update_action_t update_plan(update_mode_t mode, int64_t uptime_s, int64_t last_check_s,
                             int local_hour, bool available, bool auto_ok)
 {

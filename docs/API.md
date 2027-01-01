@@ -200,6 +200,7 @@ answer `202` (`409` while one runs); follow it with `GET /api/update`:
 newer than the running firmware; over a development build (a version that is no release tag) any
 release can be installed by hand, but never an older one. `checked` is the Unix time of the last
 successful check (0: none). `error` holds the last failure, e.g. `release not found (HTTP 404)`.
+Connection failures and server errors are tried three times before they count.
 
 Settings: `upd.mode` 0 = only on request (default), 1 = check daily, 2 = check daily and install
 between 02:00 and 05:00 local time; automatic installs only replace clean release builds
