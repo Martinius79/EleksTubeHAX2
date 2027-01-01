@@ -20,14 +20,22 @@
           computer (Web Serial); phones and Firefox cannot do this.
         </p>
         <ol>
+          <li>Choose your clock below; some need an extra step to connect.</li>
           <li>Connect the clock to the computer with a USB <b>data</b> cable.</li>
           <li>Recommended: save a <a href="#backup">backup</a> of the firmware that is on the clock now.</li>
-          <li>Choose your clock below and press <b>Install</b>, then pick its serial port.</li>
+          <li>Press <b>Install</b> and pick the serial port of the clock.</li>
           <li>
             On a first install, let the installer <b>erase</b> the clock: the old firmware's settings and faces do not
             fit the new layout. Updating EleksTubeHAX2 keeps settings and faces.
           </li>
         </ol>
+        <div class="field">
+          <label for="clock">Clock</label>
+          <select id="clock" disabled>
+            <option>loading…</option>
+          </select>
+        </div>
+        <p id="connect" class="note" hidden></p>
         <div id="backup" class="step">
           <h2>Backup</h2>
           <p>
@@ -35,20 +43,13 @@
             faces. It takes a few minutes (about 3 for 8 MB). Nothing is uploaded.
           </p>
           <p class="muted">
-            The file can contain your WiFi password, so do not pass it on. IPSTube clocks have to be plugged in while
-            you hold their button; the screens stay dark then.
+            The file can contain your WiFi password, so do not pass it on.
           </p>
           <button id="backup-button" disabled>Save a backup</button>
           <progress id="backup-progress" hidden></progress>
           <p id="backup-status" class="msg" role="status" hidden></p>
         </div>
         <h2>Install</h2>
-        <div class="field">
-          <label for="clock">Clock</label>
-          <select id="clock" disabled>
-            <option>loading…</option>
-          </select>
-        </div>
         <p id="info" class="muted"></p>
         <div id="install" hidden>
           <esp-web-install-button id="button">

@@ -1,11 +1,15 @@
 {
-  "_comment": "Clock models of the web flasher (P5.4): image variant, board profile id (components/board, stored by the installer, P5.4c), panel size (selects the storage image with the default faces) and whether the clock is supported. Keep in step with the board profiles and ROADMAP Phase 7.",
+  "_comment": "Clock models of the web flasher (P5.4): image variant, board profile id (components/board, stored by the installer, P5.4c), panel size (selects the storage image with the default faces) whether the clock is supported and, if it does not go into download mode by itself, what to do (connect: key of notes). Keep in step with the board profiles and ROADMAP Phase 7.",
+  "notes": {
+    "button": {"text": "This clock does not go into download mode by itself: unplug it, hold the button on its back while you plug it in again, then let go. The screens stay dark. Do this before the backup, before an install without a backup, and before a restore."},
+    "no_usb_chip": {"text": "Newer editions of this clock have no USB serial chip (CH340) and no auto-download circuit; their USB ports only supply power, so the computer finds no port. Solder in the missing parts, or connect a USB serial adapter to the pin headers and bridge BOOT while you plug the clock in.", "link": "https://github.com/aly-fly/EleksTubeHAX#81-punkcyber-ips-clock-no-ch340-chip-soldered-on-pcb-of-newer-editions", "label": "How to do it"}
+  },
   "clocks": [
-    {"name": "IPSTube H401 / H402 (Gen1)", "variant": "esp32-8MB-dio", "board": "ipstube_gen1", "panel": "135x240", "supported": true},
-    {"name": "IPSTube S3", "variant": "esp32s3-8MB", "board": "ipstube_s3", "panel": "135x240", "supported": true},
+    {"name": "IPSTube H401 / H402 (Gen1)", "variant": "esp32-8MB-dio", "board": "ipstube_gen1", "panel": "135x240", "supported": true, "connect": "button"},
+    {"name": "IPSTube S3", "variant": "esp32s3-8MB", "board": "ipstube_s3", "panel": "135x240", "supported": true, "connect": "button"},
     {"name": "EleksTube (original)", "variant": "esp32-4MB", "board": "elekstube", "panel": "135x240", "supported": true},
     {"name": "EleksTube Gen2", "variant": "esp32-4MB", "board": "elekstube_gen2", "panel": "135x240", "supported": true},
-    {"name": "PunkCyber / RGB Glow Tube", "variant": "esp32-4MB", "board": "punkcyber", "panel": "135x240", "supported": true},
+    {"name": "PunkCyber / RGB Glow Tube", "variant": "esp32-4MB", "board": "punkcyber", "panel": "135x240", "supported": true, "connect": "no_usb_chip"},
     {"name": "NovelLife SE", "variant": "esp32-4MB", "board": "novellife_se", "panel": "135x240", "supported": true},
     {"name": "DEsign", "variant": "esp32-4MB", "board": "design", "panel": "80x160", "supported": true},
     {"name": "Xunfeng", "variant": "esp32s2-4MB", "board": "xunfeng", "panel": "135x240", "supported": true},

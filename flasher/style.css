@@ -99,6 +99,12 @@ button.primary {
 button:disabled {
   opacity: 0.5;
 }
+.note {
+  margin: 1rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--accent);
+  background: var(--bg);
+}
 .step {
   margin: 1rem 0;
   padding: 1rem 0;

@@ -104,6 +104,8 @@ class FlasherSite(unittest.TestCase):
         variants = {p.stem for p in (ROOT / "variants").glob("*.sdkconfig")}
         for c in clocks["clocks"]:
             self.assertIn(c["variant"], variants, c["name"])
+            if "connect" in c:
+                self.assertTrue(clocks["notes"][c["connect"]]["text"], c["name"])
 
     def test_part_outside_the_release_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

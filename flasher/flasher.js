@@ -45,6 +45,19 @@ async function main() {
   select.value = first.value;
   select.disabled = false;
 
+  /** What to do before connecting to a clock that does not go into download mode by itself. */
+  function showNote(note) {
+    $('connect').hidden = !note;
+    if (!note) return;
+    $('connect').textContent = note.text;
+    if (note.link) {
+      const a = document.createElement('a');
+      a.href = note.link;
+      a.textContent = note.label;
+      $('connect').append(' ', a);
+    }
+  }
+
   function choose() {
     const c = clocks.clocks[Number(select.value)];
     const v = variants.get(c.variant);
@@ -53,6 +66,7 @@ async function main() {
     $('info').textContent =
       `Firmware ${firmware.version} · image ${v.variant} (${v.chip})` +
       (b ? ` · board ${c.board}` : '');
+    showNote(clocks.notes[c.connect]);
     $('install').hidden = false;
   }
   select.addEventListener('change', choose);
