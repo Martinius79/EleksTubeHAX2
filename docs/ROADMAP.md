@@ -162,7 +162,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P5.1** – OTA via web upload (`esp_ota_ops`) with app rollback (mark valid after
   successful boot + display init). REST `POST /api/ota`; the web UI page follows in P4.6.
 - [x] **P5.2** – OTA pull from GitHub Releases (`esp_https_ota`, manifest per variant,
-  version check, opt-in auto update), D-027. Checked with the release `v0.0.1`.
+  version check, opt-in auto update), D-027. Checked with `v0.0.1` to `v0.0.4`.
 - [x] **P5.3** – Safe mode: boot counter in RTC memory/NVS; after 3 failed boots start only
   AP + web UI, peripherals off, offer profile selection (D-026).
 - [x] **P5.4** – Web flasher on GitHub Pages (ESP Web Tools): manifest per variant, clock
@@ -305,6 +305,12 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-01 – P5.5, P5.2 release `v0.0.4` – Brings the signature fix below. 59 files, all jobs green.
+  Both IPSTubes updated from Home Assistant, 1.4 MB in 25 s each, confirmed after 30 s. The one with
+  the fix loaded manifest and image at the first try although no cache held them (asked without a
+  signature before: 618). The other one came from `v0.0.1`, whose old code needs the cached image, so
+  it went second. Clocks check once a day, so a new release can take a day to show up in Home
+  Assistant; "check" on the Firmware page asks at once. Open: the automatic install at night.
 - 2027-01-01 – P5.2 online update: signature lost in the redirect – `v0.0.3` did not cure the
   `HTTP 618` of the entry below: a clock with that code got it three times in a row, while a PC could
   load the same file. Real cause, in the firmware since P5.2: `esp_http_client_get_url()` returns the
@@ -315,7 +321,7 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   from the Location header. Workaround for `v0.0.1` to `v0.0.3`: load `manifest.json` and the app image
   of the release in a browser, then start the update. Checked on an IPSTube with manifests of other
   projects that no cache held (the clock refuses their content): `v0.0.3` got 618 for 2 of 2, the
-  fix loaded 5 of 5. Open: a whole image that no cache holds, with the next release.
+  fix loaded 5 of 5. A whole image followed with `v0.0.4`.
 - 2027-01-01 – P5.5 release `v0.0.3` – Progress and failure reason of an update in Home Assistant,
   retries. 59 files, all jobs green. Installed from Home Assistant on an IPSTube: progress from 0 %
   to "Up-to-date" (after the image had been loaded in a browser, see above).
