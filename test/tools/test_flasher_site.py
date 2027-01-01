@@ -106,6 +106,7 @@ class FlasherSite(unittest.TestCase):
             self.assertIn(c["variant"], variants, c["name"])
             if "connect" in c:
                 self.assertTrue(clocks["notes"][c["connect"]]["text"], c["name"])
+                self.assertTrue(clocks["notes"][c["connect"]]["after"], c["name"])
 
     def test_part_outside_the_release_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -186,7 +186,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
   Result updates D-016 and the `esp32-8MB-dio` variant. *Needs* P5.8.
 - [x] **P5.10** 🔌 – Remote log: last lines across crash restarts (`GET /api/log`, web UI), optional
   syslog server (D-033). *Done when* the lines before a crash were read from a clock over WiFi.
-- [ ] **P5.11** 🔌 – Backup and restore on the web installer page: save the whole flash as a file
+- [x] **P5.11** 🔌 – Backup and restore on the web installer page: save the whole flash as a file
   before the install, write it back later. *Done when* a clock was backed up, flashed and restored
   from the browser, among them one without an auto-reset circuit (IPSTube).
 
@@ -312,10 +312,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   checks chip and flash size first and writes only blocks that differ. Nothing is uploaded. After a
   backup the stub goes back to 115200 baud and keeps running, so the installer can go on
   without holding the button again on clocks without auto-reset. Tested with the real
-  libraries against a simulated ESP32 (`flasher/fake-clock.js`, in CI); the test on a clock is open.
+  libraries against a simulated ESP32 (`flasher/fake-clock.js`, in CI) and by the owner on an IPSTube:
+  backup, install and restore from the browser all worked.
   The page says what to do for clocks without auto-download (`connect` in `clocks.json`): IPSTube
   (hold the button while plugging in) and newer PunkCyber clocks (no CH340, needs a modification).
-  "Install" asks first if no backup was saved on the page yet.
+  "Install" asks first if no backup was saved on the page yet. Found in that test: the IPSTube
+  needs a power cycle after the install (now said under "After the install"), and "Next" on the
+  success page led back to the install menu (now closes it and shows "After the install").
 - 2027-01-01 – P5.5, P5.2, P5.4 first release `v0.0.1` – Published with 59 files for all 7 variants
   after the fix below; the tag was set again on the fixed `main`, as the workflow runs from the
   tagged commit and nothing had been published yet. The web installer is online at
