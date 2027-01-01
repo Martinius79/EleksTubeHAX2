@@ -99,6 +99,22 @@ button.primary {
 button:disabled {
   opacity: 0.5;
 }
+dialog {
+  max-width: 30rem;
+  padding: 1rem 1.25rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+dialog form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 .note {
   margin: 1rem 0 0;
   padding: 0.6rem 0.8rem;

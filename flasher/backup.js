@@ -16,6 +16,7 @@ import {
 
 const BAUD = 460800; // 921600 lost bytes on a CH340
 const $ = (id) => document.getElementById(id);
+let noWarning = false; // a backup was saved, or the user wants to install without one
 const warnOnLeave = (e) => e.preventDefault();
 
 function show(card, text, error = false) {
@@ -98,6 +99,7 @@ function backup() {
     const image = await readFlash(loader, size, md5, progress('backup', 'Reading'));
     const name = backupName(chip, size, mac);
     save(image, name);
+    noWarning = true;
     const note = imageChip(image) === chip ? '' : ' It has no readable bootloader, so this page cannot restore it.';
     show(
       'backup',
@@ -126,6 +128,38 @@ function restore(file, image) {
   });
 }
 
+/** Ask before an install without a backup; the click goes on to ESP Web Tools afterwards. */
+function guardInstall() {
+  const dialog = $('no-backup');
+  const button = $('install').querySelector('button');
+  $('install').addEventListener(
+    'click',
+    (e) => {
+      if (noWarning || !button.contains(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dialog.returnValue = '';
+      dialog.showModal();
+    },
+    true,
+  );
+  // on the buttons, not on "close": choosing a port needs the click of the user
+  dialog.addEventListener('click', (e) => {
+    const choice = e.target.closest('button')?.value;
+    if (!choice) return;
+    e.preventDefault();
+    dialog.close();
+    if (choice === 'backup') {
+      $('backup').scrollIntoView();
+      $('backup-button').click();
+    } else {
+      noWarning = true;
+      button.click();
+    }
+  });
+  $('clock').addEventListener('change', () => (noWarning = false)); // perhaps another clock
+}
+
 function main() {
   if (!('serial' in navigator)) {
     for (const card of ['backup', 'restore']) {
@@ -137,6 +171,7 @@ function main() {
   const ready = () => {
     button.disabled = !($('restore-file').files.length && $('restore-sure').checked);
   };
+  guardInstall();
   $('backup-button').disabled = false;
   $('backup-button').addEventListener('click', backup);
   $('restore-file').addEventListener('change', () => {

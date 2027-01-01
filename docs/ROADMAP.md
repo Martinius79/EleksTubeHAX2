@@ -315,6 +315,7 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   libraries against a simulated ESP32 (`flasher/fake-clock.js`, in CI); the test on a clock is open.
   The page says what to do for clocks without auto-download (`connect` in `clocks.json`): IPSTube
   (hold the button while plugging in) and newer PunkCyber clocks (no CH340, needs a modification).
+  "Install" asks first if no backup was saved on the page yet.
 - 2027-01-01 – P5.5, P5.2, P5.4 first release `v0.0.1` – Published with 59 files for all 7 variants
   after the fix below; the tag was set again on the fixed `main`, as the workflow runs from the
   tagged commit and nothing had been published yet. The web installer is online at

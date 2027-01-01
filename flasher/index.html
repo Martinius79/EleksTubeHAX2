@@ -59,6 +59,19 @@
           </esp-web-install-button>
         </div>
         <p id="error" class="msg error" hidden></p>
+        <dialog id="no-backup" aria-labelledby="no-backup-title">
+          <h2 id="no-backup-title">Install without a backup?</h2>
+          <p>
+            You have not saved a backup of this clock on this page yet. The install replaces the firmware that is on it
+            now; without a backup you cannot go back to it.
+          </p>
+          <p class="muted">Not needed if you have a backup already or only update EleksTubeHAX2.</p>
+          <form method="dialog">
+            <button value="backup" class="primary">Save a backup first</button>
+            <button value="install">Install without a backup</button>
+            <button value="">Cancel</button>
+          </form>
+        </dialog>
       </section>
       <section class="card">
         <h2>After the install</h2>
