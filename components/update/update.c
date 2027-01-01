@@ -89,8 +89,21 @@ static void set_error(const char *msg)
     portEXIT_CRITICAL(&s_lock);
 }
 
-static esp_http_client_handle_t http_client(const char *url)
+/** Keep the Location header (URL_MAX bytes at user_data, "" if it is longer). */
+static esp_err_t on_http(esp_http_client_event_t *e)
 {
+    if (e->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(e->header_key, "Location") == 0) {
+        char *location = e->user_data;
+        if (location && strlcpy(location, e->header_value, URL_MAX) >= URL_MAX) {
+            location[0] = '\0';
+        }
+    }
+    return ESP_OK;
+}
+
+static esp_http_client_handle_t http_client(const char *url, char *location)
+{
+    location[0] = '\0';
     const esp_http_client_config_t cfg = {
         .url = url,
         .crt_bundle_attach = esp_crt_bundle_attach,
@@ -98,6 +111,8 @@ static esp_http_client_handle_t http_client(const char *url)
         .buffer_size = 2048,
         .buffer_size_tx = 2048, // GitHub's download URLs are long
         .user_agent = "EleksTubeHAX2",
+        .event_handler = on_http,
+        .user_data = location,
     };
     return esp_http_client_init(&cfg);
 }
@@ -112,11 +127,11 @@ static esp_err_t http_try(const char *url, const char *what, esp_http_client_han
                           int64_t *length, char *msg, size_t msg_size)
 {
     esp_http_client_handle_t c = NULL;
-    char *next = malloc(URL_MAX);
-    if (next) {
+    char *next = malloc(URL_MAX), *location = malloc(URL_MAX);
+    if (next && location) {
         strlcpy(next, url, URL_MAX);
         update_fresh_url(next, URL_MAX, esp_random());
-        c = http_client(next);
+        c = http_client(next, location);
     }
     esp_err_t err = c ? ESP_OK : ESP_ERR_NO_MEM;
     for (int i = 0; err == ESP_OK; i++) {
@@ -136,10 +151,12 @@ static esp_err_t http_try(const char *url, const char *what, esp_http_client_han
             *length = esp_http_client_get_content_length(c);
             *out = c;
             free(next);
+            esp_http_client_set_user_data(c, NULL); // no more headers to come
+            free(location);
             return ESP_OK;
         }
         if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
-            // 618: GitHub's download link has expired (update_fresh_url())
+            // 618: GitHub's download host does not accept the signature of the link
             err = status == 404 ? ESP_ERR_NOT_FOUND : status >= 500 ? ESP_ERR_TIMEOUT : ESP_FAIL;
             snprintf(msg, msg_size, "%s not found (HTTP 404)", what);
             if (status != 404) {
@@ -157,13 +174,16 @@ static esp_err_t http_try(const char *url, const char *what, esp_http_client_han
         if (err == ESP_OK) {
             err = esp_http_client_get_url(c, next, URL_MAX);
         }
+        if (err == ESP_OK) {
+            err = location[0] ? update_add_query(next, URL_MAX, location) : ESP_ERR_INVALID_SIZE;
+        }
         if (err != ESP_OK) {
             snprintf(msg, msg_size, "bad redirect: %s", esp_err_to_name(err));
             break;
         }
         esp_http_client_cleanup(c);
         update_fresh_url(next, URL_MAX, esp_random());
-        c = http_client(next);
+        c = http_client(next, location);
         err = c ? ESP_OK : ESP_ERR_NO_MEM;
     }
     if (err == ESP_ERR_NO_MEM) {
@@ -173,6 +193,7 @@ static esp_err_t http_try(const char *url, const char *what, esp_http_client_han
         esp_http_client_cleanup(c);
     }
     free(next);
+    free(location);
     return err;
 }
 

@@ -153,6 +153,25 @@ static void test_fresh_url(void)
     }
 }
 
+static void test_add_query(void)
+{
+    char url[40] = "https://host:443/a/b";
+    TEST_ASSERT_EQUAL(ESP_OK,
+                      update_add_query(url, sizeof(url), "https://host/a/b?jwt=x.y&z=%2F#f"));
+    TEST_ASSERT_EQUAL_STRING("https://host:443/a/b?jwt=x.y&z=%2F", url);
+    // has one already
+    TEST_ASSERT_EQUAL(ESP_OK, update_add_query(url, sizeof(url), "https://host/a/b?c"));
+    TEST_ASSERT_EQUAL_STRING("https://host:443/a/b?jwt=x.y&z=%2F", url);
+    strcpy(url, "https://host/a");
+    TEST_ASSERT_EQUAL(ESP_OK, update_add_query(url, sizeof(url), "/a"));
+    TEST_ASSERT_EQUAL_STRING("https://host/a", url);
+    // "?1" needs 17 bytes with the end
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, update_add_query(url, 16, "/a?1"));
+    TEST_ASSERT_EQUAL_STRING("https://host/a", url);
+    TEST_ASSERT_EQUAL(ESP_OK, update_add_query(url, 17, "/a?1"));
+    TEST_ASSERT_EQUAL_STRING("https://host/a?1", url);
+}
+
 static void test_base_url_source(void)
 {
     char url[256];
@@ -205,6 +224,7 @@ void run_update_tests(void)
     RUN_TEST(test_manifest_errors);
     RUN_TEST(test_urls);
     RUN_TEST(test_fresh_url);
+    RUN_TEST(test_add_query);
     RUN_TEST(test_base_url_source);
     RUN_TEST(test_plan);
 }
