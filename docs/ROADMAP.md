@@ -302,6 +302,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-01 – P5.5 first release run failed – The tag `v0.0.1` built every variant, but the job
+  "Release files" stopped: it did not install `tools/requirements.txt`, which
+  `tools/release_assets.py` needs (`littlefs`, NVS generator). Fixed in `release.yml`. GitHub Pages
+  is enabled now, and tags `v*` may deploy to the `github-pages` environment.
 - 2027-01-01 – P6.1 broker address without a protocol – The owner entered the broker without
   `mqtt://` and got "bad broker URL". The clock now puts `mqtt://` in front when it connects
   (`mqtts://` with port 8883) and drops spaces around the address, so web UI, API, console and
