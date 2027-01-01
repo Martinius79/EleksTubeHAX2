@@ -11,7 +11,7 @@ Settings (web UI *Settings > Home Assistant (MQTT)*, `PATCH /api/config` or cons
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `mqtt.on` | `false` | Connect to the broker |
-| `mqtt.url` | – | `mqtt://host[:port]`, or `mqtts://host[:port]` for TLS (server certificate checked against the ESP-IDF certificate bundle) |
+| `mqtt.url` | – | `mqtt://host[:port]`, or `mqtts://host[:port]` for TLS (server certificate checked against the ESP-IDF certificate bundle). Without a protocol the clock uses `mqtt://`, with port 8883 `mqtts://`. Names such as `core-mosquitto` only work inside Home Assistant |
 | `mqtt.user`, `mqtt.pass` | – | Credentials (the password is never sent out by the API) |
 | `mqtt.base` | `elekstubehax2` | First part of the clock's topics (v1 used `elekstubehax`) |
 | `mqtt.disc` | `homeassistant` | Home Assistant discovery prefix; empty: no discovery messages |

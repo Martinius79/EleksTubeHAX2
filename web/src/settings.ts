@@ -167,7 +167,10 @@ export const META: Record<string, Meta> = {
   'menu.blink': { label: 'Blink period while editing', unit: 'ms', advanced: true },
   'menu.timeout': { label: 'Close after inactivity', unit: 's', advanced: true },
   'mqtt.on': { label: 'Connect to an MQTT broker' },
-  'mqtt.url': { label: 'Broker (mqtt://host or mqtts://host:port)' },
+  'mqtt.url': {
+    label: 'Broker (host, mqtt://host or mqtts://host:port)',
+    hint: 'The address of the broker in your network, e.g. homeassistant.local. The name core-mosquitto only works inside Home Assistant.',
+  },
   'mqtt.user': { label: 'User name' },
   'mqtt.pass': { label: 'Password', widget: { kind: 'password' } },
   'mqtt.base': { label: 'Topic base', advanced: true },

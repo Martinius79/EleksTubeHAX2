@@ -162,6 +162,40 @@ static const char ON_TEMPLATE_BACKLIGHT[] =
     "{%- if effect is defined -%},\"effect\":{{ effect | tojson }}{%- endif -%}}";
 static const char OFF_TEMPLATE[] = "{\"state\":\"off\"}";
 
+/** True if the address (without protocol) `url` of `len` bytes has the port of MQTT over TLS. */
+static bool has_tls_port(const char *url, size_t len)
+{
+    static const char PORT[] = ":8883";
+    const size_t n = sizeof(PORT) - 1;
+    const char *path = memchr(url, '/', len);
+    size_t host_len = path ? (size_t)(path - url) : len;
+    return host_len > n && memcmp(url + host_len - n, PORT, n) == 0;
+}
+
+esp_err_t mqtt_ha_broker_url(const char *setting, char *out, size_t size)
+{
+    out[0] = '\0';
+    while (isspace((unsigned char)*setting)) {
+        setting++;
+    }
+    size_t len = strlen(setting);
+    while (len && isspace((unsigned char)setting[len - 1])) {
+        len--;
+    }
+    if (!len) {
+        return ESP_OK;
+    }
+    const char *scheme = "";
+    if (!strstr(setting, "://")) {
+        scheme = has_tls_port(setting, len) ? "mqtts://" : "mqtt://";
+    }
+    if (strlen(scheme) + len >= size) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    snprintf(out, size, "%s%.*s", scheme, (int)len, setting);
+    return ESP_OK;
+}
+
 void mqtt_ha_device_name(const char *dev_name, const char *model, const char *id, char *out,
                          size_t size)
 {

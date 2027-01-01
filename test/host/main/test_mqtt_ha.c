@@ -652,8 +652,48 @@ static void test_actions(void)
     TEST_ASSERT_EQUAL(MQTT_HA_NO_ACTION, mqtt_ha_action("display", "PRESS", 5));
 }
 
+static void check_url(const char *expected, const char *setting)
+{
+    char url[MQTT_HA_URL_MAX];
+    TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_broker_url(setting, url, sizeof(url)));
+    TEST_ASSERT_EQUAL_STRING(expected, url);
+}
+
+static void test_broker_url(void)
+{
+    // a given protocol stays
+    check_url("mqtt://homeassistant.local", "mqtt://homeassistant.local");
+    check_url("mqtts://broker.lan:1234", "mqtts://broker.lan:1234");
+    check_url("mqtt://broker.lan:8883", "mqtt://broker.lan:8883");
+    check_url("wss://broker.lan/mqtt", "wss://broker.lan/mqtt");
+    // a missing one is added, by port
+    check_url("mqtt://homeassistant.local", "homeassistant.local");
+    check_url("mqtt://192.0.2.1:1883", "192.0.2.1:1883");
+    check_url("mqtts://broker.lan:8883", "broker.lan:8883");
+    check_url("mqtts://user:pw@broker.lan:8883/", "user:pw@broker.lan:8883/");
+    check_url("mqtt://broker.lan:18883", "broker.lan:18883");
+    check_url("mqtt://broker.lan:88830", "broker.lan:88830");
+    check_url("mqtt://broker.lan/a:8883", "broker.lan/a:8883");
+    // spaces around it
+    check_url("mqtt://broker.lan", "  broker.lan \t");
+    check_url("mqtts://broker.lan", " mqtts://broker.lan\n");
+    check_url("mqtts://broker.lan:8883", "broker.lan:8883 ");
+    check_url("", "");
+    check_url("", "   ");
+
+    // the longest setting fits, also with the longer protocol
+    char longest[64], url[MQTT_HA_URL_MAX];
+    memset(longest, 'a', sizeof(longest) - 1);
+    memcpy(longest + sizeof(longest) - 6, ":8883", 6);
+    TEST_ASSERT_EQUAL(ESP_OK, mqtt_ha_broker_url(longest, url, sizeof(url)));
+    TEST_ASSERT_EQUAL(MQTT_HA_URL_MAX - 1, strlen(url));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, mqtt_ha_broker_url(longest, url, sizeof(url) - 1));
+    TEST_ASSERT_EQUAL_STRING("", url);
+}
+
 void run_mqtt_ha_tests(void)
 {
+    RUN_TEST(test_broker_url);
     RUN_TEST(test_discovery);
     RUN_TEST(test_device_name);
     RUN_TEST(test_v1_topics);
