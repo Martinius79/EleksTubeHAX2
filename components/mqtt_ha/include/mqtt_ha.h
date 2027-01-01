@@ -22,6 +22,7 @@ extern "C" {
 #endif
 
 #define MQTT_HA_TOPIC_MAX 128
+#define MQTT_HA_URL_MAX   72 // mqtt.url (63 characters) with "mqtts://" in front
 
 typedef struct {
     const char *id;           // host name, unique per clock
@@ -57,6 +58,13 @@ typedef struct {
 #define MQTT_HA_MEMORY_INIT {.led_mode = 1, .led2_mode = -1}
 
 // --- pure (host-tested) ----------------------------------------------------------------------
+
+/**
+ * Broker address for the MQTT client from the setting mqtt.url: without the spaces around it, and
+ * with "mqtt://" in front if it names no protocol ("mqtts://" if its port is 8883, the one for
+ * MQTT over TLS). Empty if there is no address. ESP_ERR_INVALID_SIZE (out is empty): too long.
+ */
+esp_err_t mqtt_ha_broker_url(const char *setting, char *out, size_t size);
 
 /**
  * Device name shown in Home Assistant: `dev_name` (setting dev.name) if set, otherwise as in v1

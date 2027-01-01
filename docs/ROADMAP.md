@@ -302,6 +302,11 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-01 – P6.1 broker address without a protocol – The owner entered the broker without
+  `mqtt://` and got "bad broker URL". The clock now puts `mqtt://` in front when it connects
+  (`mqtts://` with port 8883) and drops spaces around the address, so web UI, API, console and
+  stored settings all profit; the setting itself is not changed. The web UI has a hint that the
+  add-on name `core-mosquitto` only works inside Home Assistant. Host tests added.
 - 2026-12-30 – P8.3 done, P8.16 added – The owner uploaded the brick digits with an own `blank.png`
   (dark blue) to the MarvelTubes Mini; the picture is used as it is. With some colour values the
   detection still goes wrong, so testing with many image sets is a task of its own (P8.16).

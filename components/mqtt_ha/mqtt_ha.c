@@ -227,8 +227,9 @@ static void start_client(void)
     wait_for_wifi(); // before reading the settings: they may change meanwhile
     bool on = false;
     cfg_get_bool("mqtt.on", &on);
-    char url[64] = "", user[64] = "", pass[64] = "";
-    cfg_get_str("mqtt.url", url, sizeof(url));
+    char setting[64] = "", url[MQTT_HA_URL_MAX], user[64] = "", pass[64] = "";
+    cfg_get_str("mqtt.url", setting, sizeof(setting));
+    mqtt_ha_broker_url(setting, url, sizeof(url)); // always fits
     if (!on || !url[0]) {
         set_state("off", "");
         return;
