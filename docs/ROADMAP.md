@@ -352,6 +352,15 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-02 – P8.16 signs in the look of the digits – The owner rated the signs of the 51 v1 sets: 50
+  good, one wrong, with remarks. Wrong was a tube with thin wires and a glow that reaches the whole
+  panel: the wires were removed as rests and the glow stayed. On dark tubes a wire is now known by its
+  step to the surroundings, and the soft haze is taken off. From the remarks: the strokes behind a mesh
+  are measured with its gaps closed, so colon and letters have their width and glow; signs of
+  multicoloured digits are cut out of the digits; digits made of separate dots get AM / PM in 5x7 dots.
+  Compared old and new on the v1 sets, the 28 AI sets and a quarter of the IPSTube sets. Time per set
+  0.9 to 1.3 s on a PC. Known limits as before, and short pieces of a wire are missing where nearly all
+  digits light it.
 - 2027-01-02 – P5.12 done, `crash hang` on a clock – MarvelTubes Mini (ESP32-C3) with `main`
   (432da85, CI image over OTA, settings unchanged): restart by the RTC watchdog about 27 s after the
   command (`RTCWDT_SYS_RST`), REST API back after 32 s. The log from before the hang was kept, the

@@ -185,3 +185,51 @@ test('no signs without digits or strokes', () => {
   const flat = image(() => [9, 9, 9]);
   assert.equal(makeSigns(Array(10).fill(flat), flat), undefined);
 });
+
+test('wires of the tube stay and the glow of the digits goes, also if it reaches the whole panel', () => {
+  const m = new Map<number, Image565>();
+  for (let d = 0; d < 10; d++) {
+    const cx = 10 + 7 * d;
+    m.set(0x30 + d, image((x, y) => {
+      if (Math.abs(x - cx) < 3 && y > 20 && y < 140) return [255, 230, 160];
+      const glow = (80 + 40 * d) * Math.exp(-Math.abs(x - cx) / 50);
+      const wire = x === 40 || y === 80 ? 60 : 0;
+      return [Math.min(255, glow + wire), Math.min(255, 0.5 * glow + wire), wire];
+    }));
+  }
+  addMissingSigns(m);
+  const blank = m.get(CODE_BLANK)!;
+  assert.ok(near(at(blank, 20, 80), [60, 60, 60], 30), `wire ${at(blank, 20, 80)}`);
+  assert.ok(near(at(blank, 40, 30), [60, 60, 60], 30), `wire ${at(blank, 40, 30)}`);
+  // the darkest place of the darkest digit is the limit: 80 * exp(-66 / 50)
+  assert.ok(near(at(blank, 30, 50), [21, 10, 0], 15), `haze ${at(blank, 30, 50)}`);
+});
+
+test('signs of multicoloured digits have more than one colour', () => {
+  const m = new Map<number, Image565>();
+  for (let d = 0; d < 10; d++) {
+    m.set(0x30 + d, image((x, y) => (Math.abs(x - 12 - 6 * d) < 8 && y > 20 && y < 140 ? (y < 80 ? [255, 40, 0] : [0, 120, 255]) : [0, 0, 0])));
+  }
+  addMissingSigns(m);
+  for (const code of [CODE_COLON, CODE_AM]) {
+    const a = rgb565ToRgba(m.get(code)!.px);
+    const [red, blue] = [0, 2].map((k) => a.filter((v, i) => i % 4 === k && v > 200).length);
+    assert.ok(red > 30 && blue > 30, `${code.toString(16)}: ${red} red, ${blue} blue`);
+  }
+});
+
+test('digits made of dots get letters made of dots', () => {
+  const m = new Map<number, Image565>();
+  for (let d = 0; d < 10; d++) {
+    m.set(0x30 + d, image((x, y) => {
+      const [u, v] = [Math.floor((x - 5) / 14), Math.floor((y - 31) / 14)];
+      const on = u >= 0 && u < 5 && v >= 0 && v < 7 && (u + 3 * v + d) % 3 !== 0;
+      return on && Math.hypot(x - 11.5 - 14 * u, y - 37.5 - 14 * v) < 5 ? [255, 200, 0] : [0, 0, 0];
+    }));
+  }
+  addMissingSigns(m);
+  const am = m.get(CODE_AM)!;
+  let runs = 0; // the left line of the A is dotted
+  for (let y = 1; y < H; y++) if (at(am, 7, y)[0] > 120 && at(am, 7, y - 1)[0] <= 120) runs++;
+  assert.equal(runs, 6);
+});
