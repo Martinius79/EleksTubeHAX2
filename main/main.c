@@ -30,6 +30,7 @@
 #include "timekeeping.h"
 #include "ui.h"
 #include "update.h"
+#include "watchdog.h"
 
 static const char *TAG = "main";
 
@@ -146,7 +147,11 @@ void app_main(void)
     ESP_LOGI(TAG, "EleksTubeHAX2 %s (IDF %s), chip model %d rev %d, %d core(s)", app->version,
              app->idf_ver, chip.model, chip.revision, chip.cores);
 
-    bool safe = safemode_init(); // first: decides from the reset reason (P5.3)
+    bool safe = safemode_init();         // first: decides from the reset reason (P5.3)
+    esp_err_t wd_err = watchdog_start(); // restarts a clock that hangs (P5.12)
+    if (wd_err != ESP_OK) {
+        ESP_LOGW(TAG, "watchdog: %s", esp_err_to_name(wd_err));
+    }
     init_nvs();
     esp_err_t cfg_err = cfg_init_nvs();
     if (cfg_err != ESP_OK) {

@@ -190,6 +190,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P5.11** 🔌 – Backup and restore on the web installer page: save the whole flash as a file
   before the install, write it back later. *Done when* a clock was backed up, flashed and restored
   from the browser, among them one without an auto-reset circuit (IPSTube).
+- [ ] **P5.12** 🔌 – Hardware (RTC) watchdog that restarts a clock that hangs (D-040). *Done when*
+  a clock restarted by itself after the console command `crash hang`, with the log kept.
 
 ## Phase 6 – Home Assistant 🔌
 
@@ -357,6 +359,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   to 0.9 s on a PC. Known limits: photos that differ per digit have no common tube, and a picture that
   is the same behind all digits but covers little of the tube is lost (2 sets seen); an own
   `blank.png` helps. The owner's check of the sets is open.
+- 2027-01-02 – P5.12 RTC watchdog, a real hang not yet tested – An IPSTube Gen1 on v0.0.4 stopped
+  after 13 h: displays dark, LEDs at their last colour, no network, no core dump; a power cycle
+  helped. Cause unknown; its image is DIO 40 MHz like v1. Dark displays rather point to a reset
+  that did not boot again (flash or supply), which this watchdog cannot end. New component
+  `watchdog`, console command `crash hang`. Over OTA on that clock: confirmed after 30 s, runs past
+  the 30 s timeout, app +864 bytes, free heap unchanged (131 KB). Follow-up: `crash hang` over USB;
+  if the clock stops again, read its boot log over USB.
 - 2027-01-02 – Clock faces from an image AI, P7.12 and P8.20 added – Wish of the owner:
   `docs/FACE_PROMPTS.md` has 28 ready prompts with instructions, each for one sheet with all digits,
   and `tools/face_sheet.py` cuts the sheet into the images the web UI takes. All prompts tried

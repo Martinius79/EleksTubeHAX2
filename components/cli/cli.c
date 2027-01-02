@@ -30,6 +30,7 @@
 #include "storage.h"
 #include "timekeeping.h"
 #include "update.h"
+#include "watchdog.h"
 
 static int usage(const char *text)
 {
@@ -497,11 +498,14 @@ static int cmd_update(int argc, char **argv)
     return 0;
 }
 
-/** Deliberate crash, to test safe mode (P5.3) and core dumps (P5.7). */
+/** Deliberate crash or hang, to test safe mode (P5.3), core dumps (P5.7), watchdog (P5.12). */
 static int cmd_crash(int argc, char **argv)
 {
+    if (argc == 2 && strcmp(argv[1], "hang") == 0) {
+        watchdog_test_hang();
+    }
     if (argc != 2 || strcmp(argv[1], "yes") != 0) {
-        return usage("crash yes (deliberate panic, for testing safe mode and core dumps)");
+        return usage("crash yes|hang (deliberate panic, or a hang only the RTC watchdog ends)");
     }
     printf("crashing\n");
     vTaskDelay(pdMS_TO_TICKS(100));
@@ -592,7 +596,9 @@ esp_err_t cli_start(void)
         {.command = "update",
          .help = "update [check | install]: firmware from GitHub Releases",
          .func = cmd_update},
-        {.command = "crash", .help = "crash yes: deliberate panic (testing)", .func = cmd_crash},
+        {.command = "crash",
+         .help = "crash yes|hang: deliberate panic or hang (testing)",
+         .func = cmd_crash},
         {.command = "factory-reset",
          .help = "factory-reset yes [faces]: all settings to defaults (with 'faces' also erase "
                  "the stored faces), then restart",
