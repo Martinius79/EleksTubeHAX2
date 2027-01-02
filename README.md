@@ -16,6 +16,11 @@ python tools/build.py esp32-4MB       # build one variant into build/esp32-4MB
 python tools/build.py --all           # build every variant
 ```
 
+## Own clock faces
+
+The web page of the clock makes a face from your own images. [Prompts for image AIs](docs/FACE_PROMPTS.md)
+has 28 ready prompts for digits in different styles and explains how to get them onto the clock.
+
 ## Credits
 
 Based on the work of Mark Smith (@SmittyHalibut), Aljaž Ogrin (@aly-fly) and all EleksTubeHAX

@@ -214,6 +214,13 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 | P7.9 | MarvelTubes Mini | esp32c3-4MB | `i2c_expander` CS + dimming, ST7735 80×160, USB-CDC |
 | P7.10 | IPSTube S3 | esp32s3-8MB | S3 pins, CGRAM offset, no RTC |
 | P7.11 | BeFunS HG6 | esp32-8MB-dio | ST7735 80×160, `ds1307` (XL1307), 3 buttons, no hardware dimming |
+| P7.12 | Rotrics Nextube | esp32-16MB | not in v1, new board: ST7735, `pcf8563` RTC, 3 touch pads, SHT30 (temperature / humidity), speaker, microphone |
+
+P7.12 is a wish of the owner. Pins are known from two free projects (both MIT):
+[previoustube](https://github.com/previoustube/previoustube) and
+[Nextube-Remaster](https://github.com/MrToast99/Nextube-Remaster). To settle first: a clock to test
+with, and whether the image (panel 80×160) can stay shared with the MarvelTubes Gen2 (the
+Nextube has PSRAM).
 
 SI HAI is not supported in v2. Each board without owner hardware is released as
 "community tested" until confirmed.
@@ -260,12 +267,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   - audio codec NAU88C22 with speaker driver via I2S, set up over I2C: MarvelTubes Gen2 (pins in
     the v1 hardware notes; the bit clock is GPIO0, the boot pin) and MarvelTubes (pins unknown).
     Check that a speaker is fitted. The board profile gets an `audio` section;
+  - speaker behind an analogue amplifier (LTK8002D) on the DAC, GPIO25: Nextube, once it is
+    supported (P7.12);
   - first short sounds from the storage partition with a volume setting and a test button, then
     maybe music (file or web radio: check RAM, CPU time and the WiFi load first).
   *Done when* a buzzer board and a codec board play a sound started from the web UI.
 - [ ] **P8.18** 🔌 – Microphone (wish of the owner): spectrum analyser across the six displays, level
   meter, backlight effects that follow the music, maybe clap to switch. Known from v1: DEsign
-  (amplifier LM386, ADC on GPIO36) and NovelLife SE (GPIO35). Look for more on the other boards.
+  (amplifier LM386, ADC on GPIO36) and NovelLife SE (GPIO35); from other projects: Nextube (ADC on GPIO35, P7.12). Look for more on the other boards.
   The sound is only analysed on the clock, never stored or sent; off by default.
   *Done when* a clock shows a live spectrum without disturbing time, WiFi and web UI.
 - [ ] **P8.19** 🔌 – Stacked seconds: HH:MM on four tubes, both digits of the seconds on top of each
@@ -277,6 +286,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   into RAM, scaling two whole images every second took 215 ms, and software dimming has to cover
   the small digits as well.
   *Done when* it runs on a 135×240 and an 80×160 clock, and is set from web UI, menu and MQTT.
+- [ ] **P8.20** 🔌 – Photos and screensaver (wish of the owner): show own pictures, one per tube or one
+  across all six, as a slide show. Starts after a time without a button press, at set times, or by
+  REST / Home Assistant; the time comes back with a button and, if wanted, every few minutes.
+  The web UI cuts and converts the pictures as it does for faces. To settle: room on the 4 MB
+  clocks, and the gap between the panels in a picture across all six. Shares start and end with the
+  "Matrix" screensaver (P8.12), so build that part once.
+  *Done when* a clock changes between time and pictures by itself and stays readable as a clock.
 - [x] **P8.15** 🔌 – More backlight effects (chosen by the owner): gradient (colour to colour 2),
   nixie glow, colour wave, seconds (a light steps from tube to tube), digit flash (a tube lights
   up when its digit changes), candle, sparkle, scanner, duo scanner, and the hour chime (a rainbow
@@ -330,6 +346,14 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-02 – Clock faces from an image AI, P7.12 and P8.20 added – Wish of the owner:
+  `docs/FACE_PROMPTS.md` has 28 ready prompts with instructions, each for one sheet with all digits,
+  and `tools/face_sheet.py` cuts the sheet into the images the web UI takes. All prompts tried
+  with Z-Image-Turbo on a PC: 28 of 28 sheets with the right digits, all cut, as `.etf` 166 KB on
+  average at 135×240 (46 to 255) and 66 KB at 80×160. Words such as "clock" or "cell" in the prompt
+  lead to housings and frames. Not tried: other AIs, the faces on a clock. Their colon and blank
+  come from the sheet, so without these two they are test material for P8.16. New on the list:
+  Nextube (P7.12), photos and screensaver (P8.20).
 - 2027-01-02 – P5.4c and P5.8 done, P8.17–P8.19 added – Confirmed by the owner: the install from the
   web installer worked and that clock logs its stored profile, and the long-run recording (12 clocks,
   four days, no crash) is enough. So P5.9 is no longer blocked. New on the list: sound output,
