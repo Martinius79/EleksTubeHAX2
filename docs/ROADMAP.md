@@ -189,6 +189,8 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P5.11** 🔌 – Backup and restore on the web installer page: save the whole flash as a file
   before the install, write it back later. *Done when* a clock was backed up, flashed and restored
   from the browser, among them one without an auto-reset circuit (IPSTube).
+- [ ] **P5.12** 🔌 – Hardware (RTC) watchdog that restarts a clock that hangs (D-040). *Done when*
+  a clock restarted by itself after the console command `crash hang`, with the log kept.
 
 ## Phase 6 – Home Assistant 🔌
 
@@ -305,6 +307,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-02 – P5.12 RTC watchdog, not yet tested on a clock – An IPSTube Gen1 on v0.0.4 stopped
+  after 13 h: displays without digits, LEDs at their last colour, no network, no restart and no
+  core dump. Cause unknown; its image is DIO 40 MHz like v1. New component `watchdog`, console
+  command `crash hang` to test it. Follow-up: if it happens again, read the boot log over USB.
 - 2027-01-01 – P5.5, P5.2 release `v0.0.4` – Brings the signature fix below. 59 files, all jobs green.
   Both IPSTubes updated from Home Assistant, 1.4 MB in 25 s each, confirmed after 30 s. The one with
   the fix loaded manifest and image at the first try although no cache held them (asked without a
