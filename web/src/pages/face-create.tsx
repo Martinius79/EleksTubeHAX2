@@ -5,10 +5,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { errorText, uploadFace } from '../api';
 import { buildFace, ENC_NAMES, type GlyphReport, glyphCodeForFile, type Image565, rgb565ToRgba, rgbaTo565, writeFace } from '../etf';
+import { cutSheet, type Picture, SheetError } from '../sheet';
 import { addMissingSigns, CODE_AM, CODE_PM } from '../signs';
 import { kib, Message, Progress } from '../util';
 
 const NAME_RE = /^[a-z0-9-]{1,31}$/;
+const SHEET_PIXELS = 6e6; // enough for ten images of 240x480 and more
+const isDigit = (code: number) => code >= 0x30 && code <= 0x39;
 const LABELS: Record<number, string> = { 0x20: 'blank', 0x3a: ':', 0x2d: '-', 0x2e: '.', 0xe000: 'AM', 0xe001: 'PM' };
 const label = (code: number) => LABELS[code] ?? String.fromCharCode(code);
 
@@ -39,6 +42,25 @@ async function fitImage(file: File, w: number, h: number): Promise<Image565> {
   }
 }
 
+/** The whole picture, made smaller if the browser would need too much memory for it. */
+async function readPicture(file: File): Promise<Picture> {
+  const bmp = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, Math.sqrt(SHEET_PIXELS / (bmp.width * bmp.height)));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    return { rgba: ctx.getImageData(0, 0, canvas.width, canvas.height).data, w: canvas.width, h: canvas.height };
+  } finally {
+    bmp.close();
+  }
+}
+
 function Preview({ img }: { img: Image565 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -60,6 +82,7 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
   const { width, height } = props;
   const [images, setImages] = useState<Map<number, Image565>>();
   const [made, setMade] = useState<number[]>([]); // signs made from the digits, not picked
+  const [sheet, setSheet] = useState<string>(); // the digits come from one picture: what was found
   const [ignored, setIgnored] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [built, setBuilt] = useState<Built>();
@@ -78,14 +101,30 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
     try {
       const map = new Map<number, Image565>();
       const skipped: string[] = [];
+      const only = files.length === 1 ? glyphCodeForFile(files[0].name) : undefined;
+      if (files.length === 1 && (only === undefined || isDigit(only))) {
+        // a single picture that is no sign: all digits are in it
+        await new Promise((done) => setTimeout(done, 20)); // show that it is working first
+        const found = cutSheet(await readPicture(files[0]), width, height);
+        setMade(addMissingSigns(found.images));
+        setImages(found.images);
+        setIgnored([]);
+        setSheet(
+          `${found.cols} x ${found.rows} places found. ` +
+            (found.sure ? 'Check the digits; a wrong one can be changed below its image.' : 'The order of the digits is a guess: check it and change wrong ones below the images.'),
+        );
+        return;
+      }
       for (const f of files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
         const code = glyphCodeForFile(f.name);
         if (code === undefined) skipped.push(f.name);
         else map.set(code, await fitImage(f, width, height));
       }
-      if (images && map.size && ![...map.keys()].some((c) => c >= 0x30 && c <= 0x39)) {
+      if (images && map.size && ![...map.keys()].some(isDigit)) {
         // only signs picked: they join the digits picked before
         for (const [c, img] of images) if (!map.has(c) && !made.includes(c)) map.set(c, img);
+      } else {
+        setSheet(undefined);
       }
       setMade(addMissingSigns(map));
       setImages(map);
@@ -93,16 +132,34 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
       const missing = [...Array(10).keys()].filter((d) => !map.has(0x30 + d));
       if (missing.length) setMsg({ kind: 'error', text: `Images for the digits ${missing.join(', ')} are missing.` });
     } catch (err) {
-      setMsg({ kind: 'error', text: `Cannot read an image: ${errorText(err)}` });
+      setMsg({ kind: 'error', text: err instanceof SheetError ? err.message : `Cannot read an image: ${errorText(err)}` });
     } finally {
       setWorking(false);
     }
+  }
+
+  /** The image of `from` is the digit `to`: the two change places. */
+  function swap(from: number, to: number) {
+    const map = new Map(images);
+    map.set(from, images!.get(to)!);
+    map.set(to, images!.get(from)!);
+    setImages(map);
+    setBuilt(undefined);
+  }
+
+  /** Every image is the next digit, 9 becomes 0. */
+  function shift() {
+    const map = new Map(images);
+    for (let d = 0; d < 10; d++) map.set(0x30 + ((d + 1) % 10), images!.get(0x30 + d)!);
+    setImages(map);
+    setBuilt(undefined);
   }
 
   /** Forget everything picked and typed here; faces on the clock are not touched. */
   function clear() {
     setImages(undefined);
     setMade([]);
+    setSheet(undefined);
     setIgnored([]);
     setName('');
     setBuilt(undefined);
@@ -171,6 +228,10 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
         centred on the colour of their top-left pixel. Missing signs of the four-digit clock (colon, AM, PM) are made from the digits; to
         use your own, pick <code>colon.png</code> etc. afterwards. It gets better with a picture of the unlit tube, <code>blank.png</code>.
       </p>
+      <p>
+        Or pick one picture with all ten digits, in rows or in one line, with gaps between them on an even background or as finished images
+        side by side.
+      </p>
       <div class="row">
         <input type="file" accept="image/*" multiple disabled={busy} onChange={onFiles} />
         <button disabled={busy || !(images || msg)} onClick={clear}>
@@ -178,6 +239,14 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
         </button>
       </div>
       {ignored.length > 0 && <small>Ignored (no digit in the name): {ignored.join(', ')}</small>}
+      {sheet && (
+        <div class="row">
+          <small>{sheet}</small>
+          <button disabled={busy} onClick={shift} title="Every image becomes the next digit, 9 becomes 0">
+            Shift by one
+          </button>
+        </div>
+      )}
       {images && images.size > 0 && (
         <div class="glyphs">
           {[...images.keys()]
@@ -186,7 +255,22 @@ export function FaceCreator(props: { width: number; height: number; free?: numbe
               <figure key={code}>
                 <Preview img={images.get(code)!} />
                 <figcaption>
-                  {label(code)}
+                  {sheet && isDigit(code) ? (
+                    <select
+                      aria-label={`Digit of image ${label(code)}`}
+                      value={code}
+                      disabled={busy}
+                      onChange={(e) => swap(code, Number((e.target as HTMLSelectElement).value))}
+                    >
+                      {[...Array(10).keys()].map((d) => (
+                        <option key={d} value={0x30 + d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    label(code)
+                  )}
                   {made.includes(code) && ' (made)'}
                 </figcaption>
               </figure>
