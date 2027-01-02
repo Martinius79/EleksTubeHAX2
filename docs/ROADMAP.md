@@ -190,7 +190,7 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 - [x] **P5.11** 🔌 – Backup and restore on the web installer page: save the whole flash as a file
   before the install, write it back later. *Done when* a clock was backed up, flashed and restored
   from the browser, among them one without an auto-reset circuit (IPSTube).
-- [ ] **P5.12** 🔌 – Hardware (RTC) watchdog that restarts a clock that hangs (D-040). *Done when*
+- [x] **P5.12** 🔌 – Hardware (RTC) watchdog that restarts a clock that hangs (D-040). *Done when*
   a clock restarted by itself after the console command `crash hang`, with the log kept.
 
 ## Phase 6 – Home Assistant 🔌
@@ -352,6 +352,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-02 – P5.12 done, `crash hang` on a clock – MarvelTubes Mini (ESP32-C3) with `main`
+  (432da85, CI image over OTA, settings unchanged): restart by the RTC watchdog about 27 s after the
+  command (`RTCWDT_SYS_RST`), REST API back after 32 s. The log from before the hang was kept, the
+  new start says `HANG (hardware watchdog)` and counts as crash 1 of 3 for safe mode. The IPSTube
+  cannot run this test: its USB works only in download mode, so there is no console and no boot log
+  over USB either. Not tried: a hang of both cores on a dual-core chip. The cause of the IPSTube
+  outage below stays open.
 - 2027-01-02 – P8.21 done: a face from one picture with all digits – A single picked picture that is
   no sign is cut in the browser. An exact grid of panel-shaped images is tried first, then the gaps
   between the digits, then the most even grid. Averages of our own digits in 4×6 fields (240
