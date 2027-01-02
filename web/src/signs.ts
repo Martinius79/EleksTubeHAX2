@@ -3,7 +3,7 @@
 // four-digit clock and the blank tube behind them. The look is measured, not guessed: how the colour
 // changes from the middle of a stroke over its edge into the glow. The signs get the same course.
 
-import { type Image565, rgb565ToRgba } from './etf.ts';
+import { type Image565, rgb565ToRgba, rgbaTo565 } from './etf.ts';
 
 export const CODE_BLANK = 0x20;
 export const CODE_COLON = 0x3a;
@@ -15,6 +15,9 @@ const CORE = 0.6; // pixels with this share of the strongest contrast belong to 
 const SHARP = 0.35; // digits without a glow have more contrast than this right behind their edge
 const DIM = 0.2; // as CORE, for digits without a glow: dark parts belong to a stroke as well
 const SAME = 24; // colours closer than this (sum over R, G, B) are the same
+const ROUNDS = 200; // steps towards the calculated blank tube, enough for 240 lines
+const PLAIN = 0.8; // share of the frame around the digits in one colour that makes a plain background
+const STRUCTURE = 0.08; // share of the blank tube that makes it more than a plain background (rests: up to 0.075)
 const FLAT = 0.9; // share of the blank tube in one colour that makes it a plain background
 
 type Rgb = [number, number, number];
@@ -85,33 +88,194 @@ function distance2(on: Uint8Array, w: number, h: number): Float64Array {
   return d;
 }
 
-const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+/** The strongest contrast in a histogram of `count` pixels, ignoring a few stray ones. */
+function strongest(hist: Uint32Array, count: number): number {
+  let top = 765;
+  for (let seen = 0; top > 0; top--) {
+    seen += hist[top];
+    if (seen > count / 200) break;
+  }
+  return top;
+}
+
+/** With `weighted` every value counts as often as it is large. */
+function median(v: number[], weighted = false): number {
+  v.sort((a, b) => a - b);
+  if (!weighted) return v[v.length >> 1];
+  let rest = v.reduce((t, x) => t + x, 0) / 2;
+  return v.find((x) => (rest -= x) <= 0) ?? v[v.length - 1];
+}
 
 /**
  * The unlit tube, estimated from the digits: per pixel the darkest digit (the lightest one on faces
- * with dark digits). Where every digit gives light some of it stays; on a plain background it is
- * removed. A picture of the blank tube in the set is better.
+ * with dark digits), or the one closest to a background in one colour, which also drops shadows. Then
+ * the rests are removed where every digit gives light. A picture of the blank tube in the set is
+ * better.
  */
 export function makeBlank(digits: Image565[]): Image565 {
   const { w, h } = digits[0];
-  const n = w * h;
-  const lum = digits.map(({ px }) => {
-    const a = rgb565ToRgba(px);
-    return Uint16Array.from({ length: n }, (_, i) => 2 * a[4 * i] + 5 * a[4 * i + 1] + a[4 * i + 2]);
-  });
-  const all = new Uint16Array(n * digits.length);
-  lum.forEach((l, k) => all.set(l, k * n));
-  all.sort();
-  const q = (share: number) => all[Math.floor(share * (all.length - 1))];
-  const sign = q(0.5) - q(0.005) <= q(0.995) - q(0.5) ? 1 : -1; // 1: bright digits, dark background
+  const rgba = digits.map((d) => rgb565ToRgba(d.px));
+  let ground = plainGround(rgba, w, h);
+  let px = extreme(digits, rgba, ground);
+  const structure = !!ground && hasStructure(px, rgba, ground);
+  if (structure) {
+    ground = undefined;
+    px = extreme(digits, rgba);
+  }
+  replaceRests(px, digits, rgba, structure, ground);
+  clearRests(px, digits);
+  return { w, h, px };
+}
+
+/** Per pixel the digit closest to the background, or the darkest one (the lightest of dark digits). */
+function extreme(digits: Image565[], rgba: Uint8ClampedArray[], ground?: Rgb): Uint16Array {
+  const n = digits[0].px.length;
+  const lum = rgba.map((a) => Uint16Array.from({ length: n }, (_, i) =>
+    ground ? difference(a, ground, 4 * i, 0) : 2 * a[4 * i] + 5 * a[4 * i + 1] + a[4 * i + 2]));
+  let sign = 1; // 1: bright digits, dark background
+  if (!ground) {
+    const all = new Uint16Array(n * digits.length);
+    lum.forEach((l, k) => all.set(l, k * n));
+    all.sort();
+    const q = (share: number) => all[Math.floor(share * (all.length - 1))];
+    if (q(0.5) - q(0.005) > q(0.995) - q(0.5)) sign = -1;
+  }
   const px = new Uint16Array(n);
   for (let i = 0; i < n; i++) {
     let k = 0;
     for (let d = 1; d < digits.length; d++) if (sign * lum[d][i] < sign * lum[k][i]) k = d;
     px[i] = digits[k].px[i];
   }
-  clearRests(px, digits);
-  return { w, h, px };
+  return px;
+}
+
+/**
+ * A mesh, unlit segments or a picture behind the digits: not in the colour of the frame, nor as bright
+ * as a digit, and the same in some digits.
+ */
+function hasStructure(px: Uint16Array, rgba: Uint8ClampedArray[], ground: Rgb): boolean {
+  const n = px.length;
+  const dark = rgb565ToRgba(px);
+  const hist = new Uint32Array(766);
+  for (const a of rgba) for (let i = 0; i < 4 * n; i += 4) hist[difference(a, ground, i, 0)]++;
+  const top = strongest(hist, n * rgba.length);
+  let count = 0;
+  for (let i = 0; i < 4 * n; i += 4) {
+    const d = difference(dark, ground, i, 0);
+    if (d <= SAME || d >= CORE * top) continue;
+    let same = 0;
+    for (const a of rgba) if (difference(a, dark, i) <= SAME) same++;
+    if (same > 2) count++;
+  }
+  return count > STRUCTURE * n;
+}
+
+/**
+ * Replace what is left of the digits where all of them give light. An edge of the tube is there in
+ * every digit, an edge of a digit is missing in some: the weakest step between two neighbouring pixels
+ * is that of the tube. The picture with these steps is calculated from the frame inwards (Poisson
+ * equation, successive over-relaxation). It loses fine structure, so it is only used where the estimate
+ * is as bright as the digits or, without a `structure` like a mesh behind them, has a colour that no
+ * other digit and no other part of the tube has.
+ */
+function replaceRests(px: Uint16Array, digits: Image565[], rgba: Uint8ClampedArray[], structure: boolean, ground?: Rgb): void {
+  const { w, h } = digits[0];
+  const n = w * h;
+  const dark = rgb565ToRgba(px);
+  const calc = new Float32Array(4 * n);
+  const f = new Float32Array(n);
+  const sums = [0, 1, 2].map(() => new Float32Array(n)); // what the four neighbours of a pixel differ from it
+  const inner = Array.from({ length: n }, (_, i) => i).filter((i) => i % w > 0 && i % w < w - 1 && i >= w && i < n - w);
+  /** Calculate the pixels in `list` from the ones around them. */
+  const solve = (k: number, list: number[], relax: number) => {
+    const sum = sums[k];
+    for (let i = 0; i < n; i++) f[i] = dark[4 * i + k];
+    for (let round = 0; round < ROUNDS; round++) {
+      for (const i of list) f[i] += relax * ((f[i - 1] + f[i + 1] + f[i - w] + f[i + w] - sum[i]) / 4 - f[i]);
+    }
+    for (let i = 0; i < n; i++) calc[4 * i + k] = Math.min(255, Math.max(0, f[i]));
+  };
+  for (let k = 0; k < 3; k++) {
+    const weakest = (at: number, step: number) => {
+      let g = 255;
+      for (const a of rgba) {
+        const d = a[at + step] - a[at];
+        if (d < 0 ? -d < Math.abs(g) : d < Math.abs(g)) g = d;
+      }
+      return g;
+    };
+    const sum = sums[k];
+    for (let i = 0; i < n; i++) {
+      if (i % w < w - 1) {
+        const g = weakest(4 * i + k, 4);
+        sum[i] += g;
+        sum[i + 1] -= g;
+      }
+      if (i < n - w) {
+        const g = weakest(4 * i + k, 4 * w);
+        sum[i] += g;
+        sum[i + w] -= g;
+      }
+    }
+    solve(k, inner, 1.96); // the best factor grows with the size of the area
+  }
+
+  const hist = new Uint32Array(766);
+  for (const a of rgba) for (let i = 0; i < 4 * n; i += 4) hist[Math.round(difference(a, calc, i))]++;
+  const top = strongest(hist, n * digits.length);
+  const agree = new Uint8Array(n); // digits with the estimated colour
+  for (const a of rgba) for (let i = 0; i < n; i++) if (difference(a, dark, 4 * i) <= SAME) agree[i]++;
+  const key = (i: number) => ((dark[i] >> 4) << 8) | ((dark[i + 1] >> 4) << 4) | (dark[i + 2] >> 4);
+  const colors = new Uint32Array(4096); // of the tube: how often two digits agree on one
+  for (let i = 0; i < n; i++) if (agree[i] > 1) colors[key(4 * i)]++;
+  const rests = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const rest = difference(dark, calc, 4 * i);
+    if (rest > 2 * SAME && (rest >= CORE * top || (!structure && agree[i] < 2 && colors[key(4 * i)] <= n / 200))) rests[i] = 1;
+  }
+  if (ground) {
+    const [flat] = rgbaTo565(Uint8Array.of(...ground, 255), 1, 1).px;
+    // with the glow around them, as far as no three digits agree on it
+    const list = inner.filter((i) => rests[i]);
+    for (let p = 0; p < list.length; p++) {
+      px[list[p]] = flat;
+      for (const j of [list[p] - 1, list[p] + 1, list[p] - w, list[p] + w]) {
+        if (rests[j] || agree[j] > 2 || difference(dark, ground, 4 * j, 0) <= SAME / 3) continue;
+        if (j % w === 0 || j % w === w - 1 || j < w || j >= n - w) continue;
+        rests[j] = 1;
+        list.push(j);
+      }
+    }
+    return;
+  }
+  // fill the rests and their soft edge from what is around them
+  for (const sum of sums) sum.fill(0);
+  const near = distance2(rests, w, h);
+  const list = inner.filter((i) => near[i] <= 4);
+  for (let k = 0; k < 3; k++) solve(k, list, 1.9);
+  for (const i of list) {
+    const [r, g, b] = [31, 63, 31].map((levels, k) => Math.round((calc[4 * i + k] / 255) * levels));
+    px[i] = (r << 11) | (g << 5) | b;
+  }
+}
+
+/** The colour of the background if the frame of the digits has one colour. */
+function plainGround(rgba: Uint8ClampedArray[], w: number, h: number): Rgb | undefined {
+  const edge = Math.max(2, Math.round(0.04 * w));
+  const frame: number[] = [];
+  for (let i = 0; i < w * h; i++) {
+    const [x, y] = [i % w, Math.floor(i / w)];
+    if (Math.min(x, y, w - 1 - x, h - 1 - y) < edge) frame.push(4 * i);
+  }
+  const color = [0, 1, 2].map((k) => median(rgba.flatMap((a) => frame.map((i) => a[i + k])))) as Rgb;
+  let same = 0;
+  for (const a of rgba) for (const i of frame) if (difference(a, color, i, 0) <= 2 * SAME) same++;
+  return same >= PLAIN * frame.length * rgba.length ? color : undefined;
+}
+
+/** Sum of the differences over R, G, B between two pixels at the indices `i` and `j`. */
+function difference(a: ArrayLike<number>, b: ArrayLike<number>, i: number, j = i): number {
+  return Math.abs(a[i] - b[j]) + Math.abs(a[i + 1] - b[j + 1]) + Math.abs(a[i + 2] - b[j + 2]);
 }
 
 /**
@@ -205,11 +369,7 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
   // the strongest contrast, ignoring a few stray pixels
   const hist = new Uint32Array(766);
   for (const c of contrast) for (const v of c) hist[v]++;
-  let top = 765;
-  for (let seen = 0; top > 0; top--) {
-    seen += hist[top];
-    if (seen > (n * digits.length) / 200) break;
-  }
+  const top = strongest(hist, n * digits.length);
   if (top < 24) return undefined;
 
   // size and place of the digits, width of their strokes
@@ -264,7 +424,7 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
     const list = [...groups.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
     if (list.length) course.fill([0, 1, 2].map((k) => list.reduce((v, i) => v + rgba[model][4 * i + k], 0) / list.length) as Rgb, 0, mid);
   }
-  const half = median(depths); // half the width of a stroke
+  const half = median(depths, true); // half the width of a stroke; cracks and dirt count little
   let inner = 1; // the deepest bin with enough pixels; what is thicker than a stroke is filled with it
   while (inner < half && bins[mid - inner - 1].length >= 20) inner++;
   const at = (dist: number, k: number, lo: number, hi: number) => {

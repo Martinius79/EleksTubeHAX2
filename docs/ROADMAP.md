@@ -346,6 +346,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-02 – P8.16 blank tube without rests of the digits – Tried with 609 sets in both old and new
+  code: the 51 sets of the v1 project, 28 from the image AI, 530 of the IPSTube community (only on the
+  PC of the owner, D-018). The blank tube was the weak part: the darkest digit per pixel left rests
+  where all digits cover a spot (flip clock, neon in many colours, soap bubbles), and shadows on a
+  background of medium brightness. Now a background in one colour is recognised at the frame, unless
+  there is a structure behind the digits (a mesh, unlit segments: more than 8 % of the tube, rests at
+  most 7.5 %), and rests are found by the weakest step between neighbouring pixels, as an edge of a
+  digit is missing in some other digit. Cracked strokes no longer give thin signs. Time per set 0.45
+  to 0.9 s on a PC. Known limits: photos that differ per digit have no common tube, and a picture that
+  is the same behind all digits but covers little of the tube is lost (2 sets seen); an own
+  `blank.png` helps. The owner's check of the sets is open.
 - 2027-01-02 – Clock faces from an image AI, P7.12 and P8.20 added – Wish of the owner:
   `docs/FACE_PROMPTS.md` has 28 ready prompts with instructions, each for one sheet with all digits,
   and `tools/face_sheet.py` cuts the sheet into the images the web UI takes. All prompts tried
