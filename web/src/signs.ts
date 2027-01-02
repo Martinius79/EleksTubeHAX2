@@ -17,7 +17,12 @@ const DIM = 0.2; // as CORE, for digits without a glow: dark parts belong to a s
 const SAME = 24; // colours closer than this (sum over R, G, B) are the same
 const ROUNDS = 200; // steps towards the calculated blank tube, enough for 240 lines
 const PLAIN = 0.8; // share of the frame around the digits in one colour that makes a plain background
+const NIGHT = 100; // brightness (sum over R, G, B) of the frame of a dark tube
+const HAZE = 0.5; // share of the tube where the digits must differ to take its soft light for their glow
 const STRUCTURE = 0.08; // share of the blank tube that makes it more than a plain background (rests: up to 0.075)
+const COLOURFUL = 50; // median distance from the mean hue (sum over R, G, B) that makes digits multicoloured
+const INK = 0.45; // share of the strongest contrast in the parts of multicoloured digits that signs are cut from
+const MESH = 1.25; // strokes grow by more than this when the gaps of a mesh in front of them are closed
 const FLAT = 0.9; // share of the blank tube in one colour that makes it a plain background
 
 type Rgb = [number, number, number];
@@ -33,6 +38,13 @@ const LETTERS: Record<string, [number, number][][]> = {
   M: [[[0, 1], [0, 0], [0.5, 0.62], [1, 0], [1, 1]]],
 };
 
+/** The same for digits made of dots, 5 x 7. */
+const DOT_LETTERS: Record<string, string[]> = {
+  A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+  M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+};
+
 /** Right half of an ellipse, from the top to the bottom. */
 function arc(cx: number, cy: number, rx: number, ry: number): [number, number][] {
   return Array.from({ length: 13 }, (_, i) => {
@@ -41,11 +53,11 @@ function arc(cx: number, cy: number, rx: number, ry: number): [number, number][]
   });
 }
 
-/** Two letters as lines in a box around (cx, cy), 0.64 x 0.38 panel widths. */
-function letterLines(text: string, cx: number, cy: number, w: number): Line[] {
+/** Lines of each of two letters in a box around (cx, cy), 0.64 x 0.38 panel widths. */
+function letterLines(text: string, cx: number, cy: number, w: number): Line[][] {
   const width = 0.41; // of one letter, the rest is the space between them
   const at = (i: number, [u, v]: [number, number]) => [cx + (i * (1 - width) + u * width - 0.5) * 0.64 * w, cy + (v - 0.5) * 0.38 * w];
-  return [...text].flatMap((c, i) => LETTERS[c].flatMap((s) => s.slice(1).map((p, k) => [...at(i, s[k]), ...at(i, p)] as Line)));
+  return [...text].map((c, i) => LETTERS[c].flatMap((s) => s.slice(1).map((p, k) => [...at(i, s[k]), ...at(i, p)] as Line)));
 }
 
 function lineDistance([x0, y0, x1, y1]: Line, x: number, y: number): number {
@@ -123,8 +135,62 @@ export function makeBlank(digits: Image565[]): Image565 {
     px = extreme(digits, rgba);
   }
   replaceRests(px, digits, rgba, structure, ground);
-  clearRests(px, digits);
+  // thin wires under the haze would be taken for rests
+  if (ground || structure || !removeHaze(px, rgba, w, h)) clearRests(px, digits);
   return { w, h, px };
+}
+
+/** Smallest (sign 1) or largest (-1) value within `r` pixels in x and y. */
+function extremeAround(v: ArrayLike<number>, w: number, h: number, r: number, sign: number): Float32Array {
+  const pass = (from: ArrayLike<number>, count: number, step: number, lines: number, next: number) => {
+    const to = new Float32Array(w * h);
+    for (let l = 0; l < lines; l++) {
+      for (let i = 0; i < count; i++) {
+        let m = Infinity;
+        for (let j = Math.max(0, i - r); j <= Math.min(count - 1, i + r); j++) m = Math.min(m, sign * from[l * next + j * step]);
+        to[l * next + i * step] = sign * m;
+      }
+    }
+    return to;
+  };
+  return pass(pass(v, w, 1, h, w), h, w, w, 1);
+}
+
+/** The frame of the tube is dark. */
+function isNight(dark: Uint8ClampedArray, w: number, h: number): boolean {
+  const frame: number[] = [];
+  for (let i = 0; i < w * h; i++) {
+    if (i % w === 0 || i % w === w - 1 || i < w || i >= w * (h - 1)) frame.push(dark[4 * i] + dark[4 * i + 1] + dark[4 * i + 2]);
+  }
+  return median(frame) <= NIGHT;
+}
+
+/**
+ * The glow of bright digits can reach the whole panel, and with a different strength in each. Then the
+ * darkest digit still has a haze: what is soft in the tube and brighter than its darkest place. False if
+ * there is none.
+ */
+function removeHaze(px: Uint16Array, rgba: Uint8ClampedArray[], w: number, h: number): boolean {
+  const n = w * h;
+  const dark = rgb565ToRgba(px);
+  if (!isNight(dark, w, h)) return false; // only light on a dark tube is a glow
+  let differs = 0; // pixels without two digits that agree on the colour
+  for (let i = 0; i < 4 * n; i += 4) {
+    let same = 0;
+    for (const a of rgba) if (difference(a, dark, i) <= SAME) same++;
+    if (same < 3) differs++;
+  }
+  if (differs < HAZE * n) return false;
+  const r = Math.max(2, Math.round(0.04 * w)); // wider than a wire
+  const out = new Uint8ClampedArray(4 * n).fill(255);
+  for (let k = 0; k < 3; k++) {
+    const v = Float32Array.from({ length: n }, (_, i) => dark[4 * i + k]);
+    const soft = extremeAround(extremeAround(v, w, h, r, 1), w, h, r, -1);
+    const floor = soft.slice().sort()[Math.floor(0.05 * n)];
+    for (let i = 0; i < n; i++) out[4 * i + k] = v[i] - Math.max(0, soft[i] - floor);
+  }
+  px.set(rgbaTo565(out, w, h).px);
+  return true;
 }
 
 /** Per pixel the digit closest to the background, or the darkest one (the lightest of dark digits). */
@@ -225,6 +291,22 @@ function replaceRests(px: Uint16Array, digits: Image565[], rgba: Uint8ClampedArr
   const top = strongest(hist, n * digits.length);
   const agree = new Uint8Array(n); // digits with the estimated colour
   for (const a of rgba) for (let i = 0; i < n; i++) if (difference(a, dark, 4 * i) <= SAME) agree[i]++;
+  // A wire keeps its step to the surroundings in every digit, also if their glow differs.
+  const step = (a: Uint8ClampedArray) => {
+    const v = Float32Array.from({ length: n }, (_, i) => a[4 * i] + a[4 * i + 1] + a[4 * i + 2]);
+    const low = extremeAround(v, w, h, 3, 1);
+    return v.map((x, i) => x - low[i]);
+  };
+  if (!ground && isNight(dark, w, h)) {
+    const wire = step(dark);
+    const steps = rgba.map(step);
+    for (let i = 0; i < n; i++) {
+      if (wire[i] <= SAME) continue;
+      let same = 0;
+      for (const s of steps) if (Math.abs(s[i] - wire[i]) <= Math.max(SAME, 0.3 * wire[i])) same++;
+      agree[i] = Math.max(agree[i], same > 1 ? same : 0);
+    }
+  }
   const key = (i: number) => ((dark[i] >> 4) << 8) | ((dark[i + 1] >> 4) << 4) | (dark[i + 2] >> 4);
   const colors = new Uint32Array(4096); // of the tube: how often two digits agree on one
   for (let i = 0; i < n; i++) if (agree[i] > 1) colors[key(4 * i)]++;
@@ -375,7 +457,16 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
   // size and place of the digits, width of their strokes
   const sharp = isSharp(contrast, top, w, h);
   const limit = top * (sharp ? DIM : CORE);
-  const strokes = contrast.map((c) => Uint8Array.from(c, (v) => (v >= limit ? 1 : 0)));
+  let strokes = contrast.map((c) => Uint8Array.from(c, (v) => (v >= limit ? 1 : 0)));
+  let mesh = false;
+  if (!sharp) {
+    // a mesh in front cuts the strokes into pieces: measure them with its gaps closed
+    const r = Math.max(1, Math.round(0.03 * w));
+    const closed = strokes.map((on) => Uint8Array.from(extremeAround(extremeAround(on, w, h, r, -1), w, h, r, 1)));
+    const size = (list: Uint8Array[]) => list.reduce((sum, on) => sum + on.reduce((a, b) => a + b, 0), 0);
+    mesh = size(closed) > MESH * size(strokes);
+    if (mesh) strokes = closed;
+  }
   const insides = strokes.map((on) => distance2(on.map((v) => 1 - v), w, h));
   const depths: number[] = [];
   let [x0, x1, y0, y1] = [w, -1, h, -1];
@@ -408,7 +499,7 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
     if (b >= 0 && b < 2 * w) bins[b].push(i);
   }
   const course = bins.map((list, b): Rgb => {
-    if (b < mid) list = list.sort((i, j) => contrast[model][j] - contrast[model][i]).slice(0, (list.length + 3) >> 2);
+    if (b < mid || mesh) list = list.sort((i, j) => contrast[model][j] - contrast[model][i]).slice(0, Math.ceil(list.length / (b < mid ? 4 : 2)));
     return [0, 1, 2].map((k) => list.reduce((s, i) => s + rgba[model][4 * i + k] - (b < mid ? 0 : back[4 * i + k]), 0) / (list.length || 1)) as Rgb;
   });
   if (sharp) {
@@ -424,6 +515,7 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
     const list = [...groups.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
     if (list.length) course.fill([0, 1, 2].map((k) => list.reduce((v, i) => v + rgba[model][4 * i + k], 0) / list.length) as Rgb, 0, mid);
   }
+  const texture = sharp && isColourful(rgba, contrast, top * CORE) ? contrast.map((c) => material(c, top * INK, w, h)) : undefined;
   const half = median(depths, true); // half the width of a stroke; cracks and dirt count little
   let inner = 1; // the deepest bin with enough pixels; what is thicker than a stroke is filled with it
   while (inner < half && bins[mid - inner - 1].length >= 20) inner++;
@@ -437,8 +529,10 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
   const reach = 0.5 * w;
   const fade = (dist: number) => (dist <= 0 ? 1 : Math.max(0, 1 - dist / reach) ** 1.5);
 
-  /** Draw lines with round ends, 2 * radius wide. */
-  const draw = (lines: Line[], radius: number): Image565 => {
+  /** Draw the parts of a sign: lines with round ends, 2 * radius wide. */
+  const draw = (parts: Line[][], radius: number): Image565 => {
+    const lines = parts.flat();
+    const paint = texture && cutFrom(texture, parts, radius, w, h);
     const deeper = Math.max(1, half / radius); // thin lines get the middle of a stroke as well
     const px = new Uint16Array(n);
     for (let i = 0; i < n; i++) {
@@ -456,7 +550,7 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
       const t = bayer(x, y);
       const [r, g, b] = [31, 63, 31].map((levels, k) => {
         const outer = back[4 * i + k] + (sharp ? 0 : at(dist, k, mid, 2 * w - 2) * share);
-        const core = at(Math.min(dist, 0) * deeper, k, mid - inner, mid - 1);
+        const core = paint?.[i] ? rgba[paint[i][0]][4 * paint[i][1] + k] : at(Math.min(dist, 0) * deeper, k, mid - inner, mid - 1);
         const v = Math.min(255, Math.max(0, outer * (1 - cover) + core * cover));
         return Math.min(levels, Math.floor((v / 255) * levels + t));
       });
@@ -467,14 +561,131 @@ export function makeSigns(digits: Image565[], blank: Image565): Map<number, Imag
 
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
-  const dots = DOTS_V.map((v) => y0 + v * (y1 - y0)).map((y): Line => [cx, y, cx, y]);
+  const dots = DOTS_V.map((v) => y0 + v * (y1 - y0)).map((y): Line[] => [[cx, y, cx, y]]);
   const pen = Math.min(Math.max(0.85 * half, 0.012 * w), 0.028 * w);
   // the letters are nearly as wide as the panel: in its middle, also with digits off centre
+  const dot = sharp ? dotSize(strokes, w, h) : undefined;
+  const word = (text: string) => {
+    if (!dot) return draw(letterLines(text, (w - 1) / 2, cy, w), pen);
+    const pitch = (0.9 * w) / 11; // two letters and a gap
+    const parts = [...text].map((c, k) => DOT_LETTERS[c].flatMap((row, v) => [...row].flatMap((on, u): Line[] => {
+      const [x, y] = [(w - 1) / 2 + (u + 6 * k - 5) * pitch, cy + (v - 3) * pitch];
+      return on === '#' ? [[x, y, x, y]] : [];
+    })));
+    return draw(parts, (pitch * dot) / 2);
+  };
   return new Map([
     [CODE_COLON, draw(dots, Math.min(Math.max(1.4 * half, 0.04 * w), 0.09 * w))],
-    [CODE_AM, draw(letterLines('AM', (w - 1) / 2, cy, w), pen)],
-    [CODE_PM, draw(letterLines('PM', (w - 1) / 2, cy, w), pen)],
+    [CODE_AM, word('AM')],
+    [CODE_PM, word('PM')],
   ]);
+}
+
+/** The strokes have more than one colour, not only a brighter and a darker tone. */
+function isColourful(rgba: Uint8ClampedArray[], contrast: Uint16Array[], level: number): boolean {
+  const hues: Rgb[] = [];
+  contrast.forEach((c, d) => c.forEach((v, i) => {
+    if (v < level || i % 3) return;
+    const p = [0, 1, 2].map((k) => rgba[d][4 * i + k]);
+    const grey = (p[0] + p[1] + p[2]) / 3;
+    hues.push(p.map((x) => x - grey) as Rgb);
+  }));
+  if (!hues.length) return false;
+  const mean = [0, 1, 2].map((k) => hues.reduce((sum, p) => sum + p[k], 0) / hues.length);
+  return median(hues.map((p) => difference(p, mean, 0))) > COLOURFUL;
+}
+
+/** The pixels of a digit with a colour of their own, without the mixed ones at its edges. */
+function material(contrast: Uint16Array, level: number, w: number, h: number): Uint8Array {
+  const on = Uint8Array.from(contrast, (v) => (v >= level ? 1 : 0));
+  const inside = distance2(on.map((v) => 1 - v), w, h);
+  const core = on.map((v, i) => (v && inside[i] > 2 ? 1 : 0));
+  const size = (a: Uint8Array) => a.reduce((sum, v) => sum + v, 0);
+  return size(core) > 0.3 * size(on) ? core : on;
+}
+
+/**
+ * Cut the parts of a sign out of multicoloured digits: for each part the digit and the shift that cover
+ * it best, a different digit for each part if possible. Returns [digit, pixel] for each pixel.
+ */
+function cutFrom(ink: Uint8Array[], parts: Line[][], radius: number, w: number, h: number): [number, number][] {
+  const from: [number, number][] = [];
+  const used = new Set<number>();
+  for (const lines of parts) {
+    const pixels: number[] = [];
+    for (let i = 0; i < w * h; i++) {
+      if (lines.some((l) => lineDistance(l, i % w, Math.floor(i / w)) < radius + 1)) pixels.push(i);
+    }
+    const some = pixels.filter((_, k) => k % 5 === 0);
+    const fits = ink.map((on, digit) => {
+      let best = { digit, share: -1, dx: 0, dy: 0 };
+      for (let dy = -Math.round(0.06 * h); dy <= 0.06 * h; dy += 3) {
+        for (let dx = -Math.round(0.35 * w); dx <= 0.35 * w; dx += 3) {
+          let hit = 0;
+          for (const i of some) {
+            const [x, y] = [(i % w) + dx, Math.floor(i / w) + dy];
+            if (x >= 0 && x < w && y >= 0 && y < h) hit += on[y * w + x];
+          }
+          const share = hit / some.length - 0.1 * (Math.abs(dx) / w + Math.abs(dy) / h); // rather close by
+          if (share > best.share) best = { digit, share, dx, dy };
+        }
+      }
+      return best;
+    }).sort((a, b) => b.share - a.share);
+    const { digit, dx, dy } = fits.find((f) => !used.has(f.digit) && f.share > 0.85 * fits[0].share) ?? fits[0];
+    used.add(digit);
+    const all: number[] = [];
+    ink[digit].forEach((on, i) => on && all.push(i));
+    if (!all.length) continue;
+    for (const i of pixels) {
+      const [x, y] = [(i % w) + dx, Math.floor(i / w) + dy];
+      let to = y * w + x;
+      if (x < 0 || x >= w || y < 0 || y >= h || !ink[digit][to]) {
+        let near = Infinity; // the closest pixel of a stroke
+        for (const j of all) {
+          const d = ((j % w) - x) ** 2 + (Math.floor(j / w) - y) ** 2;
+          if (d < near) [near, to] = [d, j];
+        }
+      }
+      from[i] = [digit, to];
+    }
+  }
+  return from;
+}
+
+/** Diameter of the dots as a share of their distance if the digits are made of separate round dots. */
+function dotSize(strokes: Uint8Array[], w: number, h: number): number | undefined {
+  const dots: { x: number; y: number; size: number; digit: number }[] = [];
+  let odd = 0; // area of parts that are no dots
+  let area = 0;
+  strokes.forEach((on, digit) => {
+    const left = on.slice();
+    for (let start = 0; start < w * h; start++) {
+      if (!left[start]) continue;
+      const part = [start];
+      left[start] = 0;
+      for (let p = 0; p < part.length; p++) {
+        const x = part[p] % w;
+        for (const j of [x > 0 ? part[p] - 1 : -1, x < w - 1 ? part[p] + 1 : -1, part[p] - w, part[p] + w]) {
+          if (left[j]) {
+            left[j] = 0;
+            part.push(j);
+          }
+        }
+      }
+      const xs = part.map((i) => i % w);
+      const ys = part.map((i) => Math.floor(i / w));
+      const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const [bw, bh] = [r - l + 1, b - t + 1];
+      area += part.length;
+      if (Math.abs(bw - bh) <= 1 + 0.15 * bw && bw < 0.2 * w && part.length > 0.68 * bw * bh) dots.push({ x: (l + r) / 2, y: (t + b) / 2, size: (bw + bh) / 2, digit });
+      else odd += part.length;
+    }
+  });
+  if (dots.length < 7 * strokes.length || odd > 0.1 * area) return undefined;
+  const size = median(dots.map((d) => d.size));
+  const pitch = median(dots.map((a) => Math.min(...dots.filter((b) => b !== a && b.digit === a.digit).map((b) => Math.hypot(a.x - b.x, a.y - b.y)))));
+  return Number.isFinite(pitch) ? Math.min(0.95, size / pitch) : undefined;
 }
 
 /** Add the missing blank, colon, AM and PM to a set with all ten digits. Returns the codes added. */
