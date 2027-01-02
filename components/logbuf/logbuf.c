@@ -48,7 +48,7 @@ static const char *reset_name(esp_reset_reason_t r)
         case ESP_RST_TASK_WDT:
             return "CRASH (task watchdog)";
         case ESP_RST_WDT:
-            return "watchdog";
+            return "HANG (hardware watchdog)";
         case ESP_RST_BROWNOUT:
             return "BROWNOUT";
         default:
