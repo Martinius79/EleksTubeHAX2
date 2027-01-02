@@ -115,6 +115,57 @@ test('unlit segments stay in the blank tube', () => {
   assert.ok(near(at(m.get(CODE_BLANK)!, 12, 80), [50, 0, 0], 8));
 });
 
+/** Every pixel of the blank tube is near the colour `want` gives for it. */
+function checkBlank(m: Map<number, Image565>, want: (x: number, y: number) => Rgb, tolerance: number): void {
+  addMissingSigns(m);
+  const blank = m.get(CODE_BLANK)!;
+  for (let i = 0; i < W * H; i++) {
+    const [x, y] = [i % W, Math.floor(i / W)];
+    assert.ok(near(at(blank, x, y), want(x, y), tolerance), `${x} ${y}: ${at(blank, x, y)} instead of ${want(x, y)}`);
+  }
+}
+
+test('digits in different colours with a glow leave nothing behind where all of them give light', () => {
+  const inks: Rgb[] = [[255, 0, 200], [0, 120, 255], [255, 220, 0], [0, 255, 60], [255, 30, 30]];
+  const m = new Map<number, Image565>();
+  for (let d = 0; d < 10; d++) {
+    m.set(0x30 + d, image((x, y) => {
+      const r = Math.max(Math.abs(x + 0.5 - 34 - (d % 5) * 3) - 8, Math.abs(y + 0.5 - 80) - 50);
+      return inks[d % 5].map((v) => v * Math.max(0, Math.min(1, 1 - r / 14))) as Rgb;
+    }));
+  }
+  checkBlank(m, () => [0, 0, 0], 12);
+});
+
+test('shadows on a background in the middle of the range do not stay', () => {
+  const m = new Map<number, Image565>();
+  const bar = (x: number, y: number, d: number) => x >= 12 + 4 * d && x < 30 + 4 * d && y >= 30 && y < 130;
+  for (let d = 0; d < 10; d++) m.set(0x30 + d, image((x, y) => (bar(x, y, d) ? [230, 230, 240] : bar(x - 5, y - 5, d) ? [30, 35, 45] : [75, 90, 110])));
+  checkBlank(m, () => [75, 90, 110], 8);
+});
+
+test('a card behind the digits is completed where all of them cover it', () => {
+  // brighter towards the bottom, with a dark frame; the bars share the columns 35 to 43
+  const card = (x: number, y: number): Rgb => (x < 4 || x >= W - 4 || y < 4 || y >= H - 4 ? [0, 0, 0] : [20 + y / 2, 20 + y / 2, 40 + y / 2]);
+  const m = new Map<number, Image565>();
+  for (let d = 0; d < 10; d++) m.set(0x30 + d, image((x, y) => (x >= 26 + d && x < 44 + d && y >= 24 + 2 * (d % 5) && y < 136 - 3 * (d % 4) ? [255, 255, 255] : card(x, y))));
+  checkBlank(m, card, 24);
+});
+
+test('cracks in the strokes do not make the signs thin', () => {
+  const m = new Map<number, Image565>();
+  const width = (cracks: boolean) => {
+    for (let d = 0; d < 10; d++) {
+      m.set(0x30 + d, image((x, y) => (Math.abs(x - 20 - 4 * d) < 8 && y > 20 && y < 140 && !(cracks && (x * 7 + y * 13) % 61 === 0) ? [255, 255, 255] : [0, 0, 0])));
+    }
+    for (const c of [CODE_BLANK, CODE_COLON, CODE_AM, CODE_PM]) m.delete(c);
+    addMissingSigns(m);
+    return m.get(CODE_COLON)!.px.reduce((t, v) => t + (v ? 1 : 0), 0);
+  };
+  const whole = width(false);
+  assert.ok(width(true) > 0.6 * whole, `${width(true)} of ${whole}`);
+});
+
 test('pictures of the set are kept', () => {
   const m = bars([255, 0, 0], [0, 0, 0], [0, 0, 0]);
   const blank = image(() => [0, 0, 80]);
