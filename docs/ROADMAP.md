@@ -307,10 +307,13 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
-- 2027-01-02 – P5.12 RTC watchdog, not yet tested on a clock – An IPSTube Gen1 on v0.0.4 stopped
-  after 13 h: displays without digits, LEDs at their last colour, no network, no restart and no
-  core dump. Cause unknown; its image is DIO 40 MHz like v1. New component `watchdog`, console
-  command `crash hang` to test it. Follow-up: if it happens again, read the boot log over USB.
+- 2027-01-02 – P5.12 RTC watchdog, a real hang not yet tested – An IPSTube Gen1 on v0.0.4 stopped
+  after 13 h: displays dark, LEDs at their last colour, no network, no core dump; a power cycle
+  helped. Cause unknown; its image is DIO 40 MHz like v1. Dark displays rather point to a reset
+  that did not boot again (flash or supply), which this watchdog cannot end. New component
+  `watchdog`, console command `crash hang`. Over OTA on that clock: confirmed after 30 s, runs past
+  the 30 s timeout, app +864 bytes, free heap unchanged (131 KB). Follow-up: `crash hang` over USB;
+  if the clock stops again, read its boot log over USB.
 - 2027-01-01 – P5.5, P5.2 release `v0.0.4` – Brings the signature fix below. 59 files, all jobs green.
   Both IPSTubes updated from Home Assistant, 1.4 MB in 25 s each, confirmed after 30 s. The one with
   the fix loaded manifest and image at the first try although no cache held them (asked without a
