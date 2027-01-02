@@ -11,7 +11,11 @@ digits made one by one rarely match each other in size, colour and light.
 2. **Check** before you go on: 0 to 9 once each and in the right order, no digit mirrored or
    doubled, nothing touching, the same background everywhere. If not, generate again. Image AIs
    make mistakes, two or three tries are normal.
-3. **Cut.** This needs [Python](https://www.python.org) and this repository:
+3. **Upload.** Open the web page of the clock, *Faces*, *Create a face from images*, and pick the
+   sheet. The page cuts it and shows which digit is which; a wrong one can be changed below its
+   image. AM and PM are made from the digits. This needs a firmware newer than v0.0.4; with an
+   older one, or for images you want to work on, cut the sheet first.
+4. **Cut, if needed.** This needs [Python](https://www.python.org) and this repository:
 
    ```sh
    pip install pillow numpy
@@ -22,8 +26,7 @@ digits made one by one rarely match each other in size, colour and light.
    writes `0.png` to `9.png`, `colon.png` and `blank.png`. Look at `my-face/preview.png`.
    Any image editor does it as well: cut upright pictures of the same size (9:16) with the digit in
    the middle and use these file names.
-4. **Upload.** Open the web page of the clock, *Faces*, *Create a face from images*, and pick all
-   files except `preview.png`. AM and PM are made from the digits.
+   Then pick all files except `preview.png` on the web page.
 
 ## Change a prompt
 

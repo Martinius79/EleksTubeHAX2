@@ -218,9 +218,9 @@ Tasks marked 🔌 need physical hardware; everything else can be done without a 
 
 P7.12 is a wish of the owner. Pins are known from two free projects (both MIT):
 [previoustube](https://github.com/previoustube/previoustube) and
-[Nextube-Remaster](https://github.com/MrToast99/Nextube-Remaster). To settle first: a clock to test
-with, and whether the image (panel 80×160) can stay shared with the MarvelTubes Gen2 (the
-Nextube has PSRAM).
+[Nextube-Remaster](https://github.com/MrToast99/Nextube-Remaster). The owner has one and
+can test from February 2027. To settle first: whether the image (panel 80×160) can stay shared with
+the MarvelTubes Gen2 (the Nextube has PSRAM).
 
 SI HAI is not supported in v2. Each board without owner hardware is released as
 "community tested" until confirmed.
@@ -293,6 +293,10 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
   clocks, and the gap between the panels in a picture across all six. Shares start and end with the
   "Matrix" screensaver (P8.12), so build that part once.
   *Done when* a clock changes between time and pictures by itself and stays readable as a clock.
+- [x] **P8.21** – A face from one picture with all digits (wish of the owner): the web UI finds the
+  digits, tells which is which and cuts them, `web/src/sheet.ts`. Works for digits on an even
+  background and for finished images side by side, with or without a gap. Wrong digits can be changed
+  by hand. Open: lines between the images, digits that touch or overlap.
 - [x] **P8.15** 🔌 – More backlight effects (chosen by the owner): gradient (colour to colour 2),
   nixie glow, colour wave, seconds (a light steps from tube to tube), digit flash (a tube lights
   up when its digit changes), candle, sparkle, scanner, duo scanner, and the hour chime (a rainbow
@@ -346,6 +350,17 @@ SI HAI is not supported in v2. Each board without owner hardware is released as
 
 <!-- Newest first. Date – task ID – note (measurements, surprises, follow-ups). -->
 
+- 2027-01-02 – P8.21 done: a face from one picture with all digits – A single picked picture that is
+  no sign is cut in the browser. An exact grid of panel-shaped images is tried first, then the gaps
+  between the digits, then the most even grid. Averages of our own digits in 4×6 fields (240
+  characters) decide between 0-9 and 1-9, 0; other orders must fit clearly better. Tried with all 28
+  sheets from the image AI (all right, with the colon) and with the 51 sets of the v1 project glued in
+  six ways (all digits right; 4 sets with handwritten or floating digits are centred anew). Of the
+  IPSTube sets, many with photos or figures instead of digits, about 80 % came out in the right order.
+  A wrong order is mostly, not always, announced as a guess, so each image has a field to change its
+  digit. A small neural network told single digits apart better (80 instead of 60 % on the v1 sets)
+  but not the order, so it was not used. 1.7 s per picture on a PC, web page 38 KB compressed. Checked
+  in Edge against a simulated clock, not on a clock yet. Nextube (P7.12): one is there, from February.
 - 2027-01-02 – P8.16 blank tube without rests of the digits – Tried with 609 sets in both old and new
   code: the 51 sets of the v1 project, 28 from the image AI, 530 of the IPSTube community (only on the
   PC of the owner, D-018). The blank tube was the weak part: the darkest digit per pixel left rests
